@@ -205,6 +205,23 @@ export default function AdminShortNotesPage() {
     },
   ];
 
+  const deptColumns: Column<Department>[] = [
+    {
+      key: "name",
+      header: "Department Name",
+      render: (item) => <span className="font-semibold text-slate-900">{safeRender(item.name)}</span>,
+    },
+    {
+      key: "notes_count",
+      header: "Short Notes",
+      render: (item) => (
+        <Badge variant="secondary">
+          {(deptCounts[item.id] ?? 0)}
+        </Badge>
+      ),
+    },
+  ];
+
   const courseColumns: Column<Course>[] = [
     {
       key: "code",
@@ -273,15 +290,21 @@ export default function AdminShortNotesPage() {
 
 
 
-      // 2. Count notes per department (as before)
-      const counts: Record<number, number> = {};
-      // ... (rest of the counting logic)
-    } catch (err: any) {
-      setError(err?.message || "Failed to load departments");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+       // 2. Count notes per department (as before)
+       const counts: Record<number, number> = {};
+       const allNotes = await shortNoteApi.getPaginated({ per_page: 1000 }); // Assuming < 1000 total notes for now
+       const allNotesArray = extractArray(allNotes);
+       for (const r of allNotesArray) {
+         if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
+       }
+       setDeptCounts(counts);
+     } catch (err: any) {
+       setError(err?.message || "Failed to load departments");
+     } finally {
+       setLoading(false);
+     }
+   }, []);
+
 
   useEffect(() => {
     fetchDepartments();
@@ -519,104 +542,21 @@ export default function AdminShortNotesPage() {
             )}
           </div>
 
-      {/* LEVEL 1 — Departments */}
+          {/* LEVEL 1 — Departments */}
           {!selectedDept && (
-            loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <Card key={i} className="p-5 animate-pulse bg-slate-100 border-slate-200 h-20" />
-                ))}
-              </div>
-            ) : error ? (
-              <Card className="p-8 text-center text-slate-600">{error}</Card>
-            ) : (
-              <div className="space-y-6">
-                {departmentsWithNotes.length > 0 && (
-                  <div>
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                      With short notes
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {departmentsWithNotes.map((dept) => (
-                        <button
-                          key={dept.id}
-                          onClick={() => openDepartment(dept)}
-                          className="group text-left rounded-xl border border-slate-200 bg-white p-4 hover:border-amber-300 hover:shadow-md transition-all"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="h-10 w-10 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
-                                <GraduationCap className="h-5 w-5 text-amber-600" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-semibold text-slate-900 truncate">{dept.name}</p>
-                                <p className="text-xs text-slate-500">
-                                  {(deptCounts[dept.id] ?? 0)} short note{(deptCounts[dept.id] ?? 0) === 1 ? "" : "s"}
-                                </p>
-                              </div>
-                            </div>
-                            <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-amber-500 shrink-0" />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {departmentsWithoutNotes.length > 0 && (
-                  <div>
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                      No short notes yet
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {departmentsWithoutNotes.map((dept) => (
-                        <button
-                          key={dept.id}
-                          onClick={() => openDepartment(dept)}
-                          className="group text-left rounded-xl border border-slate-100 bg-slate-50/60 p-4 hover:border-slate-300 transition-all"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                                <GraduationCap className="h-5 w-5 text-slate-400" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-medium text-slate-600 truncate">{dept.name}</p>
-                                <p className="text-xs text-slate-400">0 short notes</p>
-                              </div>
-                            </div>
-                            <ChevronRight className="h-4 w-4 text-slate-300 shrink-0" />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                
-                {/* Pagination for Departments */}
-                <div className="flex items-center justify-center gap-2 mt-6">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fetchDepartments(deptPagination.page - 1)}
-                    disabled={deptPagination.page <= 1}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <span className="text-sm text-slate-600">
-                    Page {deptPagination.page} of {deptPagination.totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fetchDepartments(deptPagination.page + 1)}
-                    disabled={deptPagination.page >= deptPagination.totalPages}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            )
+             <AdminDataTable<Department>
+                title="Departments"
+                data={departments}
+                columns={deptColumns}
+                loading={loading}
+                error={error}
+                pagination={deptPagination}
+                onPageChange={(p) => fetchDepartments(p)}
+                onView={(item) => openDepartment(item)}
+                emptyMessage="No departments found."
+              />
           )}
+
 
           {/* LEVEL 2 — Courses */}
           {selectedDept && !selectedCourse && !generalBucket && (
