@@ -41,10 +41,10 @@ export default function TelegramSettingsPage() {
       setExamCategories(sorted);
     });
 
-    // Fetch departments, passing category_id if not "all"
+    // Fetch departments, passing exam_category_id if not "all"
     const params: any = { page, per_page: 10 };
     if (categoryId !== "all") {
-      params.category_id = categoryId;
+      params.exam_category_id = categoryId;
     }
 
     telegramApi.getDepartments(params).then((data) => {
