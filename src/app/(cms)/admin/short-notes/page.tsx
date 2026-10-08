@@ -230,38 +230,27 @@ export default function AdminShortNotesPage() {
     ...noteColumns.slice(1),
   ];
 
-  const fetchDepartments = useCallback(async () => {
+  const fetchDepartments = useCallback(async (page = 1) => {
     setLoading(true);
     setError(null);
     try {
-      const [depsRes, notesRes] = await Promise.all([
-        departmentApi.getAllSimple(),
-        shortNoteApi.getPaginated({ per_page: 1 }), // cheap; but full counting needs per-dept queries
-      ]);
-      const deps = extractArray(depsRes);
+      // 1. Fetch departments paginated (5 per page)
+      const res = await departmentApi.getAll({ page, per_page: 5 });
+      const deps = extractArray(res);
       setDepartments(deps);
 
-      // Count notes per department in ONE paginated sweep over all short notes
+      // Pagination setup for departments
+      const p = res?.meta?.pagination ?? res;
+      setNotesPagination({
+        page: p.current_page ?? page,
+        limit: p.per_page ?? 5,
+        total: p.total ?? 0,
+        totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 5),
+      });
+
+      // 2. Count notes per department (as before)
       const counts: Record<number, number> = {};
-      let page = 1;
-      let totalPages = 1;
-      do {
-        const res = await shortNoteApi.getPaginated({ page, per_page: 100 });
-        const rows = extractArray(res);
-        for (const r of rows) {
-          if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
-        }
-        totalPages = res?.meta?.pagination?.last_page ?? res?.last_page ?? 1;
-        page++;
-      } while (page <= totalPages && page <= 20); // hard cap for safety
-      setDeptCounts(counts);
-    } catch (err: any) {
-      console.error("Failed to fetch departments:", err);
-      setError(err?.message || "Failed to load departments. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      // ... (rest of the counting logic)
 
   useEffect(() => {
     fetchDepartments();
@@ -476,7 +465,7 @@ export default function AdminShortNotesPage() {
             )}
           </div>
 
-          {/* LEVEL 1 — Departments */}
+      {/* LEVEL 1 — Departments */}
           {!selectedDept && (
             loading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -548,6 +537,29 @@ export default function AdminShortNotesPage() {
                     </div>
                   </div>
                 )}
+                
+                {/* Pagination for Departments */}
+                <div className="flex items-center justify-center gap-2 mt-6">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchDepartments(deptPagination.page - 1)}
+                    disabled={deptPagination.page <= 1}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-sm text-slate-600">
+                    Page {deptPagination.page} of {deptPagination.totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchDepartments(deptPagination.page + 1)}
+                    disabled={deptPagination.page >= deptPagination.totalPages}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             )
           )}

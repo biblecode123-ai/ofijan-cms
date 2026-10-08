@@ -60,6 +60,7 @@ interface ExamFormData {
   department_id?: number;
   password?: string;
   total_time: number;
+  question_mode?: "text" | "image";
   shuffle_questions?: boolean;
   academic_year?: string;
   passing_percentage?: number;
@@ -107,6 +108,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     department_id: initialData?.department_id || 0,
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
+    question_mode: initialData?.question_mode || "text",
     shuffle_questions: initialData?.shuffle_questions || false,
     academic_year: initialData?.academic_year || "",
     passing_percentage: initialData?.passing_percentage || 50,
@@ -433,6 +435,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         department_id: formData.department_id && formData.department_id > 0 ? Number(formData.department_id) : undefined,
         password: formData.password || undefined,
         total_time: formData.total_time,
+        question_mode: formData.question_mode,
         academic_year: formData.academic_year || undefined,
         passing_percentage: formData.passing_percentage,
         points_per_question: formData.points_per_question,
@@ -693,6 +696,23 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     className="h-12 text-base border-slate-200 focus:border-indigo-400 focus:ring-indigo-400/20"
                     required
                   />
+                </div>
+
+                {/* Question Mode */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-slate-700">Question Mode</Label>
+                  <Select
+                    value={formData.question_mode || "text"}
+                    onValueChange={(val: "text" | "image") => handleInputChange("question_mode", val)}
+                  >
+                    <SelectTrigger className="h-12 border-slate-200">
+                      <SelectValue placeholder="Select mode" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="text">Text-Based</SelectItem>
+                      <SelectItem value="image">Image-Based</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {/* Category + Department in grid */}

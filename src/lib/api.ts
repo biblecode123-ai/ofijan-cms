@@ -1236,7 +1236,18 @@ export const departmentApi = {
     }
     throw endpointsFailedError("All department update endpoints failed", lastError);
   },
-  delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),
+  delete: async (id: number) => {
+    const endpoints = [`/departments/${id}`, `/admin/departments/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<void>(ep, { method: "DELETE" });
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError("All department deletion endpoints failed", lastError);
+  },
 };
 
 // ============ COURSES & CHAPTERS ============
