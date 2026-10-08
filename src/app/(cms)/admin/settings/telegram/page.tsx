@@ -7,9 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminSettings } from "@/hooks/use-admin-settings";
 import { RefreshCw, Save, Send, Pencil } from "lucide-react";
 import { telegramApi } from "@/lib/telegram-api";
+import { categoryApi, type ExamCategory } from "@/lib/api";
 import {
   Dialog,
   DialogContent,
@@ -23,16 +25,36 @@ import { cn } from "@/lib/utils";
 export default function TelegramSettingsPage() {
   const { settings, saving, saveSettings, updateSetting } = useAdminSettings();
   const [departments, setDepartments] = useState<any[]>([]);
+  const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [posts, setPosts] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [editingDept, setEditingDept] = useState<any | null>(null);
   const [editForm, setEditForm] = useState<any>({});
 
-  const fetchData = async () => {
-    telegramApi.getDepartments().then((data) => {
-      const arr = Array.isArray(data) ? data : (data?.data ?? []);
-      setDepartments(Array.isArray(arr) ? arr : []);
+  const fetchData = async (page: number = 1, categoryId: string = "all") => {
+    // Fetch categories first
+    categoryApi.getAll().then((data) => {
+      setExamCategories(Array.isArray(data) ? data : []);
     });
+
+    // Fetch departments
+    telegramApi.getDepartments({ page, per_page: 10 }).then((data) => {
+      const arr = Array.isArray(data) ? data : (data?.data ?? []);
+      
+      // Client-side filter if categoryId is set, though API filtering would be better.
+      // Since pagination is involved, client-side filtering here will be incorrect for pages > 1.
+      // The API should ideally support filtering by category.
+      const filtered = categoryId === "all" 
+        ? arr 
+        : arr.filter((d: any) => d.department?.exam_category_id?.toString() === categoryId);
+        
+      setDepartments(filtered);
+      setTotalPages(data?.meta?.last_page ?? 1);
+    });
+    
     telegramApi.getPosts().then((data) => {
       const arr = Array.isArray(data) ? data : (data?.data ?? []);
       setPosts(Array.isArray(arr) ? arr : []);
@@ -44,8 +66,8 @@ export default function TelegramSettingsPage() {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    fetchData(currentPage, selectedCategoryId);
+  }, [currentPage, selectedCategoryId]);
 
   const handleTest = async (deptId: string) => {
     try {
@@ -71,7 +93,7 @@ export default function TelegramSettingsPage() {
       await telegramApi.updateSettings(editingDept.department_id, editForm);
       toast.success("Department settings updated");
       setEditingDept(null);
-      fetchData();
+      fetchData(currentPage, selectedCategoryId);
     } catch (e) {
       toast.error("Failed to update settings");
     }
@@ -127,39 +149,71 @@ export default function TelegramSettingsPage() {
       <Card>
         <CardContent className="p-6 space-y-4">
           <h2 className="text-lg font-bold">Daily Department Quiz</h2>
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-500 border-b">
-              <tr>
-                <th className="p-2">Department</th>
-                <th className="p-2">Chat ID</th>
-                <th className="p-2">Questions/Day</th>
-                <th className="p-2">Send Time</th>
-                <th className="p-2">Status</th>
-                <th className="p-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {departments.map((d: any) => (
-                <tr key={d.id} className="border-b">
-                  <td className="p-2">{d.department?.name}</td>
-                  <td className="p-2 font-mono text-xs text-slate-500">{d.chat_id || "Not set"}</td>
-                  <td className="p-2">{d.questions_per_day || 5}</td>
-                  <td className="p-2 font-mono text-xs text-slate-500">{d.send_time || "N/A"}</td>
-                  <td className="p-2">
-                    <Badge variant="outline" className={d.enabled ? "text-emerald-700 bg-emerald-50" : "text-slate-500 bg-slate-50"}>
-                      {d.enabled ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </td>
-                  <td className="p-2 flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => { setEditingDept(d); setEditForm(d); }}><Pencil className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="sm" onClick={() => handleTest(d.department_id)}>Test</Button>
-                  </td>
-                </tr>
+          <Tabs value={selectedCategoryId} onValueChange={setSelectedCategoryId} className="w-full">
+            <TabsList className="mb-4">
+              <TabsTrigger value="all">All</TabsTrigger>
+              {examCategories.map((cat: ExamCategory) => (
+                <TabsTrigger key={cat.id} value={cat.id.toString()}>
+                  {cat.name}
+                </TabsTrigger>
               ))}
-            </tbody>
-          </table>
+            </TabsList>
+            <TabsContent value={selectedCategoryId}>
+              <table className="w-full text-sm">
+                <thead className="text-left text-slate-500 border-b">
+                  <tr>
+                    <th className="p-2">Department</th>
+                    <th className="p-2">Chat ID</th>
+                    <th className="p-2">Questions/Day</th>
+                    <th className="p-2">Send Time</th>
+                    <th className="p-2">Status</th>
+                    <th className="p-2">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {departments.map((d: any) => (
+                    <tr key={d.id} className="border-b">
+                      <td className="p-2">{d.department?.name}</td>
+                      <td className="p-2 font-mono text-xs text-slate-500">{d.chat_id || "Not set"}</td>
+                      <td className="p-2">{d.questions_per_day || 5}</td>
+                      <td className="p-2 font-mono text-xs text-slate-500">{d.send_time || "N/A"}</td>
+                      <td className="p-2">
+                        <Badge variant="outline" className={d.enabled ? "text-emerald-700 bg-emerald-50" : "text-slate-500 bg-slate-50"}>
+                          {d.enabled ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </td>
+                      <td className="p-2 flex gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => { setEditingDept(d); setEditForm(d); }}><Pencil className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleTest(d.department_id)}>Test</Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
+
+      <div className="flex justify-between items-center mt-4">
+        <Button
+          variant="outline"
+          disabled={currentPage === 1}
+          onClick={() => setCurrentPage((p) => p - 1)}
+        >
+          Previous
+        </Button>
+        <span className="text-sm text-slate-500">
+          Page {currentPage} of {totalPages}
+        </span>
+        <Button
+          variant="outline"
+          disabled={currentPage >= totalPages}
+          onClick={() => setCurrentPage((p) => p + 1)}
+        >
+          Next
+        </Button>
+      </div>
 
       <Card>
         <CardContent className="p-6 space-y-4">

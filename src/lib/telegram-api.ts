@@ -1,7 +1,10 @@
 import { fetchApi } from '@/lib/api';
 
 export const telegramApi = {
-  getDepartments: () => fetchApi<any>('/admin/telegram/departments'),
+  getDepartments: (params?: { page?: number; per_page?: number }) => {
+    const query = new URLSearchParams(params as any).toString();
+    return fetchApi<any>(`/admin/telegram/departments?${query}`);
+  },
 
   updateSettings: (deptId: string, settings: any) => fetchApi<any>(`/admin/telegram/departments/${deptId}/settings`, {
     method: 'POST',
