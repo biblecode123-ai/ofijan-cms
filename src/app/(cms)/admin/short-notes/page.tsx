@@ -329,6 +329,7 @@ export default function AdminShortNotesPage() {
   // ---------- Level 3: notes of a course (or the general bucket) ----------
   const fetchNotes = useCallback(
     async (page = 1, search = notesSearch) => {
+      console.log("[DEBUG] fetchNotes called with page:", page);
       if (!selectedDept) return;
       setNotesLoading(true);
       try {
@@ -347,7 +348,7 @@ export default function AdminShortNotesPage() {
           page: p.current_page ?? page,
           limit: p.per_page ?? 10,
           total: p.total ?? 0,
-          totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 10),
+          totalPages: p.total_pages ?? p.last_page ?? Math.ceil((p.total ?? 0) / 10),
         });
       } catch (err: any) {
         toast.error(err?.message || "Failed to load short notes");
@@ -371,12 +372,13 @@ export default function AdminShortNotesPage() {
       console.log("[DEBUG] Flat Notes API response:", res);
       setFlatNotes(extractArray(res));
       const p = res?.meta?.pagination ?? res;
-      setFlatPagination({
-        page: p.current_page ?? page,
-        limit: p.per_page ?? 10,
-        total: p.total ?? 0,
-        totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 10),
-      });
+       setFlatPagination({
+          page: p.current_page ?? page,
+          limit: p.per_page ?? 10,
+          total: p.total ?? 0,
+          totalPages: p.total_pages ?? p.last_page ?? Math.ceil((p.total ?? 0) / 10),
+        });
+
     } catch (err: any) {
       toast.error(err?.message || "Failed to load short notes");
     } finally {
