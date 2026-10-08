@@ -148,7 +148,7 @@ export default function TelegramSettingsPage() {
       <Card>
         <CardContent className="p-6 space-y-4">
           <h2 className="text-lg font-bold">Daily Department Quiz</h2>
-          <Tabs value={selectedCategoryId} onValueChange={setSelectedCategoryId} className="w-full">
+          <Tabs value={selectedCategoryId} onValueChange={(val) => { setCurrentPage(1); setSelectedCategoryId(val); }} className="w-full">
             <TabsList className="mb-4">
               <TabsTrigger value="all">All</TabsTrigger>
               {examCategories.map((cat: ExamCategory) => (
