@@ -28,6 +28,8 @@ export default function TelegramSettingsPage() {
   const [departments, setDepartments] = useState<any[]>([]);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
@@ -50,7 +52,7 @@ export default function TelegramSettingsPage() {
 
     telegramApi.getDepartments(params).then((data) => {
       // The backend should return already filtered results if it supports category_id
-      const arr = Array.isArray(data) ? data?.data : (data ?? []);
+      const arr = Array.isArray(data) ? data : (data?.data ?? []);
       setDepartments(Array.isArray(arr) ? arr : []);
       setTotalPages(data?.meta?.last_page ?? 1);
       setTotalItems(data?.meta?.total ?? arr.length);
