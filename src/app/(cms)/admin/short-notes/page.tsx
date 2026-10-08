@@ -367,11 +367,13 @@ export default function AdminShortNotesPage() {
         console.log("[DEBUG] Notes API response:", res);
         setNotes(extractArray(res));
         const p = res?.meta?.pagination ?? res;
+        const total = p.total ?? res.total ?? 0;
+        const lastPage = p.total_pages ?? p.last_page ?? res.last_page ?? Math.ceil(total / 10);
         setNotesPagination({
-          page: p.current_page ?? page,
-          limit: p.per_page ?? 10,
-          total: p.total ?? 0,
-          totalPages: p.total_pages ?? p.last_page ?? Math.ceil((p.total ?? 0) / 10),
+          page: p.current_page ?? res.current_page ?? page,
+          limit: p.per_page ?? res.per_page ?? 10,
+          total: total,
+          totalPages: lastPage,
         });
       } catch (err: any) {
         toast.error(err?.message || "Failed to load short notes");
@@ -395,12 +397,14 @@ export default function AdminShortNotesPage() {
       console.log("[DEBUG] Flat Notes API response:", res);
       setFlatNotes(extractArray(res));
       const p = res?.meta?.pagination ?? res;
-       setFlatPagination({
-          page: p.current_page ?? page,
-          limit: p.per_page ?? 10,
-          total: p.total ?? 0,
-          totalPages: p.total_pages ?? p.last_page ?? Math.ceil((p.total ?? 0) / 10),
-        });
+      const total = p.total ?? res.total ?? 0;
+      const lastPage = p.total_pages ?? p.last_page ?? res.last_page ?? Math.ceil(total / 10);
+      setFlatPagination({
+        page: p.current_page ?? res.current_page ?? page,
+        limit: p.per_page ?? res.per_page ?? 10,
+        total: total,
+        totalPages: lastPage,
+      });
 
     } catch (err: any) {
       toast.error(err?.message || "Failed to load short notes");

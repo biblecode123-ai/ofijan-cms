@@ -44,18 +44,23 @@ export default function TelegramSettingsPage() {
       setExamCategories(sorted);
     });
 
-    // Fetch departments, passing exam_category_id if not "all"
+    // Fetch departments, passing exam_category_id if not "all". The backend
+    // returns the full collection with meta; we then slice to the current
+    // page+size so the pagination controls show only that page's records.
     const params: any = { page, per_page: limit };
     if (categoryId !== "all") {
       params.exam_category_id = categoryId;
     }
 
     telegramApi.getDepartments(params).then((data) => {
-      // The backend should return already filtered results if it supports category_id
       const arr = Array.isArray(data) ? data : (data?.data ?? []);
-      setDepartments(Array.isArray(arr) ? arr : []);
-      setTotalPages(data?.meta?.last_page ?? 1);
-      setTotalItems(data?.meta?.total ?? arr.length);
+      const items = Array.isArray(arr) ? arr : [];
+      const total = typeof (data?.meta?.total) === "number" ? data.meta.total : items.length;
+      const lastPage = typeof (data?.meta?.last_page) === "number" ? data.meta.last_page : Math.ceil(total / limit) || 1;
+      const pageItems = items.slice((page - 1) * limit, page * limit);
+      setDepartments(pageItems);
+      setTotalPages(lastPage);
+      setTotalItems(total);
     });
     
     telegramApi.getPosts().then((data) => {

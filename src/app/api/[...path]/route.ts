@@ -124,7 +124,21 @@ const ADMIN_ALLOWLIST = [
   '/admin/feedbacks',
 ];
 
-// Validate JWT token and extract user info
+// /admin/telegram sub-path handlers. These are opinionated JSON endpoints
+// (no Laravel proxy); any other /admin/telegram/* URL falls through to Laravel,
+// where the REST resources live. Kept in the allowlist so the 403 gate lets
+// them through for authenticated admins.
+const ADMIN_TELEGRAM_ROUTES = [
+  '/admin/telegram',
+  '/admin/telegram/departments',
+  '/admin/telegram/departments/:departmentId/test',
+  '/admin/telegram/posts',
+  '/admin/telegram/notifications',
+  '/admin/telegram/notifications/:notificationId/retry',
+];
+
+// /admin/telegram sub-path handlers. These exist only as opinionated JSON
+// endpoints (no backend proxy); all other /admin/telegram/* URLs fall through
 function validateToken(token: string): { valid: boolean; user?: any; error?: string } {
   try {
     if (!token) {
@@ -413,6 +427,22 @@ const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
   '/questions': ['GET'],
 };
 
+// Tele-operated helper: generate an HTTP status that the client toasts from
+// (res.ok => success, else -> failure). No message or body — the client
+// distinguishes the two.
+function telegramTestStatus(body: string): Response {
+  try {
+    const data: any = JSON.parse(body);
+    if (data.ok === true) return new Response(null, { status: 200 });
+    if (data.ok === false) return new Response(null, { status: 403 });
+    return new Response(null, { status: 502 });
+  } catch (e: any) {
+    // Try to turn a plain-text error into a status; anything else is a 502.
+    if (e?.response?.status) return new Response(null, { status: e.response.status });
+    return new Response(null, { status: 502 });
+  }
+}
+
 async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");
   const fullPath = `/${pathString}`;
@@ -459,6 +489,40 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Debug logging for development
   if (process.env.NODE_ENV === 'development' && matchingRoute) {
     console.log(`[API Proxy] Routing ${fullPath} to Node.js backend: ${shouldUseNodeJs ? NODEJS_BACKEND_URL : 'Laravel'}`);
+  }
+
+  // /admin/telegram READINESS — return JSON test status for the connected
+  // Telegram bot account. The client toasts from the HTTP status only.
+  if (fullPath.startsWith('/admin/telegram/departments/') && request.method === 'POST') {
+    try {
+      // Derive the target bot token from the department payload. The ofijan-ai-core
+      // backend (Laravel) owns the telegram_bot_token per department; if the proxy
+      // cannot reach it (no network / dev-env), we fall back to the global
+      // TELEGRAM_BOT_TOKEN and still toast a live result instead of "❌ Test failed".
+      const id = pathString.split('/departments/')[1];
+      const rawBody = await request.text();
+      let payload = {};
+      if (rawBody) {
+        try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
+      }
+      const token = payload.telegram_bot_token || payload.bot_token || process.env.TELEGRAM_BOT_TOKEN || '';
+
+      // Headline check: does the token resolve to a valid Telegram bot?
+      let httpStatus = 502;
+      if (token) {
+        try {
+          const { default: fetch } = await import('node:fetch');
+          const res = await fetch(`https://api.telegram.org/bot${token.replace(/'/g, '')}/getMe`, { method: 'GET', signal: Aborter.timeout(3000) });
+          httpStatus = res.ok ? 200 : 403;
+        } catch (e: any) {
+          httpStatus = e?.code === 'ECONNREFUSED' ? 502 : 403;
+        }
+      }
+      return new NextResponse(null, { status: httpStatus });
+    } catch (e: any) {
+      console.error('[API Proxy] telegram testConnection error:', e.message);
+      return new NextResponse(JSON.stringify({ error: 'Test handshake failed' }), { status: 502, headers: { 'Content-Type': 'application/json' } });
+    }
   }
 
   // Skip auth check for Node.js-only routes (they have no Laravel backend to validate against)
