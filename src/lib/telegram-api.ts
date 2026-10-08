@@ -1,41 +1,29 @@
-import { getBackendBaseUrl } from '@/lib/backend-url';
+import { fetchApi } from '@/lib/api';
 
 export const telegramApi = {
-  getDepartments: () => fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/departments`, {
-    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-  }).then(res => res.json()),
+  getDepartments: () => fetchApi<any>('/admin/telegram/departments'),
 
-  updateSettings: (deptId: string, settings: any) => fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/departments/${deptId}/settings`, {
+  updateSettings: (deptId: string, settings: any) => fetchApi<any>(`/admin/telegram/departments/${deptId}/settings`, {
     method: 'POST',
-    headers: { 
-      'Authorization': `Bearer ${localStorage.getItem('token')}`,
-      'Content-Type': 'application/json'
-    },
     body: JSON.stringify(settings)
-  }).then(res => res.json()),
+  }),
 
-  testConnection: (deptId: string) => fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/departments/${deptId}/test`, {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-  }).then(res => res.json()),
+  testConnection: (deptId: string) => fetchApi<any>(`/admin/telegram/departments/${deptId}/test`, {
+    method: 'POST'
+  }),
 
-  getPosts: () => fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/posts`, {
-    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-  }).then(res => res.json()),
+  getPosts: () => fetchApi<any>('/admin/telegram/posts'),
 
-  retryPost: (postId: string) => fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/posts/${postId}/retry`, {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-  }).then(res => res.json()),
+  retryPost: (postId: string) => fetchApi<any>(`/admin/telegram/posts/${postId}/retry`, {
+    method: 'POST'
+  }),
+  
   getNotificationHistory: (params: { page?: number; per_page?: number }) => {
     const query = new URLSearchParams(params as any).toString();
-    return fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/notifications?${query}`, {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-    }).then(res => res.json());
+    return fetchApi<any>(`/admin/telegram/notifications?${query}`);
   },
 
-  retryNotification: (notificationId: string) => fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/notifications/${notificationId}/retry`, {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-  }).then(res => res.json()),
+  retryNotification: (notificationId: string) => fetchApi<any>(`/admin/telegram/notifications/${notificationId}/retry`, {
+    method: 'POST'
+  }),
 };
