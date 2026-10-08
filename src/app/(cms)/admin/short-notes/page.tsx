@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
@@ -107,6 +108,7 @@ export default function AdminShortNotesPage() {
   const [notes, setNotes] = useState<ShortNoteItem[]>([]);
   const [notesLoading, setNotesLoading] = useState(false);
   const [notesPagination, setNotesPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [deptPagination, setDeptPagination] = useState({ page: 1, limit: 5, total: 0, totalPages: 0 });
   const [notesSearch, setNotesSearch] = useState("");
 
   // Flat list view state
@@ -120,10 +122,40 @@ export default function AdminShortNotesPage() {
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ShortNoteItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // ---------- Columns ----------
+  const getSelectionColumn = (data: ShortNoteItem[]) => ({
+    key: "select",
+    header: (
+      <Checkbox
+        checked={data.length > 0 && selectedIds.length === data.length}
+        onCheckedChange={(checked) => {
+          if (checked) {
+            setSelectedIds(data.map((n) => n.id));
+          } else {
+            setSelectedIds([]);
+          }
+        }}
+      />
+    ),
+    render: (item: ShortNoteItem) => (
+      <Checkbox
+        checked={selectedIds.includes(item.id)}
+        onCheckedChange={(checked) => {
+          if (checked) {
+            setSelectedIds([...selectedIds, item.id]);
+          } else {
+            setSelectedIds(selectedIds.filter((id) => id !== item.id));
+          }
+        }}
+      />
+    ),
+  });
+
   const noteColumns: Column<ShortNoteItem>[] = [
+    getSelectionColumn(notes),
     {
       key: "title",
       header: "Title",
@@ -206,7 +238,8 @@ export default function AdminShortNotesPage() {
   ];
 
   const flatColumns: Column<ShortNoteItem>[] = [
-    ...noteColumns.slice(0, 1),
+    getSelectionColumn(flatNotes),
+    ...noteColumns.slice(1, 2),
     {
       key: "department",
       header: "Department",
@@ -227,7 +260,7 @@ export default function AdminShortNotesPage() {
         </div>
       ),
     },
-    ...noteColumns.slice(1),
+    ...noteColumns.slice(2),
   ];
 
   const fetchDepartments = useCallback(async (page = 1) => {
@@ -239,14 +272,15 @@ export default function AdminShortNotesPage() {
       const deps = extractArray(res);
       setDepartments(deps);
 
-      // Pagination setup for departments
-      const p = res?.meta?.pagination ?? res;
-      setNotesPagination({
-        page: p.current_page ?? page,
-        limit: p.per_page ?? 5,
-        total: p.total ?? 0,
-        totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 5),
-      });
+       // Pagination setup for departments
+       const p = res?.meta?.pagination ?? res;
+       setDeptPagination({
+         page: p.current_page ?? page,
+         limit: p.per_page ?? 5,
+         total: p.total ?? 0,
+         totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 5),
+       });
+
 
       // 2. Count notes per department (as before)
       const counts: Record<number, number> = {};
@@ -367,8 +401,9 @@ export default function AdminShortNotesPage() {
       toast.success("Short note deleted successfully");
       setIsDeleteOpen(false);
       setSelectedItem(null);
+      setSelectedIds(prev => prev.filter(id => id !== selectedItem.id));
       // Refresh whatever view we're in
-      if (viewMode === "browse" && selectedCourse) fetchNotes(notesPagination.page);
+      if (viewMode === "browse" && (selectedCourse || generalBucket)) fetchNotes(notesPagination.page);
       else if (viewMode === "browse") {
         setSelectedCourse(null);
         if (selectedDept) openDepartment(selectedDept);
@@ -378,6 +413,26 @@ export default function AdminShortNotesPage() {
       if (error.status === 403) toast.error("Delete failed: You don't have permission.");
       else if (error.status === 409) toast.error("Delete failed: Resource in use.");
       else toast.error(error.message || "Failed to delete short note");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    try {
+      setIsSubmitting(true);
+      await Promise.all(selectedIds.map(id => shortNoteApi.delete(id)));
+      toast.success(`${selectedIds.length} short notes deleted successfully`);
+      setSelectedIds([]);
+      // Refresh whatever view we're in
+      if (viewMode === "browse" && (selectedCourse || generalBucket)) fetchNotes(notesPagination.page);
+      else if (viewMode === "browse") {
+        setSelectedCourse(null);
+        if (selectedDept) openDepartment(selectedDept);
+        else fetchDepartments();
+      } else fetchFlat(flatPagination.page);
+    } catch (error: any) {
+      toast.error(error.message || "Failed to delete short notes");
     } finally {
       setIsSubmitting(false);
     }
@@ -603,37 +658,57 @@ export default function AdminShortNotesPage() {
 
           {/* LEVEL 3 — Notes of the selected course (or general bucket) */}
           {selectedDept && (selectedCourse || generalBucket) && (
-            <AdminDataTable<ShortNoteItem>
-              title={selectedCourse ? `${selectedCourse.name} — Short Notes` : "General (no course) — Short Notes"}
-              data={notes}
-              columns={noteColumns}
-              loading={notesLoading}
-              pagination={notesPagination}
-              onPageChange={(p) => fetchNotes(p)}
-              onSearch={(q) => { setNotesSearch(q); fetchNotes(1, q); }}
-              searchPlaceholder="Search notes in this course..."
-              onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
-              onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
-              emptyMessage="No short notes for this course yet."
-            />
+            <div className="space-y-4">
+              {selectedIds.length > 0 && (
+                <div className="flex justify-end">
+                  <Button variant="destructive" onClick={handleBulkDelete} disabled={isSubmitting}>
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete Selected ({selectedIds.length})
+                  </Button>
+                </div>
+              )}
+              <AdminDataTable<ShortNoteItem>
+                title={selectedCourse ? `${selectedCourse.name} — Short Notes` : "General (no course) — Short Notes"}
+                data={notes}
+                columns={noteColumns}
+                loading={notesLoading}
+                pagination={notesPagination}
+                onPageChange={(p) => fetchNotes(p)}
+                onSearch={(q) => { setNotesSearch(q); fetchNotes(1, q); }}
+                searchPlaceholder="Search notes in this course..."
+                onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
+                onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
+                emptyMessage="No short notes for this course yet."
+              />
+            </div>
           )}
         </div>
       ) : (
         /* FLAT LIST VIEW */
-        <AdminDataTable<ShortNoteItem>
-          title="All Short Notes"
-          data={flatNotes}
-          columns={flatColumns}
-          loading={flatLoading}
-          pagination={flatPagination}
-          onPageChange={(p) => fetchFlat(p)}
-          onRetry={() => fetchFlat(1)}
-          onSearch={(q) => { setFlatSearch(q); fetchFlat(1, q); }}
-          searchPlaceholder="Search title or description..."
-          onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
-          onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
-          emptyMessage="No short notes found. Create one to get started."
-        />
+        <div className="space-y-4">
+          {selectedIds.length > 0 && (
+            <div className="flex justify-end">
+              <Button variant="destructive" onClick={handleBulkDelete} disabled={isSubmitting}>
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete Selected ({selectedIds.length})
+              </Button>
+            </div>
+          )}
+          <AdminDataTable<ShortNoteItem>
+            title="All Short Notes"
+            data={flatNotes}
+            columns={flatColumns}
+            loading={flatLoading}
+            pagination={flatPagination}
+            onPageChange={(p) => fetchFlat(p)}
+            onRetry={() => fetchFlat(1)}
+            onSearch={(q) => { setFlatSearch(q); fetchFlat(1, q); }}
+            searchPlaceholder="Search title or description..."
+            onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
+            onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
+            emptyMessage="No short notes found. Create one to get started."
+          />
+        </div>
       )}
 
       {/* Delete dialog (shared) */}
