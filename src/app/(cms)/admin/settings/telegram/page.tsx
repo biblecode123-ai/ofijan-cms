@@ -249,6 +249,9 @@ export default function TelegramSettingsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Department Settings</DialogTitle>
+          <div className="sr-only">
+            Edit details for the selected department.
+          </div>
           </DialogHeader>
             <div className="space-y-4">
               <div className="space-y-2">
@@ -271,15 +274,24 @@ export default function TelegramSettingsPage() {
               </div>
               <div className="flex items-center justify-between">
                 <Label>Daily Quiz Enabled</Label>
-                <Switch checked={editForm.daily_quiz_enabled} onCheckedChange={(checked) => setEditForm({...editForm, daily_quiz_enabled: checked})} />
+                <Switch 
+                  checked={!!editForm.daily_quiz_enabled} 
+                  onCheckedChange={(checked) => setEditForm({...editForm, daily_quiz_enabled: checked})} 
+                />
               </div>
               <div className="flex items-center justify-between">
                 <Label>New Question Notifications Enabled</Label>
-                <Switch checked={editForm.new_question_notifications_enabled} onCheckedChange={(checked) => setEditForm({...editForm, new_question_notifications_enabled: checked})} />
+                <Switch 
+                  checked={!!editForm.new_question_notifications_enabled} 
+                  onCheckedChange={(checked) => setEditForm({...editForm, new_question_notifications_enabled: checked})} 
+                />
               </div>
               <div className="flex items-center justify-between">
                 <Label>Department Configuration Enabled</Label>
-                <Switch checked={editForm.enabled} onCheckedChange={(checked) => setEditForm({...editForm, enabled: checked})} />
+                <Switch 
+                  checked={!!editForm.enabled} 
+                  onCheckedChange={(checked) => setEditForm({...editForm, enabled: checked})} 
+                />
               </div>
             </div>
           <DialogFooter>
