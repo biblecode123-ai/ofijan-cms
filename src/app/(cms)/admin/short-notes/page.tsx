@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Button } from "@/components/ui/button";
@@ -60,13 +60,68 @@ interface ShortNoteItem {
   subTopic?: { id: number; name: string };
 }
 
-const extractArray = (res: any) => {
+const extractArray = (res: any): any[] => {
   if (!res) return [];
   if (Array.isArray(res)) return res;
   if (res.data && Array.isArray(res.data)) return res.data;
   if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
   return [];
 };
+
+/**
+ * Robustly extracts pagination metadata from any API response shape:
+ *   - Flat:             { data:[...], current_page, last_page, total, per_page }
+ *   - Nested:           { data:[...], meta: { pagination: { current_page, total_pages, total } } }
+ *   - Laravel standard: { data:[...], meta: { current_page, last_page, total } }
+ *   - Plain array:      falls back to requestedPage / perPage defaults
+ */
+const parsePagination = (
+  res: any,
+  requestedPage: number,
+  perPage: number
+): { page: number; limit: number; total: number; totalPages: number } => {
+  const nested = res?.meta?.pagination;            // custom nested format
+  const laravelMeta = res?.meta;                   // Laravel standard meta
+  const flat = Array.isArray(res) ? {} : (res ?? {}); // flat root fields
+
+  const page =
+    nested?.current_page ??
+    laravelMeta?.current_page ??
+    flat?.current_page ??
+    requestedPage;
+
+  const total =
+    nested?.total ??
+    laravelMeta?.total ??
+    flat?.total ??
+    0;
+
+  const lastPage =
+    nested?.total_pages ??
+    nested?.last_page ??
+    laravelMeta?.last_page ??
+    laravelMeta?.total_pages ??
+    flat?.last_page ??
+    flat?.total_pages ??
+    (total > 0 ? Math.ceil(total / perPage) : 0);
+
+  const limit =
+    nested?.per_page ??
+    laravelMeta?.per_page ??
+    flat?.per_page ??
+    perPage;
+
+  return { page: page ?? requestedPage, limit, total: total ?? 0, totalPages: lastPage ?? 0 };
+};
+
+/**
+ * Extract the total count from any paginated API response.
+ */
+const extractTotal = (res: any): number =>
+  res?.meta?.pagination?.total ??
+  res?.meta?.total ??
+  res?.total ??
+  0;
 
 const LEVEL_OPTIONS = [
   { value: "course", label: "Course" },
@@ -115,6 +170,14 @@ export default function AdminShortNotesPage() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Keep latest notesSearch in a ref so fetchNotes callbacks always see it
+  // without needing to be recreated every time the search string changes.
+  const notesSearchRef = useRef(notesSearch);
+  useEffect(() => { notesSearchRef.current = notesSearch; }, [notesSearch]);
+
+  const flatSearchRef = useRef(flatSearch);
+  useEffect(() => { flatSearchRef.current = flatSearch; }, [flatSearch]);
+
   // ---------- Columns ----------
   const getSelectionColumn = (data: ShortNoteItem[]) => ({
     key: "select",
@@ -135,9 +198,9 @@ export default function AdminShortNotesPage() {
         checked={selectedIds.includes(item.id)}
         onCheckedChange={(checked) => {
           if (checked) {
-            setSelectedIds([...selectedIds, item.id]);
+            setSelectedIds((prev) => [...prev, item.id]);
           } else {
-            setSelectedIds(selectedIds.filter((id) => id !== item.id));
+            setSelectedIds((prev) => prev.filter((id) => id !== item.id));
           }
         }}
       />
@@ -270,41 +333,34 @@ export default function AdminShortNotesPage() {
     ...noteColumns.slice(2),
   ];
 
+  // ---------- Level 1: departments ----------
   const fetchDepartments = useCallback(async (page = 1) => {
     setLoading(true);
     setError(null);
     try {
-       // 1. Fetch departments paginated (5 per page)
-       const res = await departmentApi.getPaginated(page, 5);
-       const deps = extractArray(res);
-       setDepartments(deps);
- 
-        // Pagination setup for departments
-        const p = res;
-        setDeptPagination({
-          page: p.current_page ?? page,
-          limit: 5,
-          total: p.total ?? 0,
-          totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 5),
-        });
+      // 1. Fetch departments paginated (5 per page)
+      const res = await departmentApi.getPaginated(page, 5);
+      const deps = extractArray(res);
+      setDepartments(deps);
 
+      // Pagination — handle all API response shapes
+      const pg = parsePagination(res, page, 5);
+      setDeptPagination(pg);
 
-
-       // 2. Count notes per department (as before)
-       const counts: Record<number, number> = {};
-       const allNotes = await shortNoteApi.getPaginated({ per_page: 1000 }); // Assuming < 1000 total notes for now
-       const allNotesArray = extractArray(allNotes);
-       for (const r of allNotesArray) {
-         if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
-       }
-       setDeptCounts(counts);
-     } catch (err: any) {
-       setError(err?.message || "Failed to load departments");
-     } finally {
-       setLoading(false);
-     }
-   }, []);
-
+      // 2. Count notes per department
+      const counts: Record<number, number> = {};
+      const allNotes = await shortNoteApi.getPaginated({ per_page: 1000 });
+      const allNotesArray = extractArray(allNotes);
+      for (const r of allNotesArray) {
+        if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
+      }
+      setDeptCounts(counts);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load departments");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchDepartments();
@@ -326,21 +382,23 @@ export default function AdminShortNotesPage() {
         ]);
         const list = extractArray(res);
         setCourses(list);
-        setGeneralCount(resGeneral?.meta?.pagination?.total ?? 0);
+        // extractTotal handles nested, Laravel standard, and flat shapes
+        setGeneralCount(extractTotal(resGeneral));
 
         // Note counts per course: sweep this department's notes once
         const counts: Record<number, number> = {};
-        let page = 1;
+        let pg = 1;
         let totalPages = 1;
         do {
-          const resN = await shortNoteApi.getPaginated({ department_id: dept.id, page, per_page: 100 });
+          const resN = await shortNoteApi.getPaginated({ department_id: dept.id, page: pg, per_page: 100 });
           const rows = extractArray(resN);
           for (const r of rows) {
             if (r.course_id) counts[r.course_id] = (counts[r.course_id] ?? 0) + 1;
           }
-          totalPages = resN?.meta?.pagination?.last_page ?? resN?.last_page ?? 1;
-          page++;
-        } while (page <= totalPages && page <= 10);
+          const paginationN = parsePagination(resN, pg, 100);
+          totalPages = paginationN.totalPages;
+          pg++;
+        } while (pg <= totalPages && pg <= 10);
         setCourseCounts(counts);
       } catch (err: any) {
         toast.error(err?.message || "Failed to load courses");
@@ -350,39 +408,38 @@ export default function AdminShortNotesPage() {
   );
 
   // ---------- Level 3: notes of a course (or the general bucket) ----------
-  const fetchNotes = useCallback(
-    async (page = 1, search = notesSearch) => {
-      console.log("[DEBUG] fetchNotes called with page:", page);
-      if (!selectedDept) return;
-      setNotesLoading(true);
-      try {
-        const res = await shortNoteApi.getPaginated({
-          course_id: selectedCourse?.id,
-          without_course: !selectedCourse,
-          department_id: selectedDept.id,
-          page,
-          per_page: 10,
-          search: search || undefined,
-        });
-        console.log("[DEBUG] Notes API response:", res);
-        setNotes(extractArray(res));
-        const p = res?.meta?.pagination ?? res;
-        const total = p.total ?? res.total ?? 0;
-        const lastPage = p.total_pages ?? p.last_page ?? res.last_page ?? Math.ceil(total / 10);
-        setNotesPagination({
-          page: p.current_page ?? res.current_page ?? page,
-          limit: p.per_page ?? res.per_page ?? 10,
-          total: total,
-          totalPages: lastPage,
-        });
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to load short notes");
-      } finally {
-        setNotesLoading(false);
-      }
-    },
-    [selectedCourse, selectedDept, notesSearch]
-  );
+  // Use refs so we always read the latest values inside the callback without
+  // needing to recreate it (which would break onPageChange closure in the table).
+  const selectedDeptRef = useRef(selectedDept);
+  const selectedCourseRef = useRef(selectedCourse);
+  const generalBucketRef = useRef(generalBucket);
+  useEffect(() => { selectedDeptRef.current = selectedDept; }, [selectedDept]);
+  useEffect(() => { selectedCourseRef.current = selectedCourse; }, [selectedCourse]);
+  useEffect(() => { generalBucketRef.current = generalBucket; }, [generalBucket]);
+
+  const fetchNotes = useCallback(async (page = 1, search?: string) => {
+    const dept = selectedDeptRef.current;
+    const course = selectedCourseRef.current;
+    const searchQuery = search !== undefined ? search : notesSearchRef.current;
+    if (!dept) return;
+    setNotesLoading(true);
+    try {
+      const res = await shortNoteApi.getPaginated({
+        course_id: course?.id,
+        without_course: course ? undefined : true,
+        department_id: dept.id,
+        page,
+        per_page: 10,
+        search: searchQuery || undefined,
+      });
+      setNotes(extractArray(res));
+      setNotesPagination(parsePagination(res, page, 10));
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load short notes");
+    } finally {
+      setNotesLoading(false);
+    }
+  }, []); // stable — reads all values from refs
 
   useEffect(() => {
     if (selectedDept && (selectedCourse || generalBucket)) fetchNotes(1);
@@ -390,28 +447,19 @@ export default function AdminShortNotesPage() {
   }, [selectedCourse, generalBucket]);
 
   // ---------- Flat list view ----------
-  const fetchFlat = useCallback(async (page = 1, search = flatSearch) => {
+  const fetchFlat = useCallback(async (page = 1, search?: string) => {
+    const searchQuery = search !== undefined ? search : flatSearchRef.current;
     setFlatLoading(true);
     try {
-      const res = await shortNoteApi.getPaginated({ page, per_page: 10, search: search || undefined });
-      console.log("[DEBUG] Flat Notes API response:", res);
+      const res = await shortNoteApi.getPaginated({ page, per_page: 10, search: searchQuery || undefined });
       setFlatNotes(extractArray(res));
-      const p = res?.meta?.pagination ?? res;
-      const total = p.total ?? res.total ?? 0;
-      const lastPage = p.total_pages ?? p.last_page ?? res.last_page ?? Math.ceil(total / 10);
-      setFlatPagination({
-        page: p.current_page ?? res.current_page ?? page,
-        limit: p.per_page ?? res.per_page ?? 10,
-        total: total,
-        totalPages: lastPage,
-      });
-
+      setFlatPagination(parsePagination(res, page, 10));
     } catch (err: any) {
       toast.error(err?.message || "Failed to load short notes");
     } finally {
       setFlatLoading(false);
     }
-  }, [flatSearch]);
+  }, []); // stable — reads search from ref
 
   useEffect(() => {
     if (viewMode === "list") fetchFlat(1);
@@ -429,10 +477,10 @@ export default function AdminShortNotesPage() {
       setSelectedItem(null);
       setSelectedIds(prev => prev.filter(id => id !== selectedItem.id));
       // Refresh whatever view we're in
-      if (viewMode === "browse" && (selectedCourse || generalBucket)) fetchNotes(notesPagination.page);
+      if (viewMode === "browse" && (selectedCourseRef.current || generalBucketRef.current)) fetchNotes(notesPagination.page);
       else if (viewMode === "browse") {
         setSelectedCourse(null);
-        if (selectedDept) openDepartment(selectedDept);
+        if (selectedDeptRef.current) openDepartment(selectedDeptRef.current);
         else fetchDepartments();
       } else fetchFlat(flatPagination.page);
     } catch (error: any) {
@@ -451,10 +499,10 @@ export default function AdminShortNotesPage() {
       toast.success(`${selectedIds.length} short notes deleted successfully`);
       setSelectedIds([]);
       // Refresh whatever view we're in
-      if (viewMode === "browse" && (selectedCourse || generalBucket)) fetchNotes(notesPagination.page);
+      if (viewMode === "browse" && (selectedCourseRef.current || generalBucketRef.current)) fetchNotes(notesPagination.page);
       else if (viewMode === "browse") {
         setSelectedCourse(null);
-        if (selectedDept) openDepartment(selectedDept);
+        if (selectedDeptRef.current) openDepartment(selectedDeptRef.current);
         else fetchDepartments();
       } else fetchFlat(flatPagination.page);
     } catch (error: any) {
@@ -523,7 +571,7 @@ export default function AdminShortNotesPage() {
           <div className="flex items-center gap-1.5 text-sm flex-wrap">
             <button
               className="font-medium text-slate-500 hover:text-amber-600 transition-colors"
-              onClick={() => { setSelectedDept(null); setSelectedCourse(null); }}
+              onClick={() => { setSelectedDept(null); setSelectedCourse(null); setGeneralBucket(false); }}
             >
               Departments
             </button>
@@ -532,16 +580,18 @@ export default function AdminShortNotesPage() {
                 <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
                 <button
                   className="font-medium text-slate-500 hover:text-amber-600 transition-colors"
-                  onClick={() => setSelectedCourse(null)}
+                  onClick={() => { setSelectedCourse(null); setGeneralBucket(false); }}
                 >
                   {selectedDept.name}
                 </button>
               </>
             )}
-            {selectedDept && selectedCourse && (
+            {selectedDept && (selectedCourse || generalBucket) && (
               <>
                 <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-                <span className="font-semibold text-slate-900">{selectedCourse.name}</span>
+                <span className="font-semibold text-slate-900">
+                  {selectedCourse ? selectedCourse.name : "General (no course)"}
+                </span>
               </>
             )}
           </div>
@@ -560,7 +610,6 @@ export default function AdminShortNotesPage() {
                 emptyMessage="No departments found."
               />
           )}
-
 
           {/* LEVEL 2 — Courses */}
           {selectedDept && !selectedCourse && !generalBucket && (
