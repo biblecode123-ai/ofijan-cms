@@ -747,7 +747,7 @@ export default function TelegramSettingsPage() {
                           const isTesting = testingDeptId === deptId;
 
                           return (
-                            <tr key={d.id || deptId} className="hover:bg-slate-50/80 transition-colors">
+                            <tr key={d.department_id || d.id || deptName} className="hover:bg-slate-50/80 transition-colors">
                               <td className="py-3 px-4">
                                 <div className="font-medium text-slate-900">{deptName}</div>
                                 {d.department?.code && (
