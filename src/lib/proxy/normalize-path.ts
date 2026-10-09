@@ -29,7 +29,8 @@
  * // => "/admin/feedback"  (no /v1 prefix, unchanged)
  */
 export function normalizeProxyPath(fullPath: string): string {
-  return fullPath.replace(/^\/v1\//, "/");
+  // Strip both /v1/ and /api/v1/ prefixes
+  return fullPath.replace(/^\/(api\/)?v1\//, "/");
 }
 
 /**
