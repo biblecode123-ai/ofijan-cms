@@ -281,12 +281,24 @@ export async function GET(request: NextRequest) {
   const startedAt = new Date().toISOString();
   const results: any[] = [];
 
+  const force =
+    request.nextUrl.searchParams.get("force") === "true" ||
+    request.nextUrl.searchParams.get("force") === "1" ||
+    request.nextUrl.searchParams.get("test") === "true" ||
+    request.nextUrl.searchParams.get("test") === "1";
+  const deptIdFilter = request.nextUrl.searchParams.get("dept_id");
+  const chatIdOverride = request.nextUrl.searchParams.get("chat_id");
+  const queryToken = request.nextUrl.searchParams.get("token");
+
   try {
     // ── 1. Fetch global bot token ────────────────────────────────────────
+    const clientAuth = request.headers.get("authorization") || (queryToken ? `Bearer ${queryToken}` : "");
     const settingsHeaders: Record<string, string> = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
+      ...(clientAuth ? { Authorization: clientAuth } : {}),
     };
+
     // Try to fetch settings from backend
     let globalBotToken = process.env.TELEGRAM_BOT_TOKEN || "";
     try {
@@ -303,12 +315,13 @@ export async function GET(request: NextRequest) {
       }
     } catch { /* use env fallback */ }
 
-    // ── 2. Fetch all enabled departments ────────────────────────────────
+    // ── 2. Fetch all departments (tries authenticated endpoints first, then public /departments) ──
     let departments: any[] = [];
     const deptUrls = [
       `${LARAVEL_API_URL}/api/v1/admin/telegram/departments?per_page=200`,
       `${LARAVEL_API_URL}/api/admin/telegram/departments?per_page=200`,
-      `${LARAVEL_API_URL}/api/v1/telegram/departments?per_page=200`,
+      `${LARAVEL_API_URL}/api/v1/departments?per_page=200`,
+      `${LARAVEL_API_URL}/api/departments?per_page=200`,
     ];
 
     for (const deptUrl of deptUrls) {
@@ -326,11 +339,15 @@ export async function GET(request: NextRequest) {
       } catch { continue; }
     }
 
+    if (deptIdFilter) {
+      departments = departments.filter((d) => String(d.id || d.department_id) === String(deptIdFilter));
+    }
+
     if (departments.length === 0) {
       return NextResponse.json({
         ok: true,
         started_at: startedAt,
-        message: "No departments found — nothing to dispatch.",
+        message: "No departments found in the system. Please ensure departments exist in the CMS.",
         dispatched: 0,
         results: [],
       });
@@ -341,7 +358,7 @@ export async function GET(request: NextRequest) {
       const deptId = dept.department_id || dept.id;
       const deptName =
         dept.department?.name || dept.name || `Department #${deptId}`;
-      const chatId = dept.chat_id;
+      const chatId = dept.chat_id || dept.telegram_chat_id || (deptIdFilter ? chatIdOverride : null);
       const isEnabled = dept.enabled !== false;
       const quizEnabled = dept.daily_quiz_enabled !== false;
       const sendTime = dept.send_time || "08:00";
@@ -353,22 +370,33 @@ export async function GET(request: NextRequest) {
 
       // Skip if not configured, not enabled, or not time yet
       if (!isEnabled || !quizEnabled) {
-        results.push({ department: deptName, skipped: true, reason: "disabled" });
+        results.push({ department: deptName, department_id: deptId, skipped: true, reason: "disabled" });
         continue;
       }
       if (!chatId) {
-        results.push({ department: deptName, skipped: true, reason: "no_chat_id" });
+        results.push({
+          department: deptName,
+          department_id: deptId,
+          skipped: true,
+          reason: "no_chat_id (Configure a Telegram Chat ID for this department in Telegram Settings)",
+        });
         continue;
       }
       if (!botToken || !botToken.includes(":")) {
-        results.push({ department: deptName, skipped: true, reason: "no_bot_token" });
-        continue;
-      }
-      if (!isTimeToSend(sendTime, timezone)) {
         results.push({
           department: deptName,
+          department_id: deptId,
           skipped: true,
-          reason: "not_time_yet",
+          reason: "no_bot_token (Configure Telegram Bot Token in Global Bot Configuration)",
+        });
+        continue;
+      }
+      if (!force && !isTimeToSend(sendTime, timezone)) {
+        results.push({
+          department: deptName,
+          department_id: deptId,
+          skipped: true,
+          reason: `not_time_yet (Scheduled for ${sendTime} ${timezone})`,
           send_time: sendTime,
           timezone,
         });
@@ -430,14 +458,21 @@ export async function GET(request: NextRequest) {
 
     const dispatched = results.filter((r) => !r.skipped && r.success).length;
     const failed = results.filter((r) => !r.skipped && !r.success).length;
+    const skipped = results.filter((r) => r.skipped).length;
+
+    const message =
+      dispatched > 0
+        ? `Successfully dispatched quiz to ${dispatched} department(s).`
+        : `Processed ${results.length} department(s): 0 dispatched, ${skipped} skipped. See 'results' for details per department.`;
 
     return NextResponse.json({
       ok: true,
+      message,
       started_at: startedAt,
       finished_at: new Date().toISOString(),
       dispatched,
       failed,
-      skipped: results.filter((r) => r.skipped).length,
+      skipped,
       results,
     });
   } catch (e: any) {
