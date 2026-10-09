@@ -558,53 +558,7 @@ export default function TelegramSettingsPage() {
               </p>
             </div>
 
-            {/* Default Channel ID */}
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-slate-700">Default Channel ID</Label>
-              <Input
-                placeholder="-1001234567890"
-                value={settings.telegram_default_channel_id || ""}
-                onChange={(e) => updateSetting("telegram_default_channel_id", e.target.value)}
-                className="font-mono text-xs"
-              />
-              <p className="text-[11px] text-slate-500">
-                Standard channel ID for general broadcasts (usually starts with -100).
-              </p>
-            </div>
 
-            {/* Default Channel Username */}
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-slate-700">Default Channel Username</Label>
-              <Input
-                placeholder="@ofijan_official"
-                value={settings.telegram_default_channel_username || ""}
-                onChange={(e) => updateSetting("telegram_default_channel_username", e.target.value)}
-              />
-              <p className="text-[11px] text-slate-500">Public link handle for user display.</p>
-            </div>
-
-            {/* Job Market Channel ID */}
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-slate-700">Job Market Channel ID</Label>
-              <Input
-                placeholder="-1002042007865"
-                value={settings.telegram_job_market_channel_id || ""}
-                onChange={(e) => updateSetting("telegram_job_market_channel_id", e.target.value)}
-                className="font-mono text-xs"
-              />
-              <p className="text-[11px] text-slate-500">Channel target for career & job announcements.</p>
-            </div>
-
-            {/* Job Market Channel Username */}
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-slate-700">Job Market Channel Username</Label>
-              <Input
-                placeholder="Globaljobs12"
-                value={settings.telegram_job_market_channel_username || ""}
-                onChange={(e) => updateSetting("telegram_job_market_channel_username", e.target.value)}
-              />
-              <p className="text-[11px] text-slate-500">Public handle for the job market channel.</p>
-            </div>
           </div>
         </CardContent>
       </Card>
