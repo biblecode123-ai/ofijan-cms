@@ -179,17 +179,21 @@ function validateToken(token: string): { valid: boolean; user?: any; error?: str
 
 // Check if user has permission to access the endpoint
 function hasPermission(userRole: string, path: string): boolean {
+  console.log('[SECURITY] Checking permission:', { userRole, path });
   const allowedPaths = ROLE_PERMISSIONS[userRole as keyof typeof ROLE_PERMISSIONS];
   if (!allowedPaths) {
+    console.log('[SECURITY] No allowed paths for role');
     return false;
   }
   
   // Admin: strict allowlist for /admin/* sub-paths — unlisted admin paths are
   // rejected (403) instead of passing via a blanket '/admin' prefix.
   if (userRole === 'admin' && path.startsWith('/admin')) {
-    return ADMIN_ALLOWLIST.some(
+    const isAllowed = ADMIN_ALLOWLIST.some(
       allowedPath => path === allowedPath || path.startsWith(allowedPath + '/')
     );
+    console.log('[SECURITY] Admin allowlist check:', { path, isAllowed });
+    return isAllowed;
   }
   
   // Special cases for teacher access to specific admin endpoints
@@ -201,7 +205,9 @@ function hasPermission(userRole: string, path: string): boolean {
     }
   }
   
-  return allowedPaths.some(allowedPath => path.startsWith(allowedPath));
+  const isAllowed = allowedPaths.some(allowedPath => path.startsWith(allowedPath));
+  console.log('[SECURITY] Role path check:', { path, isAllowed });
+  return isAllowed;
 }
 
 // Sanitize request data to prevent injection
@@ -734,16 +740,21 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
     // Only check permissions if we have user info (JWT_SECRET is set)
     // Use normalizedPath to strip /v1 prefix so /v1/admin/users matches /admin permission
-    if (user && userRole && !hasPermission(userRole, normalizedPath)) {
-      console.error('[SECURITY] Unauthorized access attempt', {
-        userRole,
-        path: fullPath,
-        userId: user?.id
-      });
-      return NextResponse.json(
-        { error: "Access denied", message: "You don't have permission to access this resource" },
-        { status: 403 }
-      );
+    if (user && userRole) {
+      const allowed = hasPermission(userRole, normalizedPath);
+      if (!allowed) {
+        console.error('[SECURITY] Unauthorized access attempt', {
+          userRole,
+          path: fullPath,
+          normalizedPath,
+          userId: user?.id,
+          allowed: false
+        });
+        return NextResponse.json(
+          { error: "Access denied", message: "You don't have permission to access this resource" },
+          { status: 403 }
+        );
+      }
     }
 
   }
