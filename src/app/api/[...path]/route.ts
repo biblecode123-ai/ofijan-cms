@@ -448,6 +448,79 @@ const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
 // (res.ok => success, else -> failure). No message or body — the client
 // distinguishes the two.
 
+function cleanTelegramBotToken(raw: string = ''): string {
+  let token = (raw || '').trim();
+  // Strip surrounding quotes
+  token = token.replace(/^["'«»“”‘’]+|["'«»“”‘’]+$/g, '').trim();
+  // Strip full URL if user pasted https://api.telegram.org/bot...
+  token = token.replace(/^https?:\/\/api\.telegram\.org\/bot/i, '');
+  // Strip leading "bot" (e.g. "bot123456:ABC..." -> "123456:ABC...")
+  token = token.replace(/^bot/i, '');
+  // Strip trailing slashes or /getMe etc.
+  token = token.replace(/\/.*$/, '').trim();
+  return token;
+}
+
+function validateBotTokenFormat(token: string): { valid: boolean; error?: string } {
+  if (!token) {
+    return { valid: false, error: 'Telegram Bot Token is required. Please configure it in Telegram Settings.' };
+  }
+  if (token.startsWith('@')) {
+    return {
+      valid: false,
+      error: `"${token}" is a Telegram username, not a Bot Token. Please obtain the API token from @BotFather on Telegram (format: 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ).`,
+    };
+  }
+  if (!token.includes(':')) {
+    return {
+      valid: false,
+      error: `Invalid Telegram Bot Token format (missing colon). Bot tokens look like "123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ" (obtained from @BotFather on Telegram).`,
+    };
+  }
+  const parts = token.split(':');
+  if (!/^\d+$/.test(parts[0])) {
+    return {
+      valid: false,
+      error: `Invalid Telegram Bot Token format. The ID before the colon must be numbers (e.g. "123456789:ABC...").`,
+    };
+  }
+  return { valid: true };
+}
+
+function humanizeTelegramError(description: string, chatId?: string | number): string {
+  const d = (description || '').trim();
+  if (d.toLowerCase() === 'not found' || d.toLowerCase().includes('not found')) {
+    return `Telegram returned 'Not Found'. The bot token was not found on Telegram. Please verify the exact token provided by @BotFather on Telegram (format: 123456789:ABCdef...).`;
+  }
+  if (d.toLowerCase().includes('unauthorized')) {
+    return `Telegram authentication failed: ${description}. The bot token is incorrect or was revoked. Please generate a new token via @BotFather.`;
+  }
+  if (d.toLowerCase().includes('chat not found')) {
+    return `Telegram chat ${chatId || ''} not found. Ensure the Chat ID is correct (supergroups/channels usually start with -100) and that the bot has been added to the chat as an administrator.`;
+  }
+  if (d.toLowerCase().includes('bot was kicked') || d.toLowerCase().includes('not a member')) {
+    return `The bot is not a member of chat ${chatId || ''}. Please add the bot to the Telegram group/channel and grant it permission to post messages.`;
+  }
+  if (d.toLowerCase().includes('chat_admin_required') || d.toLowerCase().includes('need administrator rights')) {
+    return `The bot needs administrator permissions in Telegram chat ${chatId || ''} to post quizzes or messages.`;
+  }
+  return description;
+}
+
+function getCandidateChatIds(chatId: string | number): (string | number)[] {
+  const s = String(chatId).trim();
+  const candidates: (string | number)[] = [chatId];
+  if (s.startsWith('-') && !s.startsWith('-100') && s.length >= 8) {
+    // If user provided -5451917098, also try supergroup ID -1005451917098
+    candidates.push(`-100${s.slice(1)}`);
+  } else if (!s.startsWith('-') && !s.startsWith('@') && /^\d{8,}$/.test(s)) {
+    // If user provided positive 5451917098, also try -1005451917098 and -5451917098
+    candidates.push(`-100${s}`);
+    candidates.push(`-${s}`);
+  }
+  return candidates;
+}
+
 function cleanTelegramText(html: string = ''): string {
   return html
     .replace(/<[^>]*>/g, '')
@@ -628,26 +701,30 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       if (rawBody) {
         try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
       }
-      const token = payload.telegram_bot_token || payload.bot_token || payload.token || process.env.TELEGRAM_BOT_TOKEN || '';
-      const targetToken = (token || '').replace(/^["'\s]+|["'\s]+$/g, '').trim();
-      if (!targetToken) {
+      const rawToken = payload.telegram_bot_token || payload.bot_token || payload.token || process.env.TELEGRAM_BOT_TOKEN || '';
+      const targetToken = cleanTelegramBotToken(rawToken);
+
+      const validation = validateBotTokenFormat(targetToken);
+      if (!validation.valid) {
         return NextResponse.json(
-          { ok: false, success: false, error: 'Telegram Bot Token is not configured', message: 'Telegram Bot Token is not configured' },
+          { ok: false, success: false, error: validation.error, message: validation.error },
           { status: 400 }
         );
       }
+
       let botInfo: any = null;
       let errorMessage = '';
       let testOk = false;
       try {
-        const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(targetToken)}/getMe`);
+        const res = await fetch(`https://api.telegram.org/bot${targetToken}/getMe`);
         const json = await res.json().catch(() => null);
         if (res.ok && json?.ok) {
           testOk = true;
           botInfo = json.result;
         } else {
           testOk = false;
-          errorMessage = json?.description || 'Invalid Telegram Bot Token or rejected by Telegram API';
+          const rawErr = json?.description || 'Invalid Telegram Bot Token or rejected by Telegram API';
+          errorMessage = humanizeTelegramError(rawErr);
         }
       } catch (e: any) {
         testOk = false;
@@ -658,18 +735,29 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       const chatId = payload.chat_id;
       let chatInfo: any = null;
       if (testOk && chatId) {
-        try {
-          const chatRes = await fetch(`https://api.telegram.org/bot${encodeURIComponent(targetToken)}/getChat?chat_id=${encodeURIComponent(chatId)}`);
-          const chatJson = await chatRes.json().catch(() => null);
-          if (chatRes.ok && chatJson?.ok) {
-            chatInfo = chatJson.result;
-          } else {
-            testOk = false;
-            errorMessage = `Bot @${botInfo?.username || 'bot'} verified, but cannot access Chat ID ${chatId}: ${chatJson?.description || 'Chat not found'}. Ensure the bot is added as an administrator to the Telegram channel/group.`;
+        const candidateChats = getCandidateChatIds(chatId);
+        let chatFound = false;
+        let lastChatError = '';
+
+        for (const cId of candidateChats) {
+          try {
+            const chatRes = await fetch(`https://api.telegram.org/bot${targetToken}/getChat?chat_id=${encodeURIComponent(cId)}`);
+            const chatJson = await chatRes.json().catch(() => null);
+            if (chatRes.ok && chatJson?.ok) {
+              chatInfo = chatJson.result;
+              chatFound = true;
+              break;
+            } else {
+              lastChatError = chatJson?.description || 'Chat not found';
+            }
+          } catch (e: any) {
+            lastChatError = e?.message || 'Chat connection error';
           }
-        } catch (e: any) {
+        }
+
+        if (!chatFound) {
           testOk = false;
-          errorMessage = `Failed to verify chat ID: ${e?.message}`;
+          errorMessage = `Bot @${botInfo?.username || 'bot'} verified, but ${humanizeTelegramError(lastChatError, chatId)}`;
         }
       }
 
@@ -721,17 +809,19 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
       }
 
-      const botToken = (payload.telegram_bot_token || process.env.TELEGRAM_BOT_TOKEN || '').replace(/^["'\s]+|["'\s]+$/g, '').trim();
+      const rawBotToken = payload.telegram_bot_token || process.env.TELEGRAM_BOT_TOKEN || '';
+      const botToken = cleanTelegramBotToken(rawBotToken);
       const chatId = payload.chat_id;
       const deptName = payload.department_name || `Department ${deptId}`;
       const examCategoryId = payload.exam_category_id;
 
-      if (!botToken) {
+      const tokenValidation = validateBotTokenFormat(botToken);
+      if (!tokenValidation.valid) {
         return NextResponse.json({
           ok: false,
           success: false,
-          error: 'Telegram Bot Token is not configured. Please enter and save a bot token first.',
-          message: 'Telegram Bot Token is not configured. Please enter and save a bot token first.'
+          error: tokenValidation.error,
+          message: tokenValidation.error,
         }, { status: 400 });
       }
       if (!chatId) {
@@ -791,79 +881,84 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       let tgResponse: any = null;
       let sendSuccess = false;
       let sendError = '';
-      const tgBase = `https://api.telegram.org/bot${encodeURIComponent(botToken)}`;
+      const tgBase = `https://api.telegram.org/bot${botToken}`;
+      const candidateChats = getCandidateChatIds(chatId);
 
-      // Try sendPoll (native Telegram quiz) if 2-10 options with correct option
-      if (canSendQuiz) {
-        try {
-          const pollBody: any = {
-            chat_id: chatId,
-            question: questionText.slice(0, 300),
-            options: validOptions.map((o) => o.text),
-            type: 'quiz',
-            correct_option_id: correctIdx,
-            is_anonymous: true,
-            protect_content: false,
-          };
-          if (question.explanation) {
-            pollBody.explanation = cleanTelegramText(question.explanation).slice(0, 200);
-          }
+      for (const targetChat of candidateChats) {
+        // Try sendPoll (native Telegram quiz) if 2-10 options with correct option
+        if (canSendQuiz) {
+          try {
+            const pollBody: any = {
+              chat_id: targetChat,
+              question: questionText.slice(0, 300),
+              options: validOptions.map((o) => o.text),
+              type: 'quiz',
+              correct_option_id: correctIdx,
+              is_anonymous: true,
+              protect_content: false,
+            };
+            if (question.explanation) {
+              pollBody.explanation = cleanTelegramText(question.explanation).slice(0, 200);
+            }
 
-          const pollRes = await fetch(`${tgBase}/sendPoll`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(pollBody),
-          });
-          const pollJson = await pollRes.json().catch(() => null);
-          if (pollRes.ok && pollJson?.ok) {
-            sendSuccess = true;
-            tgResponse = pollJson;
-          } else {
-            sendError = pollJson?.description || 'Poll send rejected by Telegram';
+            const pollRes = await fetch(`${tgBase}/sendPoll`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(pollBody),
+            });
+            const pollJson = await pollRes.json().catch(() => null);
+            if (pollRes.ok && pollJson?.ok) {
+              sendSuccess = true;
+              tgResponse = pollJson;
+              break;
+            } else {
+              sendError = pollJson?.description || 'Poll send rejected by Telegram';
+            }
+          } catch (e: any) {
+            sendError = e?.message || 'Poll send connection error';
           }
-        } catch (e: any) {
-          sendError = e?.message || 'Poll send connection error';
         }
-      }
 
-      // Fallback: formatted message
-      if (!sendSuccess) {
-        const optionLabels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
-        const optionsText = validOptions.length
-          ? validOptions.map((o, i) => `${optionLabels[i] || (i + 1)}. ${o.text}`).join('\n')
-          : '';
-        const correctOption = validOptions[correctIdx >= 0 ? correctIdx : 0];
-        const correctText = correctOption ? `\n\n✅ Correct Answer: ${correctOption.text}` : '';
-        const explanation = question.explanation ? `\n📖 Explanation: ${cleanTelegramText(question.explanation)}` : '';
-        const messageText = [
-          `📚 Daily Quiz — ${deptName}`,
-          `━━━━━━━━━━━━━━`,
-          ``,
-          questionText,
-          ``,
-          optionsText,
-          correctText,
-          explanation,
-        ].filter(Boolean).join('\n').slice(0, 4096);
+        // Fallback: formatted message
+        if (!sendSuccess) {
+          const optionLabels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+          const optionsText = validOptions.length
+            ? validOptions.map((o, i) => `${optionLabels[i] || (i + 1)}. ${o.text}`).join('\n')
+            : '';
+          const correctOption = validOptions[correctIdx >= 0 ? correctIdx : 0];
+          const correctText = correctOption ? `\n\n✅ Correct Answer: ${correctOption.text}` : '';
+          const explanation = question.explanation ? `\n📖 Explanation: ${cleanTelegramText(question.explanation)}` : '';
+          const messageText = [
+            `📚 Daily Quiz — ${deptName}`,
+            `━━━━━━━━━━━━━━`,
+            ``,
+            questionText,
+            ``,
+            optionsText,
+            correctText,
+            explanation,
+          ].filter(Boolean).join('\n').slice(0, 4096);
 
-        try {
-          const msgRes = await fetch(`${tgBase}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: chatId,
-              text: messageText,
-            }),
-          });
-          const msgJson = await msgRes.json().catch(() => null);
-          if (msgRes.ok && msgJson?.ok) {
-            sendSuccess = true;
-            tgResponse = msgJson;
-          } else {
-            sendError = msgJson?.description || sendError || 'Message send failed';
+          try {
+            const msgRes = await fetch(`${tgBase}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: targetChat,
+                text: messageText,
+              }),
+            });
+            const msgJson = await msgRes.json().catch(() => null);
+            if (msgRes.ok && msgJson?.ok) {
+              sendSuccess = true;
+              tgResponse = msgJson;
+              break;
+            } else {
+              sendError = msgJson?.description || sendError || 'Message send failed';
+            }
+          } catch (e: any) {
+            sendError = e?.message || sendError || 'Message send error';
           }
-        } catch (e: any) {
-          sendError = e?.message || sendError || 'Message send error';
         }
       }
 
@@ -877,12 +972,13 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           telegram_response: tgResponse,
         }, { status: 200 });
       } else {
+        const humanized = humanizeTelegramError(sendError, chatId);
         return NextResponse.json({
           ok: false,
           success: false,
           department_id: deptId,
-          error: `Telegram delivery failed: ${sendError}. Ensure the bot is added to Telegram chat ${chatId} and has permission to post.`,
-          message: `Telegram delivery failed: ${sendError}. Ensure the bot is added to Telegram chat ${chatId} and has permission to post.`,
+          error: `Telegram delivery failed: ${humanized}`,
+          message: `Telegram delivery failed: ${humanized}`,
         }, { status: 502 });
       }
     } catch (e: any) {

@@ -79,12 +79,15 @@ export default function TelegramSettingsPage() {
   const [editForm, setEditForm] = useState<any>({});
   const [savingDept, setSavingDept] = useState(false);
 
+  // Keep a raw unfiltered master list so client-side tab filtering is always accurate
+  const [allDepartmentsRaw, setAllDepartmentsRaw] = useState<any[]>([]);
+
   const fetchData = useCallback(
-    async (categoryId: string = selectedCategoryId) => {
+    async () => {
       try {
         setLoading(true);
 
-        // Fetch categories in parallel
+        // Fetch categories
         categoryApi.getAll().then((data) => {
           const sorted = Array.isArray(data)
             ? [...data].sort((a, b) => (a.name || "").localeCompare(b.name || ""))
@@ -94,18 +97,16 @@ export default function TelegramSettingsPage() {
           console.warn("Failed to fetch exam categories:", err);
         });
 
-        // Fetch departments
-        const params: any = {};
-        if (categoryId !== "all") {
-          params.exam_category_id = categoryId;
-        }
-
-        const deptPromise = telegramApi.getDepartments(params).then((data) => {
+        // Always fetch ALL departments (no category filter) so client-side tab
+        // filtering is accurate and never depends on backend query-param support.
+        const deptPromise = telegramApi.getDepartments({ per_page: 500 }).then((data) => {
           const arr = Array.isArray(data) ? data : data?.data ?? [];
           const items = Array.isArray(arr) ? arr : [];
-          setAllDepartments(items);
+          setAllDepartmentsRaw(items);
+          setAllDepartments(items); // also set this so metrics stay live
         }).catch((err) => {
           console.error("Failed to fetch departments:", err);
+          setAllDepartmentsRaw([]);
           setAllDepartments([]);
         });
 
@@ -133,16 +134,23 @@ export default function TelegramSettingsPage() {
         setRefreshing(false);
       }
     },
-    [pageSize]
+    // stable — no deps needed; always fetches everything fresh
+    []
   );
 
   useEffect(() => {
-    fetchData(selectedCategoryId);
-  }, [fetchData, currentPage, selectedCategoryId, pageSize]);
+    fetchData();
+  }, [fetchData]);
+
+  // Re-fetch on pageSize change only (category change is handled client-side)
+  useEffect(() => {
+    fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageSize]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await fetchData(selectedCategoryId);
+    await fetchData();
     toast.success("Telegram data refreshed");
   };
 
@@ -189,6 +197,7 @@ export default function TelegramSettingsPage() {
       setTestingBotToken(false);
     }
   };
+
 
   const handleTestDepartment = async (dept: any) => {
     const deptId = dept?.department_id || dept?.id;
@@ -388,6 +397,29 @@ export default function TelegramSettingsPage() {
         </div>
       </div>
 
+      {/* Auto-Scheduler Banner */}
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="flex items-center gap-2 text-emerald-700 shrink-0">
+          <Radio className="h-5 w-5 animate-pulse" />
+          <span className="font-bold text-sm">Auto-Scheduler Active</span>
+        </div>
+        <p className="text-xs text-emerald-800 leading-relaxed">
+          Questions are posted <strong>automatically</strong> — no "Send Now" click needed.
+          The scheduler runs every minute and dispatches quizzes to each department at the
+          exact <strong>Send Time</strong> and <strong>Timezone</strong> you configure below
+          (in the "Edit" dialog). Set <em>Questions Per Day</em> to control how many questions
+          are sent per session.
+        </p>
+        <a
+          href="/api/cron/telegram-quiz"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="shrink-0 text-xs underline text-emerald-700 hover:text-emerald-900 whitespace-nowrap"
+        >
+          Test Cron →
+        </a>
+      </div>
+
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border border-slate-200 shadow-xs hover:border-slate-300 transition-colors">
@@ -473,7 +505,7 @@ export default function TelegramSettingsPage() {
                 Global Bot & Channel Configuration
               </CardTitle>
               <CardDescription className="text-xs text-slate-500 mt-0.5">
-                Set credentials and default channels used across quiz broadcasts, job alerts, and notifications.
+                Set the bot token and username used to dispatch automated quiz messages.
               </CardDescription>
             </div>
             <Button

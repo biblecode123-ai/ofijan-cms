@@ -30,7 +30,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ telegram_bot_token: "invalid_token_123" }),
+        body: JSON.stringify({ telegram_bot_token: "123456:invalid_token_123" }),
       });
 
       const res = await POST(req, TEST_PARAMS);
@@ -41,6 +41,21 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
       expect(json.success).toBe(false);
       expect(json.error).toContain("Unauthorized: invalid bot token");
       expect(json.message).toContain("Unauthorized: invalid bot token");
+    });
+
+    it("returns 400 when bot token format is invalid (no colon)", async () => {
+      const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ telegram_bot_token: "invalid_without_colon" }),
+      });
+
+      const res = await POST(req, TEST_PARAMS);
+      expect(res.status).toBe(400);
+
+      const json = await res.json();
+      expect(json.ok).toBe(false);
+      expect(json.error).toContain("Invalid Telegram Bot Token format");
     });
 
     it("returns 200 with bot info when Telegram token is valid", async () => {
@@ -54,7 +69,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ telegram_bot_token: "valid_token_123" }),
+        body: JSON.stringify({ telegram_bot_token: "123456:valid_token_123" }),
       });
 
       const res = await POST(req, TEST_PARAMS);
@@ -82,7 +97,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ telegram_bot_token: "valid_token_123", chat_id: "-1001234567" }),
+        body: JSON.stringify({ telegram_bot_token: "123456:valid_token_123", chat_id: "-1001234567" }),
       });
 
       const res = await POST(req, TEST_PARAMS);
@@ -112,7 +127,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          telegram_bot_token: "valid_token",
+          telegram_bot_token: "123456:valid_token_123",
           chat_id: "-100999999",
           department_name: "Civil Engineering",
         }),
