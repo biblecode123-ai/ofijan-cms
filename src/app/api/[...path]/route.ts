@@ -540,8 +540,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // /admin/telegram SEND-NOW: POST /admin/telegram/departments/{id}/send-now
   // Fetches a random question for the department and sends it to their Telegram group.
   if (
-    (fullPath.match(/^\/admin\/telegram\/departments\/[^/]+\/send-now$/) ||
-     normalizedPath.match(/^\/admin\/telegram\/departments\/[^/]+\/send-now$/)) &&
+      (fullPath.match(/^\/admin\/telegram\/departments\/[^/]+\/send-now\/?$/) ||
+       normalizedPath.match(/^\/admin\/telegram\/departments\/[^/]+\/send-now\/?$/)) &&
     request.method === 'POST'
   ) {
     try {
