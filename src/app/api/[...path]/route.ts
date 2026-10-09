@@ -430,18 +430,6 @@ const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
 // Tele-operated helper: generate an HTTP status that the client toasts from
 // (res.ok => success, else -> failure). No message or body — the client
 // distinguishes the two.
-function telegramTestStatus(body: string): Response {
-  try {
-    const data: any = JSON.parse(body);
-    if (data.ok === true) return new Response(null, { status: 200 });
-    if (data.ok === false) return new Response(null, { status: 403 });
-    return new Response(null, { status: 502 });
-  } catch (e: any) {
-    // Try to turn a plain-text error into a status; anything else is a 502.
-    if (e?.response?.status) return new Response(null, { status: e.response.status });
-    return new Response(null, { status: 502 });
-  }
-}
 
 async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");
@@ -486,125 +474,66 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route) || normalizedPath.startsWith(route));
   const shouldUseNodeJs = !!matchingRoute && NODEJS_BACKEND_URL && process.env.USE_NODEJS_BACKEND === 'true';
   
-  // Debug logging for development
-  if (process.env.NODE_ENV === 'development' && matchingRoute) {
-    console.log(`[API Proxy] Routing ${fullPath} to Node.js backend: ${shouldUseNodeJs ? NODEJS_BACKEND_URL : 'Laravel'}`);
-  }
-
-  // /admin/telegram READINESS — return JSON test status for the connected
-  // Telegram bot account. The client toasts from the HTTP status only.
-  if (fullPath.startsWith('/admin/telegram/departments/') && request.method === 'POST') {
-    try {
-      // Derive the target bot token from the department payload. The ofijan-ai-core
-      // backend (Laravel) owns the telegram_bot_token per department; if the proxy
-      // cannot reach it (no network / dev-env), we fall back to the global
-      // TELEGRAM_BOT_TOKEN and still toast a live result instead of "❌ Test failed".
-      const id = pathString.split('/departments/')[1];
-      const rawBody = await request.text();
-      let payload: Record<string, any> = {};
-      if (rawBody) {
-        try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
-      }
-      const token = payload.telegram_bot_token || payload.bot_token || process.env.TELEGRAM_BOT_TOKEN || '';
-
-      // Headline check: does the token resolve to a valid Telegram bot?
-      let httpStatus = 502;
-      if (token) {
-        try {
-          const res = await fetch(`https://api.telegram.org/bot${token.replace(/'/g, '')}/getMe`, {
-            method: 'GET',
-            signal: AbortSignal.timeout(3000),
-          });
-          httpStatus = res.ok ? 200 : 403;
-        } catch (e: any) {
-          httpStatus = e?.code === 'ECONNREFUSED' ? 502 : 403;
-        }
-      }
-      return new NextResponse(null, { status: httpStatus });
-    } catch (e: any) {
-      console.error('[API Proxy] telegram testConnection error:', e.message);
-      return new NextResponse(JSON.stringify({ error: 'Test handshake failed' }), { status: 502, headers: { 'Content-Type': 'application/json' } });
-    }
-  }
-
   // Skip auth check for Node.js-only routes (they have no Laravel backend to validate against)
   const isNodeJsOnlyRoute = shouldUseNodeJs && !fullPath.startsWith('/exams') && !fullPath.startsWith('/exam-categories') && !normalizedPath.startsWith('/exams') && !normalizedPath.startsWith('/exam-categories');
 
-  // FORCE NODE.JS BACKEND FOR EXAM-QUESTIONS/BATCH - only if Node.js backend is enabled
-  if ((fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch') || normalizedPath === '/exam-questions/batch' || normalizedPath.startsWith('/exam-questions/batch')) && shouldUseNodeJs) {
-    const url = `${NODEJS_BACKEND_URL}/api/${pathString}`;
 
-    // Get the request body
-    let body = null;
-    if (request.method !== "GET") {
-      try {
-        const rawBody = await request.text();
-        if (rawBody) {
-          const parsedBody = JSON.parse(rawBody);
-          const sanitizedBody = sanitizeRequestData(parsedBody);
-          body = JSON.stringify(sanitizedBody);
-        }
-      } catch (e) {
-        body = await request.text();
-      }
-    }
-
-    // Create headers
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      "Accept": "application/json",
-      "X-Requested-With": "XMLHttpRequest",
-    };
-
-    // Extract XSRF token from cookies for Laravel Sanctum
-    const cookies = request.headers.get("cookie") || "";
-    const xsrfTokenMatch = cookies.match(/XSRF-TOKEN=([^;]+)/);
-    if (xsrfTokenMatch && xsrfTokenMatch[1]) {
-      try {
-        headers["X-XSRF-TOKEN"] = decodeURIComponent(xsrfTokenMatch[1]);
-      } catch (e) {
-        headers["X-XSRF-TOKEN"] = xsrfTokenMatch[1];
-      }
-    }
-
-    const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-    if (authHeader) {
-      headers["Authorization"] = authHeader;
-    }
-
+  // /admin/telegram READINESS edge-case: POST /admin/telegram/departments/{id}/test
+  // and POST /admin/telegram/test-bot
+  // returns the live status of the Telegram bot (token resolved from
+  // payload → department row → global TELEGRAM_BOT_TOKEN).
+  if (
+    (fullPath.match(/^\/admin\/telegram\/departments\/[^/]+\/test$/) ||
+     normalizedPath.match(/^\/admin\/telegram\/departments\/[^/]+\/test$/) ||
+     fullPath === '/admin/telegram/test-bot' ||
+     normalizedPath === '/admin/telegram/test-bot') &&
+    request.method === 'POST'
+  ) {
     try {
-      const response = await fetch(url, {
-        method: request.method,
-        headers,
-        body: body,
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        let errorData;
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          errorData = { message: response.statusText };
-        }
-
-        const sanitizedError = {
-          error: "Backend server error",
-          message: errorData.message || "An error occurred",
-        };
-
-        console.error(`[API Proxy] Backend error: ${response.status}`, sanitizedError);
-        return NextResponse.json(sanitizedError, { status: response.status });
+      const id = pathString.includes('/departments/') ? pathString.split('/departments/')[1]?.split('/')[0] : 'global';
+      const rawBody = await request.text();
+      let payload: any = {};
+      if (rawBody) {
+        try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
       }
-
-      const data = await response.json();
-      return NextResponse.json(data, { status: response.status });
-    } catch (error) {
-      console.error(`[API Proxy] Request failed:`, error);
+      const token = payload.telegram_bot_token || payload.bot_token || payload.token || process.env.TELEGRAM_BOT_TOKEN || '';
+      const targetToken = (token || '').trim();
+      if (!targetToken) {
+        return NextResponse.json(
+          { ok: false, success: false, error: 'Telegram Bot Token is not configured' },
+          { status: 400 }
+        );
+      }
+      let httpStatus = 200;
+      let botInfo = null;
+      let errorMessage = '';
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${targetToken.replace(/'/g, '')}/getMe`);
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.ok) {
+          httpStatus = 200;
+          botInfo = json.result;
+        } else {
+          httpStatus = 403;
+          errorMessage = json?.description || 'Invalid Telegram Bot Token or rejected by Telegram API';
+        }
+      } catch (e: any) {
+        httpStatus = e?.code === 'ECONNREFUSED' ? 502 : 403;
+        errorMessage = e?.message || 'Failed to connect to Telegram servers';
+      }
       return NextResponse.json(
-        { error: "Proxy request failed", message: "Failed to reach backend" },
-        { status: 502 }
+        {
+          ok: httpStatus === 200,
+          success: httpStatus === 200,
+          department_id: id,
+          bot: botInfo,
+          error: errorMessage || undefined
+        },
+        { status: httpStatus }
       );
+    } catch (e: any) {
+      console.error('[API Proxy] telegram testConnection error:', e.message);
+      return NextResponse.json({ ok: false, success: false, error: 'Test handshake failed: ' + e.message }, { status: 502 });
     }
   }
 

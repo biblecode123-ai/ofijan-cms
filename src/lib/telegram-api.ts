@@ -6,27 +6,33 @@ export const telegramApi = {
     return fetchApi<any>(`/admin/telegram/departments?${query}`);
   },
 
-  updateSettings: (deptId: string, settings: any) => fetchApi<any>(`/admin/telegram/departments/${deptId}/settings`, {
+  updateSettings: (deptId: string | number, settings: any) => fetchApi<any>(`/admin/telegram/departments/${deptId}/settings`, {
     method: 'POST',
     body: JSON.stringify(settings)
   }),
 
-  testConnection: (deptId: string) => fetchApi<any>(`/admin/telegram/departments/${deptId}/test`, {
-    method: 'POST'
+  testConnection: (deptId: string | number, token?: string) => fetchApi<any>(`/admin/telegram/departments/${deptId}/test`, {
+    method: 'POST',
+    body: token ? JSON.stringify({ telegram_bot_token: token }) : undefined
+  }),
+
+  testBotToken: (token: string) => fetchApi<any>('/admin/telegram/test-bot', {
+    method: 'POST',
+    body: JSON.stringify({ token })
   }),
 
   getPosts: () => fetchApi<any>('/admin/telegram/posts'),
 
-  retryPost: (postId: string) => fetchApi<any>(`/admin/telegram/posts/${postId}/retry`, {
+  retryPost: (postId: string | number) => fetchApi<any>(`/admin/telegram/posts/${postId}/retry`, {
     method: 'POST'
   }),
   
-  getNotificationHistory: (params: { page?: number; per_page?: number }) => {
-    const query = new URLSearchParams(params as any).toString();
-    return fetchApi<any>(`/admin/telegram/notifications?${query}`);
+  getNotificationHistory: (params?: { page?: number; per_page?: number }) => {
+    const query = params ? new URLSearchParams(params as any).toString() : '';
+    return fetchApi<any>(`/admin/telegram/notifications${query ? `?${query}` : ''}`);
   },
 
-  retryNotification: (notificationId: string) => fetchApi<any>(`/admin/telegram/notifications/${notificationId}/retry`, {
+  retryNotification: (notificationId: string | number) => fetchApi<any>(`/admin/telegram/notifications/${notificationId}/retry`, {
     method: 'POST'
   }),
 };

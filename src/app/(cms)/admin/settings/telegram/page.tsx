@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,28 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { useAdminSettings } from "@/hooks/use-admin-settings";
-import { RefreshCw, Save, Send, Pencil } from "lucide-react";
+import {
+  RefreshCw,
+  Save,
+  Send,
+  Pencil,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Bot,
+  Search,
+  MessageSquare,
+  Layers,
+  Bell,
+  RotateCcw,
+  Sparkles,
+  Check,
+  Calendar,
+  Clock,
+  Radio,
+} from "lucide-react";
 import { telegramApi } from "@/lib/telegram-api";
 import { categoryApi, type ExamCategory } from "@/lib/api";
 import {
@@ -18,6 +39,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -28,279 +50,1059 @@ export default function TelegramSettingsPage() {
   const [departments, setDepartments] = useState<any[]>([]);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [activeActivityTab, setActiveActivityTab] = useState<string>("notifications");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Bot test states
+  const [showBotToken, setShowBotToken] = useState(false);
+  const [testingBotToken, setTestingBotToken] = useState(false);
+  const [botTestResult, setBotTestResult] = useState<{
+    success: boolean;
+    bot?: { username?: string; first_name?: string };
+    message?: string;
+  } | null>(null);
+
+  // Row action states
+  const [testingDeptId, setTestingDeptId] = useState<string | number | null>(null);
+  const [retryingNotifId, setRetryingNotifId] = useState<string | number | null>(null);
+  const [retryingPostId, setRetryingPostId] = useState<string | number | null>(null);
+
+  // Edit Department Dialog
   const [editingDept, setEditingDept] = useState<any | null>(null);
   const [editForm, setEditForm] = useState<any>({});
+  const [savingDept, setSavingDept] = useState(false);
 
-  const fetchData = async (page: number = 1, categoryId: string = "all", limit: number = pageSize) => {
-    // Fetch categories first
-    categoryApi.getAll().then((data) => {
-      const sorted = Array.isArray(data) ? [...data].sort((a, b) => (a.name || "").localeCompare(b.name || "")) : [];
-      setExamCategories(sorted);
-    });
+  const fetchData = useCallback(
+    async (page: number = 1, categoryId: string = "all", limit: number = pageSize) => {
+      try {
+        setLoading(true);
 
-    // Fetch departments, passing exam_category_id if not "all". The backend
-    // returns the full collection with meta; we then slice to the current
-    // page+size so the pagination controls show only that page's records.
-    const params: any = { page, per_page: limit };
-    if (categoryId !== "all") {
-      params.exam_category_id = categoryId;
-    }
+        // Fetch categories in parallel
+        categoryApi.getAll().then((data) => {
+          const sorted = Array.isArray(data)
+            ? [...data].sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+            : [];
+          setExamCategories(sorted);
+        }).catch((err) => {
+          console.warn("Failed to fetch exam categories:", err);
+        });
 
-    telegramApi.getDepartments(params).then((data) => {
-      const arr = Array.isArray(data) ? data : (data?.data ?? []);
-      const items = Array.isArray(arr) ? arr : [];
-      const total = typeof (data?.meta?.total) === "number" ? data.meta.total : items.length;
-      const lastPage = typeof (data?.meta?.last_page) === "number" ? data.meta.last_page : Math.ceil(total / limit) || 1;
-      const pageItems = items.slice((page - 1) * limit, page * limit);
-      setDepartments(pageItems);
-      setTotalPages(lastPage);
-      setTotalItems(total);
-    });
-    
-    telegramApi.getPosts().then((data) => {
-      const arr = Array.isArray(data) ? data : (data?.data ?? []);
-      setPosts(Array.isArray(arr) ? arr : []);
-    });
-    telegramApi.getNotificationHistory({ per_page: 5 }).then((data) => {
-      const arr = Array.isArray(data) ? data : (data?.data ?? []);
-      setNotifications(Array.isArray(arr) ? arr : []);
-    });
-  };
+        // Fetch departments
+        const params: any = { page, per_page: limit };
+        if (categoryId !== "all") {
+          params.exam_category_id = categoryId;
+        }
+
+        const deptPromise = telegramApi.getDepartments(params).then((data) => {
+          const arr = Array.isArray(data) ? data : data?.data ?? [];
+          const items = Array.isArray(arr) ? arr : [];
+          const total = typeof data?.meta?.total === "number" ? data.meta.total : (data?.total ?? items.length);
+          const lastPage =
+            typeof data?.meta?.last_page === "number"
+              ? data.meta.last_page
+              : data?.last_page ?? Math.max(1, Math.ceil(total / limit));
+
+          // If the backend returned the entire array unsliced, slice it client-side.
+          // If the backend already paginated (items.length <= limit and page is matched), keep it as is.
+          const isServerPaginated =
+            items.length <= limit &&
+            (data?.meta?.current_page === page || data?.current_page === page || items.length < total);
+          const pageItems = isServerPaginated ? items : items.slice((page - 1) * limit, page * limit);
+
+          setDepartments(pageItems);
+          setTotalPages(lastPage || 1);
+          setTotalItems(total);
+        }).catch((err) => {
+          console.error("Failed to fetch departments:", err);
+          setDepartments([]);
+        });
+
+        // Fetch posts
+        const postsPromise = telegramApi.getPosts().then((data) => {
+          const arr = Array.isArray(data) ? data : data?.data ?? [];
+          setPosts(Array.isArray(arr) ? arr : []);
+        }).catch((err) => {
+          console.warn("Failed to fetch telegram posts:", err);
+          setPosts([]);
+        });
+
+        // Fetch notification history
+        const notifsPromise = telegramApi.getNotificationHistory({ per_page: 10 }).then((data) => {
+          const arr = Array.isArray(data) ? data : data?.data ?? [];
+          setNotifications(Array.isArray(arr) ? arr : []);
+        }).catch((err) => {
+          console.warn("Failed to fetch notifications:", err);
+          setNotifications([]);
+        });
+
+        await Promise.allSettled([deptPromise, postsPromise, notifsPromise]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [pageSize]
+  );
 
   useEffect(() => {
     fetchData(currentPage, selectedCategoryId, pageSize);
-  }, [currentPage, selectedCategoryId, pageSize]);
+  }, [fetchData, currentPage, selectedCategoryId, pageSize]);
 
-  const handleTest = async (deptId: string) => {
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await fetchData(currentPage, selectedCategoryId, pageSize);
+    toast.success("Telegram data refreshed");
+  };
+
+  const handleTestBotToken = async () => {
+    const token = settings.telegram_bot_token?.trim();
+    if (!token) {
+      toast.error("Please enter a Telegram Bot Token first");
+      return;
+    }
+
     try {
-      const res = await telegramApi.testConnection(deptId);
-      toast.success(res.ok ? "✅ Test successful" : "❌ Test failed");
-    } catch (e) {
-      toast.error("❌ Test failed");
+      setTestingBotToken(true);
+      setBotTestResult(null);
+      const res = await telegramApi.testBotToken(token);
+      if (res?.ok || res?.success) {
+        setBotTestResult({
+          success: true,
+          bot: res.bot,
+          message: res.bot?.username
+            ? `Connected as @${res.bot.username} (${res.bot.first_name || "Bot"})`
+            : "Bot token verified successfully!",
+        });
+        toast.success(
+          res.bot?.username
+            ? `✅ Connected to @${res.bot.username}`
+            : "✅ Telegram bot connection verified!"
+        );
+      } else {
+        const errorMsg = res?.error || "Bot token rejected by Telegram API";
+        setBotTestResult({
+          success: false,
+          message: errorMsg,
+        });
+        toast.error(`❌ Verification failed: ${errorMsg}`);
+      }
+    } catch (e: any) {
+      const msg = e?.message || "Failed to reach Telegram API";
+      setBotTestResult({
+        success: false,
+        message: msg,
+      });
+      toast.error(`❌ Connection test failed: ${msg}`);
+    } finally {
+      setTestingBotToken(false);
     }
   };
 
-  const handleRetryNotification = async (notifId: string) => {
+  const handleTestDepartment = async (dept: any) => {
+    const deptId = dept?.department_id || dept?.id;
+    if (!deptId) return;
+
     try {
-      await telegramApi.retryNotification(notifId);
-      toast.success("Retry request sent");
-      fetchData();
-    } catch (e) {
-      toast.error("Failed to retry");
+      setTestingDeptId(deptId);
+      const res = await telegramApi.testConnection(deptId, settings.telegram_bot_token);
+      if (res?.ok !== false && res?.success !== false) {
+        toast.success(`✅ Test passed for ${dept.department?.name || dept.name || "Department"}`);
+      } else {
+        toast.error(`❌ Test failed: ${res?.error || "Bot cannot send to specified Chat ID"}`);
+      }
+    } catch (e: any) {
+      toast.error(`❌ Test failed: ${e?.message || "Could not reach Telegram"}`);
+    } finally {
+      setTestingDeptId(null);
     }
+  };
+
+  const handleRetryNotification = async (notifId: string | number) => {
+    try {
+      setRetryingNotifId(notifId);
+      await telegramApi.retryNotification(notifId);
+      toast.success("Notification retry queued successfully");
+      fetchData(currentPage, selectedCategoryId);
+    } catch (e: any) {
+      toast.error(`Failed to retry notification: ${e?.message || "Server error"}`);
+    } finally {
+      setRetryingNotifId(null);
+    }
+  };
+
+  const handleRetryPost = async (postId: string | number) => {
+    try {
+      setRetryingPostId(postId);
+      await telegramApi.retryPost(postId);
+      toast.success("Post retry queued successfully");
+      fetchData(currentPage, selectedCategoryId);
+    } catch (e: any) {
+      toast.error(`Failed to retry post: ${e?.message || "Server error"}`);
+    } finally {
+      setRetryingPostId(null);
+    }
+  };
+
+  const handleOpenEdit = (dept: any) => {
+    setEditingDept(dept);
+    setEditForm({
+      chat_id: dept.chat_id || "",
+      questions_per_day: dept.questions_per_day ?? 5,
+      send_time: dept.send_time || "08:00",
+      timezone: dept.timezone || "Africa/Addis_Ababa",
+      daily_quiz_enabled: dept.daily_quiz_enabled !== undefined ? !!dept.daily_quiz_enabled : true,
+      new_question_notifications_enabled:
+        dept.new_question_notifications_enabled !== undefined
+          ? !!dept.new_question_notifications_enabled
+          : true,
+      enabled: dept.enabled !== undefined ? !!dept.enabled : true,
+    });
   };
 
   const handleSaveDept = async () => {
+    if (!editingDept) return;
+    const deptId = editingDept.department_id || editingDept.id;
+
     try {
-      await telegramApi.updateSettings(editingDept.department_id, editForm);
-      toast.success("Department settings updated");
+      setSavingDept(true);
+      await telegramApi.updateSettings(deptId, editForm);
+      toast.success("Department Telegram settings updated successfully");
       setEditingDept(null);
       fetchData(currentPage, selectedCategoryId);
-    } catch (e) {
-      toast.error("Failed to update settings");
+    } catch (e: any) {
+      toast.error(`Failed to update department: ${e?.message || "Server error"}`);
+    } finally {
+      setSavingDept(false);
     }
   };
 
   const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'sent': return "text-emerald-600 bg-emerald-50 border-emerald-200";
-      case 'failed': return "text-rose-600 bg-rose-50 border-rose-200";
-      case 'sending': return "text-amber-600 bg-amber-50 border-amber-200";
-      default: return "text-slate-600 bg-slate-50 border-slate-200";
+    switch (status?.toLowerCase()) {
+      case "sent":
+      case "delivered":
+      case "active":
+      case "success":
+        return "text-emerald-700 bg-emerald-50 border-emerald-200";
+      case "failed":
+      case "error":
+        return "text-rose-700 bg-rose-50 border-rose-200";
+      case "sending":
+      case "pending":
+      case "queued":
+        return "text-amber-700 bg-amber-50 border-amber-200";
+      default:
+        return "text-slate-700 bg-slate-50 border-slate-200";
     }
   };
 
-  const configuredCount = departments.filter((d) => d.enabled).length;
-  const totalCount = departments.length;
+  // Filtered departments for table display based on search query
+  const filteredDepartments = useMemo(() => {
+    if (!searchQuery.trim()) return departments;
+    const q = searchQuery.toLowerCase().trim();
+    return departments.filter((d: any) => {
+      const name = (d.department?.name || d.name || "").toLowerCase();
+      const code = (d.department?.code || d.code || "").toLowerCase();
+      const chatId = String(d.chat_id || "").toLowerCase();
+      return name.includes(q) || code.includes(q) || chatId.includes(q);
+    });
+  }, [departments, searchQuery]);
+
+  // Overall metric calculations
+  const configuredCount = departments.filter((d) => d.enabled && d.chat_id).length;
+  const activeQuizzesCount = departments.filter((d) => d.daily_quiz_enabled && d.chat_id).length;
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto py-8 px-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold flex items-center gap-3">
-          <Send className="h-8 w-8 text-sky-600" />
-          Telegram Configuration
-        </h1>
-        <Button onClick={saveSettings} disabled={saving}>
-          {saving ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-          Save Changes
-        </Button>
+    <div className="space-y-8 max-w-7xl mx-auto py-8 px-4 sm:px-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight flex items-center gap-3 text-slate-900">
+            <span className="p-2 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 shadow-sm">
+              <Send className="h-7 w-7" />
+            </span>
+            Telegram Settings & Automation
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Configure bot tokens, channels, daily scheduled quizzes, and new question notifications.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handleRefresh}
+            disabled={loading || refreshing}
+            className="flex items-center gap-2"
+          >
+            <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
+            <span>Refresh</span>
+          </Button>
+          <Button
+            onClick={saveSettings}
+            disabled={saving}
+            className="bg-sky-600 hover:bg-sky-700 text-white shadow-sm flex items-center gap-2"
+          >
+            {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            <span>Save Settings</span>
+          </Button>
+        </div>
       </div>
 
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <h2 className="text-lg font-bold">Bot Configuration</h2>
-          <div className="grid gap-4 md:grid-cols-2">
+      {/* Metrics Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="border border-slate-200 shadow-xs hover:border-slate-300 transition-colors">
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Bot Connection</p>
+              <div className="mt-2 flex items-center gap-2">
+                {settings.telegram_bot_token ? (
+                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1.5 font-medium">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {settings.telegram_bot_username ? `@${settings.telegram_bot_username}` : "Token configured"}
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 flex items-center gap-1.5 font-medium">
+                    <AlertCircle className="h-3.5 w-3.5" />
+                    Not Configured
+                  </Badge>
+                )}
+              </div>
+            </div>
+            <div className="p-3 bg-sky-50 text-sky-600 rounded-xl">
+              <Bot className="h-6 w-6" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-slate-200 shadow-xs hover:border-slate-300 transition-colors">
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Department Targets</p>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold text-slate-900">{configuredCount}</span>
+                <span className="text-xs text-slate-500">of {departments.length} on page</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">{totalItems} departments total</p>
+            </div>
+            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+              <Layers className="h-6 w-6" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-slate-200 shadow-xs hover:border-slate-300 transition-colors">
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Daily Quizzes</p>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold text-emerald-600">{activeQuizzesCount}</span>
+                <span className="text-xs text-slate-500">channels scheduled</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">Automated daily dispatch</p>
+            </div>
+            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+              <Radio className="h-6 w-6" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border border-slate-200 shadow-xs hover:border-slate-300 transition-colors">
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Recent Activity</p>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold text-slate-900">{notifications.length + posts.length}</span>
+                <span className="text-xs text-slate-500">events logged</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">{notifications.length} alerts, {posts.length} posts</p>
+            </div>
+            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
+              <Bell className="h-6 w-6" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Global Bot & Channel Configuration */}
+      <Card className="border border-slate-200 shadow-sm">
+        <CardHeader className="bg-slate-50/70 border-b border-slate-200/80 pb-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <CardTitle className="text-lg font-bold flex items-center gap-2 text-slate-900">
+                <Bot className="h-5 w-5 text-sky-600" />
+                Global Bot & Channel Configuration
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500 mt-0.5">
+                Set credentials and default channels used across quiz broadcasts, job alerts, and notifications.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleTestBotToken}
+              disabled={testingBotToken || !settings.telegram_bot_token}
+              className="border-sky-200 text-sky-700 hover:bg-sky-50"
+            >
+              {testingBotToken ? (
+                <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5 mr-1.5 text-sky-500" />
+              )}
+              Test Bot Handshake
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-6 space-y-6">
+          {botTestResult && (
+            <div
+              className={cn(
+                "p-3 rounded-lg border text-sm flex items-center gap-2.5",
+                botTestResult.success
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-rose-50 text-rose-800 border-rose-200"
+              )}
+            >
+              {botTestResult.success ? (
+                <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+              ) : (
+                <XCircle className="h-5 w-5 text-rose-600 shrink-0" />
+              )}
+              <span className="font-medium">{botTestResult.message}</span>
+            </div>
+          )}
+
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Bot Token */}
             <div className="space-y-2">
-              <Label>Bot Username</Label>
+              <Label className="text-xs font-semibold text-slate-700 flex items-center justify-between">
+                <span>Telegram Bot Token</span>
+                <span className="text-[11px] font-normal text-slate-400">From @BotFather</span>
+              </Label>
+              <div className="relative">
+                <Input
+                  type={showBotToken ? "text" : "password"}
+                  placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
+                  value={settings.telegram_bot_token || ""}
+                  onChange={(e) => updateSetting("telegram_bot_token", e.target.value)}
+                  className="pr-10 font-mono text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowBotToken(!showBotToken)}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 transition-colors"
+                  aria-label={showBotToken ? "Hide bot token" : "Show bot token"}
+                >
+                  {showBotToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                The primary HTTP API token used by the system to dispatch automated messages.
+              </p>
+            </div>
+
+            {/* Bot Username */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-slate-700">Bot Username</Label>
+              <div className="relative">
+                <span className="absolute left-3 top-2.5 text-xs text-slate-400 font-mono">@</span>
+                <Input
+                  placeholder="OfijanBot"
+                  value={(settings.telegram_bot_username || "").replace(/^@/, "")}
+                  onChange={(e) => updateSetting("telegram_bot_username", e.target.value.replace(/^@/, ""))}
+                  className="pl-7"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Public Telegram username of your bot (without leading @).
+              </p>
+            </div>
+
+            {/* Default Channel ID */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-slate-700">Default Channel ID</Label>
               <Input
-                value={settings.telegram_bot_username || ""}
-                onChange={(e) => updateSetting("telegram_bot_username", e.target.value)}
+                placeholder="-1001234567890"
+                value={settings.telegram_default_channel_id || ""}
+                onChange={(e) => updateSetting("telegram_default_channel_id", e.target.value)}
+                className="font-mono text-xs"
               />
+              <p className="text-[11px] text-slate-500">
+                Standard channel ID for general broadcasts (usually starts with -100).
+              </p>
+            </div>
+
+            {/* Default Channel Username */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-slate-700">Default Channel Username</Label>
+              <Input
+                placeholder="@ofijan_official"
+                value={settings.telegram_default_channel_username || ""}
+                onChange={(e) => updateSetting("telegram_default_channel_username", e.target.value)}
+              />
+              <p className="text-[11px] text-slate-500">Public link handle for user display.</p>
+            </div>
+
+            {/* Job Market Channel ID */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-slate-700">Job Market Channel ID</Label>
+              <Input
+                placeholder="-1002042007865"
+                value={settings.telegram_job_market_channel_id || ""}
+                onChange={(e) => updateSetting("telegram_job_market_channel_id", e.target.value)}
+                className="font-mono text-xs"
+              />
+              <p className="text-[11px] text-slate-500">Channel target for career & job announcements.</p>
+            </div>
+
+            {/* Job Market Channel Username */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-slate-700">Job Market Channel Username</Label>
+              <Input
+                placeholder="Globaljobs12"
+                value={settings.telegram_job_market_channel_username || ""}
+                onChange={(e) => updateSetting("telegram_job_market_channel_username", e.target.value)}
+              />
+              <p className="text-[11px] text-slate-500">Public handle for the job market channel.</p>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="p-4 border-l-4 border-l-sky-500">
-          <p className="text-sm text-slate-500">Configured Departments</p>
-          <p className="text-2xl font-bold">{configuredCount} / {totalCount}</p>
-        </Card>
-      </div>
-
-      <Card>
+      {/* Daily Department Quiz Configuration */}
+      <Card className="border border-slate-200 shadow-sm">
+        <CardHeader className="bg-slate-50/70 border-b border-slate-200/80 pb-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <CardTitle className="text-lg font-bold flex items-center gap-2 text-slate-900">
+                <Radio className="h-5 w-5 text-sky-600" />
+                Department Daily Quizzes & Notifications
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500 mt-0.5">
+                Manage automated daily quizzes and question release alerts mapped per department.
+              </CardDescription>
+            </div>
+            <div className="relative w-full md:w-72">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Search departments or chat IDs..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 h-9 text-xs"
+              />
+            </div>
+          </div>
+        </CardHeader>
         <CardContent className="p-6 space-y-4">
-          <h2 className="text-lg font-bold">Daily Department Quiz</h2>
-          <Tabs value={selectedCategoryId} onValueChange={(val) => { setCurrentPage(1); setSelectedCategoryId(val); }} className="w-full">
-            <TabsList className="mb-4">
-              <TabsTrigger value="all">All</TabsTrigger>
-              {examCategories.map((cat: ExamCategory) => (
-                <TabsTrigger key={cat.id} value={cat.id.toString()}>
-                  {cat.name}
+          {/* Exam Category Tabs */}
+          <Tabs
+            value={selectedCategoryId}
+            onValueChange={(val) => {
+              setCurrentPage(1);
+              setSelectedCategoryId(val);
+            }}
+            className="w-full"
+          >
+            <div className="overflow-x-auto pb-2 scrollbar-thin">
+              <TabsList className="h-9 p-1 inline-flex w-max min-w-full justify-start bg-slate-100">
+                <TabsTrigger value="all" className="text-xs px-3 py-1">
+                  All Categories
                 </TabsTrigger>
-              ))}
+                {examCategories.map((cat: ExamCategory) => (
+                  <TabsTrigger key={cat.id} value={cat.id.toString()} className="text-xs px-3 py-1">
+                    {cat.name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+
+            <TabsContent value={selectedCategoryId} className="mt-4">
+              <div className="border border-slate-200 rounded-lg overflow-hidden shadow-2xs">
+                <div className="overflow-x-auto">
+                  <table data-testid="departments-table" className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">Department</th>
+                        <th className="py-3 px-4">Telegram Chat / Channel ID</th>
+                        <th className="py-3 px-4">Daily Schedule</th>
+                        <th className="py-3 px-4">Features</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {loading ? (
+                        <tr>
+                          <td colSpan={6} className="py-12 text-center text-slate-400">
+                            <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-sky-600" />
+                            Loading department settings...
+                          </td>
+                        </tr>
+                      ) : filteredDepartments.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-12 text-center text-slate-400">
+                            <Radio className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+                            <p className="font-medium text-slate-600">No departments found</p>
+                            <p className="text-xs text-slate-400 mt-1">
+                              {searchQuery
+                                ? `No departments match "${searchQuery}"`
+                                : "No departments configured for this category."}
+                            </p>
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredDepartments.map((d: any) => {
+                          const deptName = d.department?.name || d.name || `Department #${d.department_id || d.id}`;
+                          const deptId = d.department_id || d.id;
+                          const isTesting = testingDeptId === deptId;
+
+                          return (
+                            <tr key={d.id || deptId} className="hover:bg-slate-50/80 transition-colors">
+                              <td className="py-3 px-4">
+                                <div className="font-medium text-slate-900">{deptName}</div>
+                                {d.department?.code && (
+                                  <span className="text-[11px] text-slate-400 font-mono">
+                                    {d.department.code}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                {d.chat_id ? (
+                                  <code className="text-xs px-2 py-1 bg-slate-100 rounded text-slate-700 font-mono">
+                                    {d.chat_id}
+                                  </code>
+                                ) : (
+                                  <span className="text-xs text-amber-600 italic">Not configured</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="text-xs text-slate-700 font-medium">
+                                  {d.questions_per_day || 5} questions / day
+                                </div>
+                                <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                                  <Clock className="h-3 w-3" />
+                                  <span>{d.send_time || "08:00"}</span>
+                                  <span className="text-slate-400">({d.timezone || "Africa/Addis_Ababa"})</span>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex flex-wrap gap-1">
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      "text-[10px] px-1.5 py-0.5",
+                                      d.daily_quiz_enabled
+                                        ? "bg-sky-50 text-sky-700 border-sky-200"
+                                        : "bg-slate-50 text-slate-400 border-slate-200"
+                                    )}
+                                  >
+                                    Daily Quiz: {d.daily_quiz_enabled ? "ON" : "OFF"}
+                                  </Badge>
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      "text-[10px] px-1.5 py-0.5",
+                                      d.new_question_notifications_enabled
+                                        ? "bg-purple-50 text-purple-700 border-purple-200"
+                                        : "bg-slate-50 text-slate-400 border-slate-200"
+                                    )}
+                                  >
+                                    Alerts: {d.new_question_notifications_enabled ? "ON" : "OFF"}
+                                  </Badge>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <Badge
+                                  variant="outline"
+                                  className={cn(
+                                    "font-medium",
+                                    d.enabled
+                                      ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+                                      : "text-slate-500 bg-slate-50 border-slate-200"
+                                  )}
+                                >
+                                  {d.enabled ? "Active" : "Inactive"}
+                                </Badge>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleOpenEdit(d)}
+                                    className="h-8 px-2.5 text-xs"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5 mr-1" />
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleTestDepartment(d)}
+                                    disabled={isTesting || !d.chat_id}
+                                    className="h-8 px-2.5 text-xs text-sky-700 hover:text-sky-800 hover:bg-sky-50"
+                                  >
+                                    {isTesting ? (
+                                      <RefreshCw className="h-3.5 w-3.5 animate-spin mr-1" />
+                                    ) : (
+                                      <Send className="h-3.5 w-3.5 mr-1" />
+                                    )}
+                                    Test
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+
+          {/* Pagination Controls */}
+          <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-4 border-t border-slate-100">
+            <PageSizeSelector
+              value={pageSize}
+              onChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={totalItems}
+              pageSize={pageSize}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Broadcast Activity Tabs (New Question Notifications & Quiz Posts) */}
+      <Card className="border border-slate-200 shadow-sm">
+        <CardHeader className="bg-slate-50/70 border-b border-slate-200/80 pb-4">
+          <CardTitle className="text-lg font-bold flex items-center gap-2 text-slate-900">
+            <MessageSquare className="h-5 w-5 text-sky-600" />
+            Recent Telegram Dispatch Activity
+          </CardTitle>
+          <CardDescription className="text-xs text-slate-500 mt-0.5">
+            Monitor real-time delivery logs for new question notifications and scheduled channel broadcasts.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-6">
+          <Tabs value={activeActivityTab} onValueChange={setActiveActivityTab} className="w-full">
+            <TabsList className="mb-4">
+              <TabsTrigger value="notifications" className="text-xs flex items-center gap-1.5">
+                <Bell className="h-3.5 w-3.5" />
+                New Question Alerts ({notifications.length})
+              </TabsTrigger>
+              <TabsTrigger value="posts" className="text-xs flex items-center gap-1.5">
+                <Send className="h-3.5 w-3.5" />
+                Channel Quiz Posts ({posts.length})
+              </TabsTrigger>
             </TabsList>
-            <TabsContent value={selectedCategoryId}>
-              <table className="w-full text-sm">
-                <thead className="text-left text-slate-500 border-b">
-                  <tr>
-                    <th className="p-2">Department</th>
-                    <th className="p-2">Chat ID</th>
-                    <th className="p-2">Questions/Day</th>
-                    <th className="p-2">Send Time</th>
-                    <th className="p-2">Status</th>
-                    <th className="p-2">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {departments.map((d: any) => (
-                    <tr key={d.id} className="border-b">
-                      <td className="p-2">{d.department?.name}</td>
-                      <td className="p-2 font-mono text-xs text-slate-500">{d.chat_id || "Not set"}</td>
-                      <td className="p-2">{d.questions_per_day || 5}</td>
-                      <td className="p-2 font-mono text-xs text-slate-500">{d.send_time || "N/A"}</td>
-                      <td className="p-2">
-                        <Badge variant="outline" className={d.enabled ? "text-emerald-700 bg-emerald-50" : "text-slate-500 bg-slate-50"}>
-                          {d.enabled ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </td>
-                      <td className="p-2 flex gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => { setEditingDept(d); setEditForm(d); }}><Pencil className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleTest(d.department_id)}>Test</Button>
-                      </td>
+
+            {/* Tab 1: New Question Notifications */}
+            <TabsContent value="notifications">
+              <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <table data-testid="notifications-table" className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider">
+                    <tr>
+                      <th className="py-3 px-4">Question Preview</th>
+                      <th className="py-3 px-4">Department</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Timestamp</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {notifications.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-slate-400 text-xs">
+                          No recent question notifications recorded.
+                        </td>
+                      </tr>
+                    ) : (
+                      notifications.map((n: any) => {
+                        const isRetrying = retryingNotifId === n.id;
+                        const questionText =
+                          n.question?.question_text || n.question?.title || n.message || "Question notification";
+
+                        return (
+                          <tr key={n.id} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-3 px-4 max-w-xs truncate text-slate-800 font-medium text-xs">
+                              {questionText}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-600">
+                              {n.department?.name || "General"}
+                            </td>
+                            <td className="py-3 px-4">
+                              <Badge variant="outline" className={cn("capitalize text-xs font-medium", getStatusColor(n.status))}>
+                                {n.status || "Unknown"}
+                              </Badge>
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-400 font-mono">
+                              {n.created_at ? new Date(n.created_at).toLocaleString() : "Recently"}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              {n.status === "failed" && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleRetryNotification(n.id)}
+                                  disabled={isRetrying}
+                                  className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                >
+                                  {isRetrying ? (
+                                    <RefreshCw className="h-3 w-3 animate-spin mr-1" />
+                                  ) : (
+                                    <RotateCcw className="h-3 w-3 mr-1" />
+                                  )}
+                                  Retry
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </TabsContent>
+
+            {/* Tab 2: Channel Quiz Posts */}
+            <TabsContent value="posts">
+              <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <table data-testid="posts-table" className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider">
+                    <tr>
+                      <th className="py-3 px-4">Post / Quiz Title</th>
+                      <th className="py-3 px-4">Department</th>
+                      <th className="py-3 px-4">Target Channel</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Scheduled / Sent At</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {posts.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                          No recent Telegram quiz posts recorded.
+                        </td>
+                      </tr>
+                    ) : (
+                      posts.map((p: any) => {
+                        const isRetrying = retryingPostId === p.id;
+                        const postTitle = p.title || p.exam_title || p.text || `Quiz Broadcast #${p.id}`;
+
+                        return (
+                          <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-3 px-4 max-w-xs truncate text-slate-800 font-medium text-xs">
+                              {postTitle}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-600">
+                              {p.department?.name || p.department_name || "-"}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-500 font-mono">
+                              {p.chat_id || "-"}
+                            </td>
+                            <td className="py-3 px-4">
+                              <Badge variant="outline" className={cn("capitalize text-xs font-medium", getStatusColor(p.status))}>
+                                {p.status || "Unknown"}
+                              </Badge>
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-400 font-mono">
+                              {p.sent_at || p.created_at ? new Date(p.sent_at || p.created_at).toLocaleString() : "-"}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              {p.status === "failed" && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleRetryPost(p.id)}
+                                  disabled={isRetrying}
+                                  className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                >
+                                  {isRetrying ? (
+                                    <RefreshCw className="h-3 w-3 animate-spin mr-1" />
+                                  ) : (
+                                    <RotateCcw className="h-3 w-3 mr-1" />
+                                  )}
+                                  Retry
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </TabsContent>
           </Tabs>
         </CardContent>
       </Card>
 
-      <div className="flex justify-between items-center mt-4">
-        <PageSizeSelector
-          value={pageSize}
-          onChange={(size) => {
-            setPageSize(size);
-            setCurrentPage(1);
-          }}
-        />
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onPageChange={setCurrentPage}
-          totalItems={totalItems}
-          pageSize={pageSize}
-        />
-      </div>
-
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <h2 className="text-lg font-bold">New Question Notifications</h2>
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-500 border-b">
-              <tr>
-                <th className="p-2">Question</th>
-                <th className="p-2">Department</th>
-                <th className="p-2">Status</th>
-                <th className="p-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {notifications.map((n: any) => (
-                <tr key={n.id} className="border-b">
-                  <td className="p-2 truncate max-w-[150px]">{n.question?.question_text || "..."}</td>
-                  <td className="p-2">{n.department?.name}</td>
-                  <td className="p-2">
-                    <Badge variant="outline" className={getStatusColor(n.status)}>{n.status}</Badge>
-                  </td>
-                  <td className="p-2">
-                    {n.status === 'failed' && <Button variant="ghost" size="sm" onClick={() => handleRetryNotification(n.id)}>Retry</Button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
-
-      <Dialog open={!!editingDept} onOpenChange={() => setEditingDept(null)}>
-        <DialogContent>
+      {/* Edit Department Settings Dialog */}
+      <Dialog open={!!editingDept} onOpenChange={(open) => !open && setEditingDept(null)}>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit Department Settings</DialogTitle>
-          <div className="sr-only">
-            Edit details for the selected department.
-          </div>
+            <DialogTitle className="text-lg font-bold flex items-center gap-2">
+              <Pencil className="h-4 w-4 text-sky-600" />
+              Edit Telegram Department Settings
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Configure Telegram chat targets, question volume, and broadcast flags for{" "}
+              <span className="font-semibold text-slate-700">
+                {editingDept?.department?.name || editingDept?.name || "this department"}
+              </span>.
+            </DialogDescription>
           </DialogHeader>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>Chat ID</Label>
-                <Input value={editForm.chat_id || ""} onChange={(e) => setEditForm({...editForm, chat_id: e.target.value})} />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Questions Per Day</Label>
-                  <Input type="number" value={editForm.questions_per_day || 5} onChange={(e) => setEditForm({...editForm, questions_per_day: parseInt(e.target.value)})} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Send Time</Label>
-                  <Input type="time" value={editForm.send_time || ""} onChange={(e) => setEditForm({...editForm, send_time: e.target.value})} />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>Timezone</Label>
-                <Input value={editForm.timezone || "Africa/Addis_Ababa"} onChange={(e) => setEditForm({...editForm, timezone: e.target.value})} />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label>Daily Quiz Enabled</Label>
-                <Switch 
-                  checked={!!editForm.daily_quiz_enabled} 
-                  onCheckedChange={(checked) => setEditForm({...editForm, daily_quiz_enabled: checked})} 
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Telegram Chat / Channel ID</Label>
+              <Input
+                placeholder="e.g. -1001234567890 or @channel_handle"
+                value={editForm.chat_id || ""}
+                onChange={(e) => setEditForm({ ...editForm, chat_id: e.target.value })}
+                className="font-mono text-xs"
+              />
+              <p className="text-[11px] text-slate-400">
+                Channel ID (starts with -100) or public group/channel @handle where the bot is added as Admin.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Questions Per Day</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={editForm.questions_per_day || 5}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    setEditForm({ ...editForm, questions_per_day: isNaN(parsed) ? 1 : parsed });
+                  }}
+                  className="text-xs"
                 />
               </div>
-              <div className="flex items-center justify-between">
-                <Label>New Question Notifications Enabled</Label>
-                <Switch 
-                  checked={!!editForm.new_question_notifications_enabled} 
-                  onCheckedChange={(checked) => setEditForm({...editForm, new_question_notifications_enabled: checked})} 
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label>Department Configuration Enabled</Label>
-                <Switch 
-                  checked={!!editForm.enabled} 
-                  onCheckedChange={(checked) => setEditForm({...editForm, enabled: checked})} 
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Send Time (24h)</Label>
+                <Input
+                  type="time"
+                  value={editForm.send_time || "08:00"}
+                  onChange={(e) => setEditForm({ ...editForm, send_time: e.target.value })}
+                  className="text-xs"
                 />
               </div>
             </div>
-          <DialogFooter>
-            <Button onClick={handleSaveDept}>Save</Button>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Timezone</Label>
+              <Input
+                placeholder="Africa/Addis_Ababa"
+                value={editForm.timezone || "Africa/Addis_Ababa"}
+                onChange={(e) => setEditForm({ ...editForm, timezone: e.target.value })}
+                className="text-xs font-mono"
+              />
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200/60">
+                <div>
+                  <Label className="text-xs font-semibold text-slate-800 cursor-pointer">
+                    Daily Quiz Enabled
+                  </Label>
+                  <p className="text-[11px] text-slate-500">
+                    Automatically dispatch scheduled quiz polls daily.
+                  </p>
+                </div>
+                <Switch
+                  checked={!!editForm.daily_quiz_enabled}
+                  onCheckedChange={(checked) => setEditForm({ ...editForm, daily_quiz_enabled: checked })}
+                />
+              </div>
+
+              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200/60">
+                <div>
+                  <Label className="text-xs font-semibold text-slate-800 cursor-pointer">
+                    New Question Notifications
+                  </Label>
+                  <p className="text-[11px] text-slate-500">
+                    Broadcast to this channel whenever new questions are added.
+                  </p>
+                </div>
+                <Switch
+                  checked={!!editForm.new_question_notifications_enabled}
+                  onCheckedChange={(checked) =>
+                    setEditForm({ ...editForm, new_question_notifications_enabled: checked })
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200/60">
+                <div>
+                  <Label className="text-xs font-semibold text-slate-800 cursor-pointer">
+                    Department Active Status
+                  </Label>
+                  <p className="text-[11px] text-slate-500">
+                    Master toggle for this department's Telegram integrations.
+                  </p>
+                </div>
+                <Switch
+                  checked={!!editForm.enabled}
+                  onCheckedChange={(checked) => setEditForm({ ...editForm, enabled: checked })}
+                />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingDept(null)}
+              disabled={savingDept}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveDept}
+              disabled={savingDept}
+              className="bg-sky-600 hover:bg-sky-700 text-white"
+            >
+              {savingDept ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5 mr-1.5" />
+                  Save Department
+                </>
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
