@@ -16,6 +16,12 @@ export const telegramApi = {
     body: token ? JSON.stringify({ telegram_bot_token: token }) : undefined
   }),
 
+  sendNow: (deptId: string | number, data: { telegram_bot_token: string; chat_id: string | number; department_name?: string; exam_category_id?: string | number }) =>
+    fetchApi<any>(`/admin/telegram/departments/${deptId}/send-now`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
   testBotToken: (token: string) => fetchApi<any>('/admin/telegram/test-bot', {
     method: 'POST',
     body: JSON.stringify({ token })

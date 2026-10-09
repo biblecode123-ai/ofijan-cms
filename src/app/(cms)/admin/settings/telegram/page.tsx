@@ -70,6 +70,7 @@ export default function TelegramSettingsPage() {
 
   // Row action states
   const [testingDeptId, setTestingDeptId] = useState<string | number | null>(null);
+  const [sendingNowDeptId, setSendingNowDeptId] = useState<string | number | null>(null);
   const [retryingNotifId, setRetryingNotifId] = useState<string | number | null>(null);
   const [retryingPostId, setRetryingPostId] = useState<string | number | null>(null);
 
@@ -211,6 +212,41 @@ export default function TelegramSettingsPage() {
       toast.error(`❌ Test failed: ${e?.message || "Could not reach Telegram"}`);
     } finally {
       setTestingDeptId(null);
+    }
+  };
+
+  const handleSendNow = async (dept: any) => {
+    const deptId = dept?.department_id || dept?.id;
+    if (!deptId) return;
+
+    const botToken = settings.telegram_bot_token?.trim();
+    if (!botToken) {
+      toast.error("❌ No Telegram Bot Token configured. Please enter and save a bot token first.");
+      return;
+    }
+    if (!dept.chat_id) {
+      toast.error("❌ No Chat ID configured for this department. Edit it and add a Chat ID first.");
+      return;
+    }
+
+    try {
+      setSendingNowDeptId(deptId);
+      const deptName = dept.department?.name || dept.name || "Department";
+      const res = await telegramApi.sendNow(deptId, {
+        telegram_bot_token: botToken,
+        chat_id: dept.chat_id,
+        department_name: deptName,
+        exam_category_id: dept.exam_category_id || dept.department?.exam_category_id,
+      });
+      if (res?.ok || res?.success) {
+        toast.success(`✅ Question sent to ${deptName}'s Telegram group!`);
+      } else {
+        toast.error(`❌ Send failed: ${res?.error || "Could not dispatch question"}`);
+      }
+    } catch (e: any) {
+      toast.error(`❌ Send failed: ${e?.message || "Could not reach server"}`);
+    } finally {
+      setSendingNowDeptId(null);
     }
   };
 
@@ -746,6 +782,21 @@ export default function TelegramSettingsPage() {
                                       <Send className="h-3.5 w-3.5 mr-1" />
                                     )}
                                     Test
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleSendNow(d)}
+                                    disabled={sendingNowDeptId === deptId || !d.chat_id}
+                                    className="h-8 px-2.5 text-xs text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 disabled:opacity-40"
+                                    title={!d.chat_id ? "No Chat ID configured" : "Send a quiz question to this group now"}
+                                  >
+                                    {sendingNowDeptId === deptId ? (
+                                      <RefreshCw className="h-3.5 w-3.5 animate-spin mr-1" />
+                                    ) : (
+                                      <Sparkles className="h-3.5 w-3.5 mr-1" />
+                                    )}
+                                    Send Now
                                   </Button>
                                 </div>
                               </td>

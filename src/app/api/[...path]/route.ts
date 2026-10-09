@@ -537,6 +537,165 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   }
 
+  // /admin/telegram SEND-NOW: POST /admin/telegram/departments/{id}/send-now
+  // Fetches a random question for the department and sends it to their Telegram group.
+  if (
+    (fullPath.match(/^\/admin\/telegram\/departments\/[^/]+\/send-now$/) ||
+     normalizedPath.match(/^\/admin\/telegram\/departments\/[^/]+\/send-now$/)) &&
+    request.method === 'POST'
+  ) {
+    try {
+      const deptId = pathString.split('/departments/')[1]?.split('/')[0] || '';
+      const rawBody = await request.text();
+      let payload: any = {};
+      if (rawBody) {
+        try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
+      }
+
+      const botToken = (payload.telegram_bot_token || process.env.TELEGRAM_BOT_TOKEN || '').trim();
+      const chatId = payload.chat_id;
+      const deptName = payload.department_name || `Department ${deptId}`;
+      const examCategoryId = payload.exam_category_id;
+
+      if (!botToken) {
+        return NextResponse.json({ ok: false, success: false, error: 'Telegram Bot Token is not configured' }, { status: 400 });
+      }
+      if (!chatId) {
+        return NextResponse.json({ ok: false, success: false, error: 'No Telegram Chat ID configured for this department' }, { status: 400 });
+      }
+
+      // Fetch a random question with options from the backend
+      const authHeader = request.headers.get('authorization') || '';
+      const questionsUrl = examCategoryId
+        ? `${LARAVEL_API_URL}/api/v1/admin/questions?per_page=1&random=1&exam_category_id=${examCategoryId}&with_options=1`
+        : `${LARAVEL_API_URL}/api/v1/admin/questions?per_page=1&random=1&with_options=1`;
+
+      let question: any = null;
+      try {
+        const qRes = await fetch(questionsUrl, {
+          headers: {
+            Authorization: authHeader,
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        });
+        if (qRes.ok) {
+          const qData = await qRes.json().catch(() => null);
+          const items = qData?.data ?? (Array.isArray(qData) ? qData : null);
+          question = Array.isArray(items) ? items[0] : null;
+        }
+      } catch (e) {
+        console.warn('[API Proxy] send-now: failed to fetch question:', e);
+      }
+
+      if (!question) {
+        return NextResponse.json({ ok: false, success: false, error: 'No questions found for this department. Add questions first.' }, { status: 404 });
+      }
+
+      const questionText = question.question_text || 'Quiz Question';
+      const options: any[] = question.options || [];
+      const correctOption = options.find((o: any) => o.is_correct || o.is_correct === 1);
+
+      let tgResponse: any = null;
+      let sendSuccess = false;
+      let sendError = '';
+      const tgBase = `https://api.telegram.org/bot${botToken}`;
+
+      // Try sendPoll (native Telegram quiz) if we have multiple choice options
+      if (options.length >= 2 && options.length <= 10 && correctOption) {
+        const optionTexts = options.map((o: any) => ({ text: (o.option_text || '').slice(0, 100) }));
+        const correctIdx = options.findIndex((o: any) => o.is_correct || o.is_correct === 1);
+
+        try {
+          const pollRes = await fetch(`${tgBase}/sendPoll`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: chatId,
+              question: questionText.slice(0, 300),
+              options: optionTexts,
+              type: 'quiz',
+              correct_option_id: correctIdx >= 0 ? correctIdx : 0,
+              explanation: (question.explanation || '').slice(0, 200) || undefined,
+              is_anonymous: true,
+              protect_content: false,
+            }),
+          });
+          const pollJson = await pollRes.json().catch(() => null);
+          if (pollRes.ok && pollJson?.ok) {
+            sendSuccess = true;
+            tgResponse = pollJson;
+          } else {
+            sendError = pollJson?.description || 'Poll send failed';
+          }
+        } catch (e: any) {
+          sendError = e?.message || 'Poll send error';
+        }
+      }
+
+      // Fallback: plain text message if poll failed or no options
+      if (!sendSuccess) {
+        const optionLabels = ['A', 'B', 'C', 'D', 'E'];
+        const optionsText = options.length
+          ? options.map((o: any, i: number) => `${optionLabels[i] || (i + 1)}. ${o.option_text || ''}`).join('\n')
+          : '';
+        const correctText = correctOption ? `\n\n✅ Answer: ${correctOption.option_text}` : '';
+        const explanation = question.explanation ? `\n📖 ${question.explanation}` : '';
+        const messageText = [
+          `📚 *Daily Quiz — ${deptName}*`,
+          `━━━━━━━━━━━━━━`,
+          ``,
+          `*${questionText}*`,
+          ``,
+          optionsText,
+          correctText,
+          explanation,
+        ].filter(Boolean).join('\n').slice(0, 4096);
+
+        try {
+          const msgRes = await fetch(`${tgBase}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text: messageText,
+              parse_mode: 'Markdown',
+            }),
+          });
+          const msgJson = await msgRes.json().catch(() => null);
+          if (msgRes.ok && msgJson?.ok) {
+            sendSuccess = true;
+            tgResponse = msgJson;
+          } else {
+            sendError = msgJson?.description || sendError || 'Message send failed';
+          }
+        } catch (e: any) {
+          sendError = e?.message || sendError || 'Message send error';
+        }
+      }
+
+      if (sendSuccess) {
+        return NextResponse.json({
+          ok: true,
+          success: true,
+          department_id: deptId,
+          question_id: question.id,
+          message: `Question sent to ${deptName}`,
+          telegram_response: tgResponse,
+        }, { status: 200 });
+      } else {
+        return NextResponse.json({
+          ok: false,
+          success: false,
+          error: sendError || 'Failed to send message to Telegram',
+        }, { status: 502 });
+      }
+    } catch (e: any) {
+      console.error('[API Proxy] telegram send-now error:', e.message);
+      return NextResponse.json({ ok: false, success: false, error: 'Send failed: ' + e.message }, { status: 502 });
+    }
+  }
+
   // Log non-public route for debugging (request may be rejected below)
   if (process.env.NODE_ENV === 'development' && !isPublicRoute) {
     console.log('[API Proxy] Non-public route access:', { fullPath, normalizedPath, method: request.method });
