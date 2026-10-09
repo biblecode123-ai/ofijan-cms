@@ -256,6 +256,41 @@ class TelegramController extends Controller
     }
 
     /**
+     * Returns an HTTP status, not a message, so the client can toast live.
+     */
+    public function testConnection(int $departmentId)
+    {
+        $department = ChannelTak::find($departmentId);
+
+        if (! $department) {
+            return response()->json(['ok' => false], 404);
+        }
+
+        $token = $department->telegram_bot_token ?? env('TELEGRAM_BOT_TOKEN');
+
+        if (! $token) {
+            return response()->json(['ok' => false], 400);
+        }
+
+        // Only an HTTP status is returned. The Vue page toasts from it.
+        try {
+            $response = Http::get("{$this->apiUrl}/getMe")->throw();
+            $result = $response->json();
+
+            if (! $result['ok']) {
+                return response()->json(['ok' => false], 400);
+            }
+
+            return response()->json(['ok' => true], 200);
+        } catch (\Illuminate\Http\Client\Exceptions\HttpException $e) {
+            return response()->json(['ok' => false], 400);
+        } catch (\Throwable $e) {
+            Log::warning('Telegram testConnection failed', ['departmentId' => $departmentId, 'error' => $e->getMessage()]);
+            return response()->json(['ok' => false], 400);
+        }
+    }
+
+    /**
      * Check if text is a command
      */
     private function isCommand($text)

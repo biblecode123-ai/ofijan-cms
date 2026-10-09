@@ -27,4 +27,8 @@ Route::middleware(['auth'])->group(function () {
     // Distribute blog to Telegram
     Route::post('/telegram/distribute/{blog}', [TelegramController::class, 'distributeBlog'])
         ->name('telegram.distribute');
+
+    // Department test connection (returns status only; Vue toasts from it)
+    Route::post('/telegram/departments/{department}/test', [TelegramController::class, 'testConnection'])
+        ->name('telegram.department.test');
 });
