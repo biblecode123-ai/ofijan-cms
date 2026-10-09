@@ -265,7 +265,7 @@ export default function TelegramSettingsPage() {
       setRetryingNotifId(notifId);
       await telegramApi.retryNotification(notifId);
       toast.success("Notification retry queued successfully");
-      fetchData(selectedCategoryId);
+      fetchData();
     } catch (e: any) {
       toast.error(`Failed to retry notification: ${e?.message || "Server error"}`);
     } finally {
@@ -278,7 +278,7 @@ export default function TelegramSettingsPage() {
       setRetryingPostId(postId);
       await telegramApi.retryPost(postId);
       toast.success("Post retry queued successfully");
-      fetchData(selectedCategoryId);
+      fetchData();
     } catch (e: any) {
       toast.error(`Failed to retry post: ${e?.message || "Server error"}`);
     } finally {
@@ -311,7 +311,7 @@ export default function TelegramSettingsPage() {
       await telegramApi.updateSettings(deptId, editForm);
       toast.success("Department Telegram settings updated successfully");
       setEditingDept(null);
-      fetchData(selectedCategoryId);
+      fetchData();
     } catch (e: any) {
       toast.error(`Failed to update department: ${e?.message || "Server error"}`);
     } finally {
