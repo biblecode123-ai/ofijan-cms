@@ -342,19 +342,20 @@ export async function fetchApi<T>(
       // instead of a generic failure toast.
       case 403:
         throw new ApiError(
-          errorData.message || "You don't have permission to access this resource.",
+          errorData.message || errorData.error || "You don't have permission to access this resource.",
           { status: 403 }
         );
 
       case 404:
-        throw new ApiError(errorData.message || `Resource not found: ${endpoint}`, {
-          status: 404,
-        });
+        throw new ApiError(
+          errorData.message || errorData.error || `Resource not found: ${endpoint}`,
+          { status: 404 }
+        );
 
       case 405:
         // Method Not Allowed - backend doesn't support this HTTP method
         throw new ApiError(
-          errorData.message ||
+          errorData.message || errorData.error ||
           `Method not allowed: The API endpoint doesn't support this operation. Please check backend configuration.`,
           { status: 405 }
         );
@@ -374,10 +375,10 @@ export async function fetchApi<T>(
           });
         }
         // Also check for success=false format
-        if (errorData.success === false && errorData.message) {
-          throw new ApiError(errorData.message, { status: 422, errorCode: errorData.error_code });
+        if (errorData.success === false && (errorData.message || errorData.error)) {
+          throw new ApiError(errorData.message || errorData.error, { status: 422, errorCode: errorData.error_code });
         }
-        throw new ApiError(errorData.message || "Validation failed", { status: 422, errorCode: errorData.error_code });
+        throw new ApiError(errorData.message || errorData.error || "Validation failed", { status: 422, errorCode: errorData.error_code });
 
       case 429:
         // Rate limited — retry with exponential backoff + jitter
@@ -446,7 +447,7 @@ export async function fetchApi<T>(
     data = await response.json();
     // Check for explicit API failure in success: false response
     if (data && data.success === false) {
-        throw new Error(data.message || "Operation failed");
+        throw new Error(data.message || data.error || "Operation failed");
     }
   } catch (e) {
     // If JSON parsing fails, return empty object

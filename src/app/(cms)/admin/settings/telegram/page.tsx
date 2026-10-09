@@ -194,7 +194,7 @@ export default function TelegramSettingsPage() {
     const deptId = dept?.department_id || dept?.id;
     if (!deptId) return;
 
-    const botToken = settings.telegram_bot_token?.trim();
+    const botToken = (dept.telegram_bot_token || dept.bot_token || settings.telegram_bot_token || "").trim();
     if (!botToken) {
       toast.error("❌ No Telegram Bot Token configured. Please enter and save a bot token first.");
       return;
@@ -204,9 +204,9 @@ export default function TelegramSettingsPage() {
       setTestingDeptId(deptId);
       const res = await telegramApi.testConnection(deptId, botToken);
       if (res?.ok !== false && res?.success !== false) {
-        toast.success(`✅ Test passed for ${dept.department?.name || dept.name || "Department"}`);
+        toast.success(res?.message || `✅ Test passed for ${dept.department?.name || dept.name || "Department"}`);
       } else {
-        toast.error(`❌ Test failed: ${res?.error || "Bot cannot send to specified Chat ID"}`);
+        toast.error(`❌ Test failed: ${res?.error || res?.message || "Bot cannot send to specified Chat ID"}`);
       }
     } catch (e: any) {
       toast.error(`❌ Test failed: ${e?.message || "Could not reach Telegram"}`);
@@ -219,7 +219,7 @@ export default function TelegramSettingsPage() {
     const deptId = dept?.department_id || dept?.id;
     if (!deptId) return;
 
-    const botToken = settings.telegram_bot_token?.trim();
+    const botToken = (dept.telegram_bot_token || dept.bot_token || settings.telegram_bot_token || "").trim();
     if (!botToken) {
       toast.error("❌ No Telegram Bot Token configured. Please enter and save a bot token first.");
       return;
@@ -239,9 +239,9 @@ export default function TelegramSettingsPage() {
         exam_category_id: dept.exam_category_id || dept.department?.exam_category_id,
       });
       if (res?.ok || res?.success) {
-        toast.success(`✅ Question sent to ${deptName}'s Telegram group!`);
+        toast.success(res?.message || `✅ Question sent to ${deptName}'s Telegram group!`);
       } else {
-        toast.error(`❌ Send failed: ${res?.error || "Could not dispatch question"}`);
+        toast.error(`❌ Send failed: ${res?.error || res?.message || "Could not dispatch question"}`);
       }
     } catch (e: any) {
       toast.error(`❌ Send failed: ${e?.message || "Could not reach server"}`);

@@ -11,10 +11,21 @@ export const telegramApi = {
     body: JSON.stringify(settings)
   }),
 
-  testConnection: (deptId: string | number, token?: string) => fetchApi<any>(`/admin/telegram/departments/${deptId}/test`, {
-    method: 'POST',
-    body: token ? JSON.stringify({ telegram_bot_token: token }) : undefined
-  }),
+  testConnection: (
+    deptId: string | number,
+    tokenOrData?: string | { telegram_bot_token?: string; chat_id?: string | number }
+  ) => {
+    let bodyPayload: any = undefined;
+    if (typeof tokenOrData === 'string') {
+      bodyPayload = { telegram_bot_token: tokenOrData };
+    } else if (tokenOrData && typeof tokenOrData === 'object') {
+      bodyPayload = tokenOrData;
+    }
+    return fetchApi<any>(`/admin/telegram/departments/${deptId}/test`, {
+      method: 'POST',
+      body: bodyPayload ? JSON.stringify(bodyPayload) : undefined,
+    });
+  },
 
   sendNow: (deptId: string | number, data: { telegram_bot_token: string; chat_id: string | number; department_name?: string; exam_category_id?: string | number }) =>
     fetchApi<any>(`/admin/telegram/departments/${deptId}/send-now`, {
