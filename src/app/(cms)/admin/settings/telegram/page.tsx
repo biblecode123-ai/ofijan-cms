@@ -339,13 +339,21 @@ export default function TelegramSettingsPage() {
 
   // Filtered departments for table display based on search query
   const filteredDepartments = useMemo(() => {
-    if (!searchQuery.trim()) return allDepartments;
-    const q = searchQuery.toLowerCase().trim();
-    return allDepartments.filter((d: any) => {
-      const name = (d.department?.name || d.name || "").toLowerCase();
-      const code = (d.department?.code || d.code || "").toLowerCase();
-      const chatId = String(d.chat_id || "").toLowerCase();
-      return name.includes(q) || code.includes(q) || chatId.includes(q);
+    let filtered = allDepartments;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      filtered = allDepartments.filter((d: any) => {
+        const name = (d.department?.name || d.name || "").toLowerCase();
+        const code = (d.department?.code || d.code || "").toLowerCase();
+        const chatId = String(d.chat_id || "").toLowerCase();
+        return name.includes(q) || code.includes(q) || chatId.includes(q);
+      });
+    }
+
+    // Sort: Active (enabled=true) first, then Inactive (enabled=false)
+    return filtered.sort((a, b) => {
+      if (a.enabled === b.enabled) return 0;
+      return a.enabled ? -1 : 1;
     });
   }, [allDepartments, searchQuery]);
 
