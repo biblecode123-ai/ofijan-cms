@@ -74,7 +74,8 @@ export default function TelegramSettingsPage() {
   const [retryingNotifId, setRetryingNotifId] = useState<string | number | null>(null);
   const [retryingPostId, setRetryingPostId] = useState<string | number | null>(null);
 
-  // Global Config Edit state
+  // Edit Department Dialog state
+  const [editingDept, setEditingDept] = useState<any | null>(null);
   const [isEditingGlobal, setIsEditingGlobal] = useState(false);
   const [editForm, setEditForm] = useState<any>({});
   const [savingDept, setSavingDept] = useState(false);
@@ -337,12 +338,26 @@ export default function TelegramSettingsPage() {
     }
   };
 
-  // Filtered departments for table display based on search query
+  // Filtered departments for table display based on Exam Category tab AND search query
   const filteredDepartments = useMemo(() => {
-    let filtered = allDepartments;
+    let list = allDepartmentsRaw.length > 0 ? allDepartmentsRaw : allDepartments;
+
+    // 1. Filter by Exam Category Tab
+    if (selectedCategoryId && selectedCategoryId !== "all") {
+      list = list.filter((d: any) => {
+        const catId =
+          d.exam_category_id ??
+          d.department?.exam_category_id ??
+          d.category_id ??
+          d.department?.category_id;
+        return String(catId) === String(selectedCategoryId);
+      });
+    }
+
+    // 2. Filter by Search Query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      filtered = allDepartments.filter((d: any) => {
+      list = list.filter((d: any) => {
         const name = (d.department?.name || d.name || "").toLowerCase();
         const code = (d.department?.code || d.code || "").toLowerCase();
         const chatId = String(d.chat_id || "").toLowerCase();
@@ -351,11 +366,11 @@ export default function TelegramSettingsPage() {
     }
 
     // Sort: Active (enabled=true) first, then Inactive (enabled=false)
-    return filtered.sort((a, b) => {
+    return [...list].sort((a: any, b: any) => {
       if (a.enabled === b.enabled) return 0;
       return a.enabled ? -1 : 1;
     });
-  }, [allDepartments, searchQuery]);
+  }, [allDepartmentsRaw, allDepartments, selectedCategoryId, searchQuery]);
 
   // Paginated departments
   const paginatedDepartments = useMemo(() => {
@@ -632,7 +647,6 @@ export default function TelegramSettingsPage() {
                   value={(settings.telegram_bot_username || "").replace(/^@/, "")}
                   onChange={(e) => updateSetting("telegram_bot_username", e.target.value.replace(/^@/, ""))}
                   className="pl-7"
-                  disabled={!isEditingGlobal}
                 />
               </div>
               <p className="text-[11px] text-slate-500">

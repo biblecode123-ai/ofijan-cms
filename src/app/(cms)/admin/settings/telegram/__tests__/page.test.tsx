@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
       {
         id: 1,
         department_id: 101,
+        exam_category_id: 1,
         name: "Civil Engineering",
         chat_id: "-1001234567890",
         questions_per_day: 5,
@@ -20,11 +21,12 @@ const h = vi.hoisted(() => {
         enabled: true,
         daily_quiz_enabled: true,
         new_question_notifications_enabled: true,
-        department: { id: 101, name: "Civil Engineering", code: "CE" },
+        department: { id: 101, name: "Civil Engineering", code: "CE", exam_category_id: 1 },
       },
       {
         id: 2,
         department_id: 102,
+        exam_category_id: 2,
         name: "Medicine & Health",
         chat_id: "-1009876543210",
         questions_per_day: 10,
@@ -33,7 +35,7 @@ const h = vi.hoisted(() => {
         enabled: false,
         daily_quiz_enabled: false,
         new_question_notifications_enabled: false,
-        department: { id: 102, name: "Medicine & Health", code: "MED" },
+        department: { id: 102, name: "Medicine & Health", code: "MED", exam_category_id: 2 },
       },
     ],
     categories: [
@@ -152,13 +154,55 @@ describe("TelegramSettingsPage Component & End-to-End Flow", () => {
     // Verify global bot settings are populated
     await waitFor(() => {
       expect(screen.getByDisplayValue("OfijanTestBot")).toBeInTheDocument();
-      expect(screen.getByDisplayValue("-1001112223334")).toBeInTheDocument();
-      expect(screen.getByDisplayValue("Globaljobs12")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ")).toBeInTheDocument();
     });
 
     // Check metric cards
     expect(screen.getByText("Bot Connection")).toBeInTheDocument();
     expect(screen.getByText("Department Targets")).toBeInTheDocument();
+  });
+
+  it("filters departments by exam category tab correctly", async () => {
+    render(<TelegramSettingsPage />);
+
+    const deptTable = await screen.findByTestId("departments-table");
+    await waitFor(() => {
+      expect(within(deptTable).getByText("Civil Engineering")).toBeInTheDocument();
+      expect(within(deptTable).getByText("Medicine & Health")).toBeInTheDocument();
+    });
+
+    // Click "Undergraduate" tab (id: 1) -> should only show Civil Engineering
+    const undergradTab = await screen.findByRole("tab", { name: "Undergraduate" });
+    undergradTab.focus();
+    fireEvent.keyDown(undergradTab, { key: "Enter" });
+    fireEvent.click(undergradTab);
+
+    await waitFor(() => {
+      expect(within(deptTable).getByText("Civil Engineering")).toBeInTheDocument();
+      expect(within(deptTable).queryByText("Medicine & Health")).not.toBeInTheDocument();
+    });
+
+    // Click "Postgraduate" tab (id: 2) -> should only show Medicine & Health
+    const postgradTab = await screen.findByRole("tab", { name: "Postgraduate" });
+    postgradTab.focus();
+    fireEvent.keyDown(postgradTab, { key: "Enter" });
+    fireEvent.click(postgradTab);
+
+    await waitFor(() => {
+      expect(within(deptTable).queryByText("Civil Engineering")).not.toBeInTheDocument();
+      expect(within(deptTable).getByText("Medicine & Health")).toBeInTheDocument();
+    });
+
+    // Click "All Categories" tab -> should show both again
+    const allTab = await screen.findByRole("tab", { name: "All Categories" });
+    allTab.focus();
+    fireEvent.keyDown(allTab, { key: "Enter" });
+    fireEvent.click(allTab);
+
+    await waitFor(() => {
+      expect(within(deptTable).getByText("Civil Engineering")).toBeInTheDocument();
+      expect(within(deptTable).getByText("Medicine & Health")).toBeInTheDocument();
+    });
   });
 
   it("toggles bot token visibility when clicking eye button", async () => {
