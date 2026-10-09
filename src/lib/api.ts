@@ -656,6 +656,21 @@ export interface AuthResponse {
   refresh_token?: string;
 }
 
+export const examImportApi = {
+  export: (params: { exam_ids?: number[], department_id?: number }) => {
+    const query = new URLSearchParams();
+    if (params.exam_ids) params.exam_ids.forEach(id => query.append('exam_ids[]', id.toString()));
+    if (params.department_id) query.append('department_id', params.department_id.toString());
+    return fetchApi<any>(`/exams/export?${query.toString()}`, { cache: 'no-store' });
+  },
+  import: (data: any) => {
+    return fetchApi<any>('/exams/import', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+};
+
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
     // Uses fetchApi to go through the proxy on client side, avoiding CORS
