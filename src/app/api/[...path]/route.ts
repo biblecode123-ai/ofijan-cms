@@ -124,18 +124,20 @@ const ADMIN_ALLOWLIST = [
   '/admin/feedbacks',
 ];
 
-// /admin/telegram sub-path handlers. These are opinionated JSON endpoints
-// (no Laravel proxy); any other /admin/telegram/* URL falls through to Laravel,
-// where the REST resources live. Kept in the allowlist so the 403 gate lets
-// them through for authenticated admins.
-const ADMIN_TELEGRAM_ROUTES = [
-  '/admin/telegram',
-  '/admin/telegram/departments',
-  '/admin/telegram/departments/:departmentId/test',
-  '/admin/telegram/posts',
-  '/admin/telegram/notifications',
-  '/admin/telegram/notifications/:notificationId/retry',
-];
+  // /admin/telegram sub-path handlers. These are opinionated JSON endpoints
+  // (no Laravel proxy); any other /admin/telegram/* URL falls through to Laravel,
+  // where the REST resources live. Kept in the allowlist so the 403 gate lets
+  // them through for authenticated admins.
+  const ADMIN_TELEGRAM_ROUTES = [
+    '/admin/telegram',
+    '/admin/telegram/departments',
+    '/admin/telegram/departments/:departmentId/test',
+    '/admin/telegram/departments/:departmentId/send-now',
+    '/admin/telegram/posts',
+    '/admin/telegram/notifications',
+    '/admin/telegram/notifications/:notificationId/retry',
+  ];
+
 
 // /admin/telegram sub-path handlers. These exist only as opinionated JSON
 // endpoints (no backend proxy); all other /admin/telegram/* URLs fall through
@@ -189,8 +191,14 @@ function hasPermission(userRole: string, path: string): boolean {
   // Admin: strict allowlist for /admin/* sub-paths — unlisted admin paths are
   // rejected (403) instead of passing via a blanket '/admin' prefix.
   if (userRole === 'admin' && path.startsWith('/admin')) {
+    // Add telegram routes to allowlist
     const isAllowed = ADMIN_ALLOWLIST.some(
       allowedPath => path === allowedPath || path.startsWith(allowedPath + '/')
+    ) || ADMIN_TELEGRAM_ROUTES.some(
+      route => {
+        const regexPath = route.replace(/:[^/]+/g, '[^/]+');
+        return path === route || path.match(new RegExp(`^${regexPath}(/|$)`));
+      }
     );
     console.log('[SECURITY] Admin allowlist check:', { path, isAllowed });
     return isAllowed;
