@@ -74,8 +74,8 @@ export default function TelegramSettingsPage() {
   const [retryingNotifId, setRetryingNotifId] = useState<string | number | null>(null);
   const [retryingPostId, setRetryingPostId] = useState<string | number | null>(null);
 
-  // Edit Department Dialog
-  const [editingDept, setEditingDept] = useState<any | null>(null);
+  // Global Config Edit state
+  const [isEditingGlobal, setIsEditingGlobal] = useState(false);
   const [editForm, setEditForm] = useState<any>({});
   const [savingDept, setSavingDept] = useState(false);
 
@@ -508,21 +508,60 @@ export default function TelegramSettingsPage() {
                 Set the bot token and username used to dispatch automated quiz messages.
               </CardDescription>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleTestBotToken}
-              disabled={testingBotToken || !settings.telegram_bot_token}
-              className="border-sky-200 text-sky-700 hover:bg-sky-50"
-            >
-              {testingBotToken ? (
-                <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+            <div className="flex items-center gap-2">
+              {isEditingGlobal ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsEditingGlobal(false)}
+                    className="text-slate-600 hover:text-slate-900"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      saveSettings();
+                      setIsEditingGlobal(false);
+                    }}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    <Save className="h-3.5 w-3.5 mr-1.5" />
+                    Save
+                  </Button>
+                </>
               ) : (
-                <Sparkles className="h-3.5 w-3.5 mr-1.5 text-sky-500" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsEditingGlobal(true)}
+                  className="border-slate-300 text-slate-700 hover:bg-slate-50"
+                >
+                  <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                  Edit
+                </Button>
               )}
-              Test Bot Handshake
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleTestBotToken}
+                disabled={testingBotToken || !settings.telegram_bot_token}
+                className="border-sky-200 text-sky-700 hover:bg-sky-50"
+              >
+                {testingBotToken ? (
+                  <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5 text-sky-500" />
+                )}
+                Test Bot Handshake
+              </Button>
+            </div>
+
           </div>
         </CardHeader>
         <CardContent className="p-6 space-y-6">
@@ -552,13 +591,15 @@ export default function TelegramSettingsPage() {
                 <span className="text-[11px] font-normal text-slate-400">From @BotFather</span>
               </Label>
               <div className="relative">
-                <Input
-                  type={showBotToken ? "text" : "password"}
-                  placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
-                  value={settings.telegram_bot_token || ""}
-                  onChange={(e) => updateSetting("telegram_bot_token", e.target.value)}
-                  className="pr-10 font-mono text-xs"
-                />
+                  <Input
+                    type={showBotToken ? "text" : "password"}
+                    placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
+                    value={settings.telegram_bot_token || ""}
+                    onChange={(e) => updateSetting("telegram_bot_token", e.target.value)}
+                    className="pr-10 font-mono text-xs"
+                    disabled={!isEditingGlobal}
+                  />
+
                 <button
                   type="button"
                   onClick={() => setShowBotToken(!showBotToken)}
@@ -583,6 +624,7 @@ export default function TelegramSettingsPage() {
                   value={(settings.telegram_bot_username || "").replace(/^@/, "")}
                   onChange={(e) => updateSetting("telegram_bot_username", e.target.value.replace(/^@/, ""))}
                   className="pl-7"
+                  disabled={!isEditingGlobal}
                 />
               </div>
               <p className="text-[11px] text-slate-500">
