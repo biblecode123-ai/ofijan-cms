@@ -193,9 +193,15 @@ export default function TelegramSettingsPage() {
     const deptId = dept?.department_id || dept?.id;
     if (!deptId) return;
 
+    const botToken = settings.telegram_bot_token?.trim();
+    if (!botToken) {
+      toast.error("❌ No Telegram Bot Token configured. Please enter and save a bot token first.");
+      return;
+    }
+
     try {
       setTestingDeptId(deptId);
-      const res = await telegramApi.testConnection(deptId, settings.telegram_bot_token);
+      const res = await telegramApi.testConnection(deptId, botToken);
       if (res?.ok !== false && res?.success !== false) {
         toast.success(`✅ Test passed for ${dept.department?.name || dept.name || "Department"}`);
       } else {
