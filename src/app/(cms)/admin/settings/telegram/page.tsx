@@ -47,14 +47,12 @@ import { cn } from "@/lib/utils";
 
 export default function TelegramSettingsPage() {
   const { settings, saving, saveSettings, updateSetting } = useAdminSettings();
-  const [departments, setDepartments] = useState<any[]>([]);
+  const [allDepartments, setAllDepartments] = useState<any[]>([]);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [totalItems, setTotalItems] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [activeActivityTab, setActiveActivityTab] = useState<string>("notifications");
@@ -81,7 +79,7 @@ export default function TelegramSettingsPage() {
   const [savingDept, setSavingDept] = useState(false);
 
   const fetchData = useCallback(
-    async (page: number = 1, categoryId: string = "all", limit: number = pageSize) => {
+    async (categoryId: string = selectedCategoryId) => {
       try {
         setLoading(true);
 
@@ -96,7 +94,7 @@ export default function TelegramSettingsPage() {
         });
 
         // Fetch departments
-        const params: any = { page, per_page: limit };
+        const params: any = {};
         if (categoryId !== "all") {
           params.exam_category_id = categoryId;
         }
@@ -104,25 +102,10 @@ export default function TelegramSettingsPage() {
         const deptPromise = telegramApi.getDepartments(params).then((data) => {
           const arr = Array.isArray(data) ? data : data?.data ?? [];
           const items = Array.isArray(arr) ? arr : [];
-          const total = typeof data?.meta?.total === "number" ? data.meta.total : (data?.total ?? items.length);
-          const lastPage =
-            typeof data?.meta?.last_page === "number"
-              ? data.meta.last_page
-              : data?.last_page ?? Math.max(1, Math.ceil(total / limit));
-
-          // If the backend returned the entire array unsliced, slice it client-side.
-          // If the backend already paginated (items.length <= limit and page is matched), keep it as is.
-          const isServerPaginated =
-            items.length <= limit &&
-            (data?.meta?.current_page === page || data?.current_page === page || items.length < total);
-          const pageItems = isServerPaginated ? items : items.slice((page - 1) * limit, page * limit);
-
-          setDepartments(pageItems);
-          setTotalPages(lastPage || 1);
-          setTotalItems(total);
+          setAllDepartments(items);
         }).catch((err) => {
           console.error("Failed to fetch departments:", err);
-          setDepartments([]);
+          setAllDepartments([]);
         });
 
         // Fetch posts
@@ -153,12 +136,12 @@ export default function TelegramSettingsPage() {
   );
 
   useEffect(() => {
-    fetchData(currentPage, selectedCategoryId, pageSize);
+    fetchData(selectedCategoryId);
   }, [fetchData, currentPage, selectedCategoryId, pageSize]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await fetchData(currentPage, selectedCategoryId, pageSize);
+    await fetchData(selectedCategoryId);
     toast.success("Telegram data refreshed");
   };
 
@@ -230,7 +213,7 @@ export default function TelegramSettingsPage() {
       setRetryingNotifId(notifId);
       await telegramApi.retryNotification(notifId);
       toast.success("Notification retry queued successfully");
-      fetchData(currentPage, selectedCategoryId);
+      fetchData(selectedCategoryId);
     } catch (e: any) {
       toast.error(`Failed to retry notification: ${e?.message || "Server error"}`);
     } finally {
@@ -243,7 +226,7 @@ export default function TelegramSettingsPage() {
       setRetryingPostId(postId);
       await telegramApi.retryPost(postId);
       toast.success("Post retry queued successfully");
-      fetchData(currentPage, selectedCategoryId);
+      fetchData(selectedCategoryId);
     } catch (e: any) {
       toast.error(`Failed to retry post: ${e?.message || "Server error"}`);
     } finally {
@@ -276,7 +259,7 @@ export default function TelegramSettingsPage() {
       await telegramApi.updateSettings(deptId, editForm);
       toast.success("Department Telegram settings updated successfully");
       setEditingDept(null);
-      fetchData(currentPage, selectedCategoryId);
+      fetchData(selectedCategoryId);
     } catch (e: any) {
       toast.error(`Failed to update department: ${e?.message || "Server error"}`);
     } finally {
@@ -305,19 +288,21 @@ export default function TelegramSettingsPage() {
 
   // Filtered departments for table display based on search query
   const filteredDepartments = useMemo(() => {
-    if (!searchQuery.trim()) return departments;
+    if (!searchQuery.trim()) return allDepartments;
     const q = searchQuery.toLowerCase().trim();
-    return departments.filter((d: any) => {
+    return allDepartments.filter((d: any) => {
       const name = (d.department?.name || d.name || "").toLowerCase();
       const code = (d.department?.code || d.code || "").toLowerCase();
       const chatId = String(d.chat_id || "").toLowerCase();
       return name.includes(q) || code.includes(q) || chatId.includes(q);
     });
-  }, [departments, searchQuery]);
+  }, [allDepartments, searchQuery]);
 
   // Overall metric calculations
-  const configuredCount = departments.filter((d) => d.enabled && d.chat_id).length;
-  const activeQuizzesCount = departments.filter((d) => d.daily_quiz_enabled && d.chat_id).length;
+  const totalItems = allDepartments.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const configuredCount = allDepartments.filter((d) => d.enabled && d.chat_id).length;
+  const activeQuizzesCount = allDepartments.filter((d) => d.daily_quiz_enabled && d.chat_id).length;
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto py-8 px-4 sm:px-6">
@@ -387,7 +372,7 @@ export default function TelegramSettingsPage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Department Targets</p>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-2xl font-bold text-slate-900">{configuredCount}</span>
-                <span className="text-xs text-slate-500">of {departments.length} on page</span>
+                <span className="text-xs text-slate-500">of {filteredDepartments.length} on page</span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">{totalItems} departments total</p>
             </div>
