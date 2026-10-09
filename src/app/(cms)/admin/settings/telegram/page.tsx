@@ -340,8 +340,14 @@ export default function TelegramSettingsPage() {
     });
   }, [allDepartments, searchQuery]);
 
+  // Paginated departments
+  const paginatedDepartments = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredDepartments.slice(start, start + pageSize);
+  }, [filteredDepartments, currentPage, pageSize]);
+
   // Overall metric calculations
-  const totalItems = allDepartments.length;
+  const totalItems = filteredDepartments.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const configuredCount = allDepartments.filter((d) => d.enabled && d.chat_id).length;
   const activeQuizzesCount = allDepartments.filter((d) => d.daily_quiz_enabled && d.chat_id).length;
@@ -685,7 +691,7 @@ export default function TelegramSettingsPage() {
                           </td>
                         </tr>
                       ) : (
-                        filteredDepartments.map((d: any) => {
+                        paginatedDepartments.map((d: any) => {
                           const deptName = d.department?.name || d.name || `Department #${d.department_id || d.id}`;
                           const deptId = d.department_id || d.id;
                           const isTesting = testingDeptId === deptId;
