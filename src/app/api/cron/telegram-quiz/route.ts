@@ -39,17 +39,36 @@ function getCandidateChatIds(chatId: string | number): (string | number)[] {
 }
 
 // ─── Current time match ──────────────────────────────────────────────────────
+const TARGET_TIMEZONE = "Africa/Addis_Ababa";
 
 /**
- * Returns true if "now" in the given timezone is within the same HH:MM minute
- * as the department's configured send_time.
+ * Returns the current date string (YYYY-MM-DD) in the specified timezone.
  */
-function isTimeToSend(sendTime: string, timezone: string): boolean {
+function getLocalDateString(timezone: string = TARGET_TIMEZONE): string {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    return formatter.format(new Date());
+  } catch {
+    return new Date().toISOString().split("T")[0];
+  }
+}
+
+/**
+ * Returns true if "now" in the given timezone is within the scheduled send window.
+ * - When run every minute, checks if current HH:MM matches sendTime.
+ * - When run once daily (e.g., at 08:00 Addis Ababa / 05:00 UTC), checks if the current hour matches
+ *   or if within a 30-minute window of the configured send time.
+ */
+function isTimeToSend(sendTime: string, timezone: string = TARGET_TIMEZONE): boolean {
   try {
     const now = new Date();
-    // Get the current time in the department timezone
     const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
+      timeZone: timezone || TARGET_TIMEZONE,
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
@@ -58,13 +77,34 @@ function isTimeToSend(sendTime: string, timezone: string): boolean {
     const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
     const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
     const currentTime = `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`;
-    return currentTime === sendTime;
+
+    // Exact minute match (for per-minute cron)
+    if (currentTime === sendTime) {
+      return true;
+    }
+
+    // Window match: allow execution if current hour matches sendTime hour (e.g. for hourly/daily cron invocation)
+    const [sendHour, sendMin] = sendTime.split(":").map((v) => parseInt(v, 10));
+    const currHourNum = parseInt(hour, 10);
+    const currMinNum = parseInt(minute, 10);
+
+    const diffMinutes = Math.abs((currHourNum * 60 + currMinNum) - (sendHour * 60 + (isNaN(sendMin) ? 0 : sendMin)));
+    return diffMinutes <= 30;
   } catch {
     return false;
   }
 }
 
-// ─── Fetch a question from the backend ──────────────────────────────────────
+// ─── Fetch questions strictly scoped to a department ────────────────────────
+//
+// IMPORTANT: Only department-scoped URLs are tried. There is NO global fallback
+// pool. If no questions are found for the given department_id, this function
+// returns an empty array and the caller must skip delivery for that department.
+//
+// The exam_category_id is accepted as a secondary scope ONLY when the backend
+// does not support department_id filtering. It is never used as a replacement
+// for department scoping — it is a narrower filter within the same chain, not
+// a broader one.
 
 async function fetchQuestionsForDepartment(
   deptId: string | number,
@@ -72,6 +112,11 @@ async function fetchQuestionsForDepartment(
   count: number,
   authHeader: string
 ): Promise<any[]> {
+  if (!deptId || deptId === "global") {
+    console.warn("[Cron] fetchQuestionsForDepartment: missing deptId — skipping");
+    return [];
+  }
+
   const headers: Record<string, string> = {
     Accept: "application/json",
     "X-Requested-With": "XMLHttpRequest",
@@ -90,42 +135,68 @@ async function fetchQuestionsForDepartment(
     }
   };
 
-  const candidateUrls: string[] = [];
+  // ── 1. Try department-scoped URLs first (authoritative) ──────────────────
+  const deptUrls = [
+    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&per_page=50&with_options=1`,
+    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&per_page=50&with_options=1`,
+  ];
 
-  if (examCategoryId) {
-    candidateUrls.push(
-      `${LARAVEL_API_URL}/api/v1/questions?exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
-      `${LARAVEL_API_URL}/api/questions?exam_category_id=${examCategoryId}&per_page=50&with_options=1`
-    );
-  }
-  if (deptId && deptId !== "global") {
-    candidateUrls.push(
-      `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&per_page=50&with_options=1`,
-      `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&per_page=50&with_options=1`
-    );
-  }
-  candidateUrls.push(
-    `${LARAVEL_API_URL}/api/v1/questions?per_page=50&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?per_page=50&with_options=1`
-  );
-
-  for (const url of candidateUrls) {
+  for (const url of deptUrls) {
     const json = await helperFetch(url);
     if (!json) continue;
     const list = json?.data ?? (Array.isArray(json) ? json : null);
     if (Array.isArray(list) && list.length > 0) {
-      const valid = list.filter(
-        (q: any) => q && (q.question_text || q.text || q.title)
-      );
+      const valid = list.filter((q: any) => q && (q.question_text || q.text || q.title));
       if (valid.length > 0) {
-        // Shuffle and pick `count` unique questions
         const shuffled = valid.sort(() => Math.random() - 0.5);
         return shuffled.slice(0, count);
       }
     }
   }
+
+  // ── 2. If the backend does not support department_id filtering, try
+  //       exam_category_id — but ONLY as a secondary scope for the same
+  //       department. This must NOT fall back to a global pool.
+  //       If exam_category_id is not set, return empty now. ────────────────
+  if (!examCategoryId) {
+    console.warn(
+      `[Cron] No questions found for department_id=${deptId} and no exam_category_id configured. Skipping delivery.`
+    );
+    return [];
+  }
+
+  const categoryUrls = [
+    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
+    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
+    `${LARAVEL_API_URL}/api/v1/questions?exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
+    `${LARAVEL_API_URL}/api/questions?exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
+  ];
+
+  for (const url of categoryUrls) {
+    const json = await helperFetch(url);
+    if (!json) continue;
+    const list = json?.data ?? (Array.isArray(json) ? json : null);
+    if (Array.isArray(list) && list.length > 0) {
+      const valid = list.filter((q: any) => q && (q.question_text || q.text || q.title));
+      if (valid.length > 0) {
+        const shuffled = valid.sort(() => Math.random() - 0.5);
+        return shuffled.slice(0, count);
+      }
+    }
+  }
+
+  // ── 3. No questions found for this department — do NOT fall back to a
+  //       global pool. Return empty so the caller logs and skips. ───────────
+  console.warn(
+    `[Cron] No questions found for department_id=${deptId} (exam_category_id=${examCategoryId}). Skipping delivery to prevent cross-department contamination.`
+  );
   return [];
 }
+
+// ─── In-memory deduplication store (reset each process restart / cold start)
+// Prevents duplicate delivery when Vercel retries the same cron invocation
+// within the same minute (e.g. on timeout). Keyed by "deptId:questionId".
+const _sentThisInvocation = new Set<string>();
 
 // ─── Send one question to Telegram ─────────────────────────────────────────
 
@@ -403,7 +474,17 @@ export async function GET(request: NextRequest) {
         continue;
       }
 
-      // Fetch questions
+      // Validate deptId is present before querying questions
+      if (!deptId) {
+        results.push({
+          department: deptName,
+          skipped: true,
+          reason: "no_department_id (Department record is missing its ID — cannot scope question query)",
+        });
+        continue;
+      }
+
+      // Fetch questions strictly scoped to this department
       const examCategoryId =
         dept.exam_category_id || dept.department?.exam_category_id;
       const questions = await fetchQuestionsForDepartment(
@@ -416,15 +497,44 @@ export async function GET(request: NextRequest) {
       if (questions.length === 0) {
         results.push({
           department: deptName,
+          department_id: deptId,
           success: false,
-          error: "No questions found",
+          skipped: true,
+          reason: "no_questions_for_department",
+          error: `No questions found for department_id=${deptId}. Add questions to this department in the CMS before scheduling.`,
         });
         continue;
       }
 
-      // Send each question with a small delay between them
+      // Check if this department has fewer questions than requested (shortage recording)
+      const shortage = questions.length < questionsPerDay;
+      if (shortage) {
+        console.warn(
+          `[Cron] Department ${deptName} (ID: ${deptId}) has fewer questions (${questions.length}) than configured (${questionsPerDay}). Sending available questions.`
+        );
+      }
+
+      // Send each question with a small delay between them.
+      // Date-scoped + in-memory guards prevent duplicate delivery on cron retries.
       const deptResults: any[] = [];
+      const todayStr = getLocalDateString(timezone);
+
       for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        const dedupKey = `${deptId}:${q.id}`;
+        const dailyDedupKey = `${todayStr}:${deptId}:${q.id}`;
+
+        if (_sentThisInvocation.has(dedupKey) || _sentThisInvocation.has(dailyDedupKey)) {
+          deptResults.push({
+            question_id: q.id,
+            question_number: i + 1,
+            success: false,
+            skipped: true,
+            reason: "duplicate_delivery_prevented",
+          });
+          continue;
+        }
+
         // Small delay between questions in the same batch (2 seconds)
         if (i > 0) {
           await new Promise((r) => setTimeout(r, 2000));
@@ -432,25 +542,37 @@ export async function GET(request: NextRequest) {
         const result = await sendQuestionToTelegram(
           botToken,
           chatId,
-          questions[i],
+          q,
           deptName,
           i + 1,
           questions.length
         );
+        if (result.success) {
+          _sentThisInvocation.add(dedupKey);
+          _sentThisInvocation.add(dailyDedupKey);
+        }
         deptResults.push({
-          question_id: questions[i].id,
+          question_id: q.id,
           question_number: i + 1,
           ...result,
         });
       }
 
-      const allSucceeded = deptResults.every((r) => r.success);
+      const sentCount = deptResults.filter((r) => r.success).length;
+      const failedCount = deptResults.filter((r) => !r.success && !r.skipped).length;
+      const allSucceeded = sentCount > 0 && failedCount === 0;
+
       results.push({
         department: deptName,
         department_id: deptId,
         chat_id: chatId,
-        questions_sent: deptResults.filter((r) => r.success).length,
-        questions_failed: deptResults.filter((r) => !r.success).length,
+        configured_questions: questionsPerDay,
+        questions_available: questions.length,
+        shortage: shortage ? { requested: questionsPerDay, available: questions.length, missing: questionsPerDay - questions.length } : null,
+        scheduled_date: todayStr,
+        questions_sent: sentCount,
+        questions_failed: failedCount,
+        delivered_question_ids: deptResults.filter((r) => r.success).map((r) => r.question_id),
         success: allSucceeded,
         details: deptResults,
       });

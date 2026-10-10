@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examImportApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
 import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
@@ -43,7 +43,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X, FileUp, FileDown } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X } from "lucide-react";
 
 // recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
 const QuestionCountBarChart = dynamic(
@@ -1396,21 +1396,6 @@ const [examStats, setExamStats] = useState<any>(null);
         />
       ) : (
         <div ref={examsTableRef} className="scroll-mt-4">
-          <div className="flex justify-end gap-2 mb-4">
-            <Button variant="outline" size="sm" onClick={handleExport}>
-              <FileDown className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-            <label className="cursor-pointer">
-              <Button variant="outline" size="sm" asChild>
-                <span>
-                  <FileUp className="h-4 w-4 mr-2" />
-                  Import
-                </span>
-              </Button>
-              <input type="file" className="hidden" accept=".json" onChange={handleImport} />
-            </label>
-          </div>
           <AdminDataTable
             title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
             description="Manage your exams and their questions"

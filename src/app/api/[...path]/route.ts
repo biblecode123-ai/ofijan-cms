@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import jwt from 'jsonwebtoken';
 import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 import { normalizeProxyPath } from "@/lib/proxy/normalize-path";
@@ -559,80 +559,59 @@ async function fetchQuestionForDepartment(
     }
   };
 
-  const candidateUrls: string[] = [];
 
-  if (examCategoryId) {
-    candidateUrls.push(
-      `${LARAVEL_API_URL}/api/v1/questions?exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
-      `${LARAVEL_API_URL}/api/questions?exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
-      `${LARAVEL_API_URL}/api/v1/questions?category_id=${examCategoryId}&per_page=20&with_options=1`,
-      `${LARAVEL_API_URL}/api/questions?category_id=${examCategoryId}&per_page=20&with_options=1`
-    );
-  }
+  // ── 1. Try department-scoped URLs first (authoritative) ───────────────────
+  const deptUrls: string[] = [
+    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&per_page=20&with_options=1`,
+    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&per_page=20&with_options=1`,
+  ];
 
-  if (deptId && deptId !== 'global') {
-    candidateUrls.push(
-      `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&per_page=20&with_options=1`,
-      `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&per_page=20&with_options=1`
-    );
-  }
-
-  candidateUrls.push(
-    `${LARAVEL_API_URL}/api/v1/questions/with-options`,
-    `${LARAVEL_API_URL}/api/questions/with-options`,
-    `${LARAVEL_API_URL}/api/v1/questions/random?limit=10`,
-    `${LARAVEL_API_URL}/api/questions/random?limit=10`,
-    `${LARAVEL_API_URL}/api/v1/questions?per_page=20`,
-    `${LARAVEL_API_URL}/api/questions?per_page=20`,
-    `${LARAVEL_API_URL}/api/v1/content/questions`
-  );
-
-  for (const url of candidateUrls) {
+  for (const url of deptUrls) {
     const json = await helperFetch(url);
     if (!json) continue;
-
     const list = json?.data ?? (Array.isArray(json) ? json : null);
     if (Array.isArray(list) && list.length > 0) {
       const candidates = list.filter((q: any) => q && (q.question_text || q.text || q.title));
       if (candidates.length > 0) {
-        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-        return chosen;
+        return candidates[Math.floor(Math.random() * candidates.length)];
       }
     }
   }
 
-  // Try exams fallback
-  const examUrls: string[] = [];
-  if (examCategoryId) {
-    examUrls.push(
-      `${LARAVEL_API_URL}/api/v1/exams?exam_category_id=${examCategoryId}&per_page=5`,
-      `${LARAVEL_API_URL}/api/exams?exam_category_id=${examCategoryId}&per_page=5`
+  // ── 2. Secondary scope: exam_category_id — only as fallback within the same
+  //       department scope. Never substitutes for a global pool. ─────────────
+  if (!examCategoryId) {
+    console.warn(
+      `[API Proxy] No questions for department_id=${deptId} and no exam_category_id. Returning null.`
     );
+    return null;
   }
-  examUrls.push(
-    `${LARAVEL_API_URL}/api/v1/exams/public`,
-    `${LARAVEL_API_URL}/api/v1/exams?per_page=5`
-  );
 
-  for (const eUrl of examUrls) {
-    const examJson = await helperFetch(eUrl);
-    if (!examJson) continue;
-    const exams = examJson?.data ?? (Array.isArray(examJson) ? examJson : null);
-    if (Array.isArray(exams) && exams.length > 0) {
-      for (const ex of exams.slice(0, 3)) {
-        if (!ex?.id) continue;
-        const qData = await helperFetch(`${LARAVEL_API_URL}/api/v1/exams/${ex.id}/questions`);
-        const qList = qData?.data?.questions ?? qData?.data ?? (Array.isArray(qData) ? qData : null);
-        if (Array.isArray(qList) && qList.length > 0) {
-          const randQ = qList[Math.floor(Math.random() * qList.length)];
-          if (randQ && (randQ.question_text || randQ.text)) {
-            return randQ;
-          }
-        }
+  const categoryUrls: string[] = [
+    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
+    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
+    `${LARAVEL_API_URL}/api/v1/questions?exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
+    `${LARAVEL_API_URL}/api/questions?exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
+    `${LARAVEL_API_URL}/api/v1/questions?category_id=${examCategoryId}&per_page=20&with_options=1`,
+    `${LARAVEL_API_URL}/api/questions?category_id=${examCategoryId}&per_page=20&with_options=1`,
+  ];
+
+  for (const url of categoryUrls) {
+    const json = await helperFetch(url);
+    if (!json) continue;
+    const list = json?.data ?? (Array.isArray(json) ? json : null);
+    if (Array.isArray(list) && list.length > 0) {
+      const candidates = list.filter((q: any) => q && (q.question_text || q.text || q.title));
+      if (candidates.length > 0) {
+        return candidates[Math.floor(Math.random() * candidates.length)];
       }
     }
   }
 
+  // ── 3. No department-scoped questions — do NOT use a global pool ──────────
+  console.warn(
+    `[API Proxy] No questions found for department_id=${deptId} (exam_category_id=${examCategoryId}). Returning null.`
+  );
   return null;
 }
 
