@@ -25,6 +25,8 @@ import {
   challengeApi,
   examApi,
 } from "@/lib/api";
+import { RealExamPopup } from "@/components/student/RealExamPopup";
+import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 
 // recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
@@ -104,12 +106,14 @@ const getScoreBg = (score: number) => {
 
 // ─── Page Component ───────────────────────────────────────
 export default function StudentDashboardPage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [performance, setPerformance] = useState<PerformanceData | null>(null);
   const [challengeStats, setChallengeStats] = useState<ChallengeData | null>(null);
   const [examHistory, setExamHistory] = useState<any[]>([]);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [realExamPopupOpen, setRealExamPopupOpen] = useState(false);
 
   const fetchAll = async () => {
     try {
@@ -160,6 +164,38 @@ export default function StudentDashboardPage() {
 
   useEffect(() => {
     fetchAll();
+  }, []);
+
+  // Check for eligible Real Exams on load (show popup once per session)
+  useEffect(() => {
+    const checkEligibleRealExams = async () => {
+      try {
+        const allExams = await examApi.getAvailable();
+        const now = new Date();
+
+        const eligible = allExams.filter((exam: any) => {
+          const isRealExam =
+            exam.category?.slug === "real-exam" || exam.category?.is_real_exam === true;
+
+          if (!isRealExam) return false;
+          if (!exam.is_active) return false;
+          if (exam.active_from && new Date(exam.active_from) > now) return false;
+          if (exam.active_until && new Date(exam.active_until) < now) return false;
+          if (exam.user_attempted) return false;
+
+          return true;
+        });
+
+        // Show popup if there are eligible exams and user hasn't dismissed this session
+        if (eligible.length > 0 && !sessionStorage.getItem('realExamPopupDismissed')) {
+          setRealExamPopupOpen(true);
+        }
+      } catch (err) {
+        console.error("Failed to check eligible Real Exams:", err);
+      }
+    };
+
+    checkEligibleRealExams();
   }, []);
 
   // ── Computed Stats ──
@@ -229,6 +265,20 @@ export default function StudentDashboardPage() {
 
   return (
     <div className="space-y-8">
+      {/* Real Exam Popup */}
+      <RealExamPopup
+        open={realExamPopupOpen}
+        onOpenChange={(open) => {
+          setRealExamPopupOpen(open);
+          if (!open) {
+            sessionStorage.setItem('realExamPopupDismissed', 'true');
+          }
+        }}
+        onExamStart={(examId) => {
+          router.push(`/student/exams/secure-exam/${examId}`);
+        }}
+      />
+
       {/* Page Header */}
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -423,22 +473,35 @@ export default function StudentDashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {examHistory.slice(0, 5).map((exam, idx) => (
-                <div key={exam.id || idx} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold ${getScoreBg(exam.score || 0)}`}>
-                      {exam.score || 0}%
+              {examHistory.slice(0, 5).map((exam, idx) => {
+                const isRealExam = exam.category?.slug === 'real-exam' || exam.category?.is_real_exam === true;
+                const attempted = exam.user_attempted || exam.attempt_count > 0;
+
+                return (
+                  <div key={exam.id || idx} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold ${getScoreBg(exam.score || 0)}`}>
+                        {exam.score || 0}%
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium text-slate-900">{exam.exam_title || `Exam ${idx + 1}`}</p>
+                          {isRealExam && <Badge className="bg-purple-100 text-purple-700 text-xs">Real Exam</Badge>}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1">
+                          <p className="text-sm text-slate-500">
+                            {exam.completed_at ? new Date(exam.completed_at).toLocaleDateString() : "Recent"}
+                          </p>
+                          {isRealExam && attempted && (
+                            <Badge variant="secondary" className="text-xs">Attempted — No Retakes</Badge>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-medium text-slate-900">{exam.exam_title || `Exam ${idx + 1}`}</p>
-                      <p className="text-sm text-slate-500">
-                        {exam.completed_at ? new Date(exam.completed_at).toLocaleDateString() : "Recent"}
-                      </p>
-                    </div>
+                    <ChevronRight className="h-5 w-5 text-slate-400" />
                   </div>
-                  <ChevronRight className="h-5 w-5 text-slate-400" />
-                </div>
-              ))}
+                );
+              })}
             </div>
           </CardContent>
         </Card>

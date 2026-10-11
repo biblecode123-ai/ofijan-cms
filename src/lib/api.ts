@@ -3103,25 +3103,90 @@ export const teacherApi = {
 
 // Secure Exam API for students
 export const secureExamApi = {
-  startSecureExam: (examId: number, password?: string) => 
-    fetchApi<any>(`/student/exams/${examId}/start`, { 
-      method: "POST", 
-      body: JSON.stringify({ exam_password: password }) 
+  startSecureExam: (examId: number, password?: string) =>
+    fetchApi<any>(`/student/exams/${examId}/start`, {
+      method: "POST",
+      body: JSON.stringify({ exam_password: password })
     }),
-  
-  submitSecureAnswer: (attemptId: number, answerData: any, accessToken: string) => 
-    fetchApi<any>(`/student/exams/attempts/${attemptId}/answer`, { 
-      method: "POST", 
+
+  submitSecureAnswer: (attemptId: number, answerData: any, accessToken: string) =>
+    fetchApi<any>(`/student/exams/attempts/${attemptId}/answer`, {
+      method: "POST",
       body: JSON.stringify({
         ...answerData,
         access_token: accessToken
-      }) 
+      })
     }),
-  
-  completeSecureExam: (attemptId: number, accessToken: string) => 
-    fetchApi<any>(`/student/exams/attempts/${attemptId}/complete`, { 
-      method: "POST", 
-      body: JSON.stringify({ access_token: accessToken }) 
+
+  completeSecureExam: (attemptId: number, accessToken: string) =>
+    fetchApi<any>(`/student/exams/attempts/${attemptId}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ access_token: accessToken })
+    }),
+};
+
+// Real Exam API for the one-attempt policy and anti-cheating system
+export const realExamApi = {
+  // Verify password and eligibility without creating an attempt
+  verifyPassword: (examId: number, password: string) =>
+    fetchApi<any>(`/real-exams/${examId}/verify-password`, {
+      method: "POST",
+      body: JSON.stringify({ password })
+    }),
+
+  // Start or resume a Real Exam attempt
+  start: (examId: number, password: string) =>
+    fetchApi<any>(`/real-exams/${examId}/start`, {
+      method: "POST",
+      body: JSON.stringify({ password })
+    }),
+
+  // Get attempt snapshot (timer, answered count, settings)
+  getAttempt: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}`),
+
+  // Get questions for an active attempt (no answers exposed)
+  getQuestions: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/questions`),
+
+  // Save an answer (idempotent)
+  saveAnswer: (attemptId: number, questionId: number, optionId: number | null, answerText: string | null) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/answers`, {
+      method: "POST",
+      body: JSON.stringify({
+        question_id: questionId,
+        option_id: optionId,
+        answer_text: answerText
+      })
+    }),
+
+  // Heartbeat to update activity and get authoritative timer
+  heartbeat: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/heartbeat`, {
+      method: "POST"
+    }),
+
+  // Report anti-cheating event
+  reportEvent: (attemptId: number, eventType: string, metadata: Record<string, any> = {}) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/events`, {
+      method: "POST",
+      body: JSON.stringify({
+        event_type: eventType,
+        metadata
+      })
+    }),
+
+  // Re-authorize after escalation lock
+  reauthorize: (attemptId: number, password: string) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/reauthorize`, {
+      method: "POST",
+      body: JSON.stringify({ password })
+    }),
+
+  // Submit final exam
+  submit: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/submit`, {
+      method: "POST"
     }),
 };
 
