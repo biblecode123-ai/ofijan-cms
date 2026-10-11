@@ -560,20 +560,24 @@ export default function AdminDepartmentsPage() {
             className="pl-10"
           />
         </div>
-        <div className="w-full sm:w-[200px]">
-            <Select value={selectedCategoryFilter} onValueChange={setSelectedCategoryFilter}>
-                <SelectTrigger>
-                    <SelectValue placeholder="All Categories" />
-                </SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="all">All Categories</SelectItem>
-                    {examCategories.map((c) => (
-                        <SelectItem key={c.id} value={c.id.toString()}>
-                            {c.name || c.category_name}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+        <div className="flex flex-wrap gap-2">
+          <Button 
+            variant={selectedCategoryFilter === "all" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setSelectedCategoryFilter("all")}
+          >
+            All
+          </Button>
+          {examCategories.map((c) => (
+            <Button
+              key={c.id}
+              variant={selectedCategoryFilter === c.id.toString() ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedCategoryFilter(c.id.toString())}
+            >
+              {c.name || c.category_name}
+            </Button>
+          ))}
         </div>
       </div>
 

@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examModeApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
 import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
@@ -212,6 +212,7 @@ const [examStats, setExamStats] = useState<any>(null);
     editingExam != null &&
     (categories.find((c: ExamCategory) => c.id === editingExam.category_id)?.slug || "").toLowerCase() === "quiz";
   const [isUpdating, setIsUpdating] = useState(false);
+  const [examModes, setExamModes] = useState<ExamMode[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
 
   // Best-effort question count for an exam: prefer an enriched count, then the
@@ -304,23 +305,25 @@ const [examStats, setExamStats] = useState<any>(null);
       .catch(() => setLeagues([])); // dialog degrades to no-league picker
   }, []);
 
-  // Fetch departments for edit dialog
+  // Fetch departments and modes for edit dialog
   useEffect(() => {
-    const fetchDepartments = async () => {
+    const fetchMetadata = async () => {
       try {
-        const data: any = await departmentApi.getAllSimple();
-        const list = Array.isArray(data) ? data : (data?.data && Array.isArray(data.data) ? data.data : []);
-        setDepartments(list);
-      } catch {
-        try {
-          const fallback = await departmentApi.getAll();
-          setDepartments(Array.isArray(fallback) ? fallback : []);
-        } catch (fbErr) {
-          console.warn("Failed to fetch departments for edit dialog", fbErr);
-        }
+        const [deptData, modeData] = await Promise.all([
+          departmentApi.getAllSimple(),
+          examModeApi.getAll(),
+        ]);
+        
+        const deptList = Array.isArray(deptData) ? deptData : (deptData?.data && Array.isArray(deptData.data) ? deptData.data : []);
+        setDepartments(deptList);
+        
+        const modeList = Array.isArray(modeData) ? modeData : (modeData?.data && Array.isArray(modeData.data) ? modeData.data : []);
+        setExamModes(modeList);
+      } catch (err) {
+        console.warn("Failed to fetch metadata for edit dialog", err);
       }
     };
-    fetchDepartments();
+    fetchMetadata();
   }, []);
 
   // Fetch the question corpus once — powers the department-clustered view's
@@ -603,24 +606,30 @@ const [examStats, setExamStats] = useState<any>(null);
       const results = await Promise.allSettled(
         ids.map((id) => {
           const exam = exams.find((e) => e.id === id);
-          const payload: any = {
-            ...exam,
-            // Spread the whole exam (matching the edit-dialog pattern) and then
-            // override exactly the fields the admin selected below. A "keep"
-            // branch maps back to the exam's existing value.
-            department_id: departmentId === "keep" ? exam?.department_id : departmentId === "none" ? null : Number(departmentId),
-            category_id: categoryId === "keep" ? exam?.category_id : Number(categoryId),
-            is_active: active === "keep" ? exam?.is_active : active === "true",
-            audience: audience === "keep" ? exam?.audience : (audience as Exam["audience"]),
-            total_time: totalTime === "keep" ? exam?.total_time : parsedTotalTime,
-            description: description === "keep" ? exam?.description : description,
-            password: password === "keep" ? exam?.password : password,
-            academic_year: academicYear === "keep" ? exam?.academic_year : academicYear,
-            passing_percentage: passingPct === "keep" ? exam?.passing_percentage : parsedPassing,
-            points_per_question: pointsPerQ === "keep" ? exam?.points_per_question : parsedPoints,
-            shuffle_questions: shuffle === "keep" ? (exam as any)?.shuffle_questions : shuffle === "true",
-          };
-          return examApi.update(id, payload);
+            const payload: any = {
+              ...exam,
+              // Spread the whole exam (matching the edit-dialog pattern) and then
+              // override exactly the fields the admin selected below. A "keep"
+              // branch maps back to the exam's existing value.
+              department_id: departmentId === "keep" ? exam?.department_id : departmentId === "none" ? null : Number(departmentId),
+              category_id: categoryId === "keep" ? exam?.category_id : Number(categoryId),
+              is_active: active === "keep" ? exam?.is_active : active === "true",
+              audience: audience === "keep" ? exam?.audience : (audience as Exam["audience"]),
+              total_time: totalTime === "keep" ? exam?.total_time : parsedTotalTime,
+              description: description === "keep" ? exam?.description : description,
+              password: password === "keep" ? exam?.password : password,
+              academic_year: academicYear === "keep" ? exam?.academic_year : academicYear,
+              passing_percentage: passingPct === "keep" ? exam?.passing_percentage : parsedPassing,
+              points_per_question: pointsPerQ === "keep" ? exam?.points_per_question : parsedPoints,
+              shuffle_questions: shuffle === "keep" ? (exam as any)?.shuffle_questions : shuffle === "true",
+            };
+            // Ensure problematic nested objects are not sent to the backend
+            payload.exam_mode = null;
+            payload.category = null;
+            payload.department = null;
+            
+            return examApi.update(id, payload);
+
         })
       );
 
@@ -841,20 +850,24 @@ const [examStats, setExamStats] = useState<any>(null);
       return;
     }
 
-    try {
+      try {
       setIsUpdating(true);
-      await examApi.update(editingExam.id, {
+      
+      const payload: any = {
         ...editingExam,
-        // Normalize an empty department to null so dept_id can stay nullable
         department_id: editingExam.department_id ? Number(editingExam.department_id) : null,
-        // Normalize whitespace/casing defensively even though the dialog only
-        // offers canonical labels — an exam fetched with a legacy variant
-        // ("2013 ec") would otherwise be re-saved verbatim.
         ...(editingExam.academic_year != null
           ? { academic_year: normalizeAcademicYearInput(editingExam.academic_year) }
           : {}),
-      });
+      };
+      // Ensure problematic nested objects are not sent to the backend
+      payload.exam_mode = null;
+      payload.category = null;
+      payload.department = null;
+
+      await examApi.update(editingExam.id, payload);
       toast.success("Exam updated successfully!");
+
       setIsEditDialogOpen(false);
       setEditingExam(null);
       refetch(); // Refresh context data after update
@@ -1467,7 +1480,19 @@ const [examStats, setExamStats] = useState<any>(null);
                     id="edit_category"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                     value={editingExam.category_id}
-                    onChange={(e) => setEditingExam({ ...editingExam, category_id: Number(e.target.value) })}
+                    onChange={(e) => {
+                      const catId = Number(e.target.value);
+                      const cat = categories.find((c) => c.id === catId);
+                      const isReal = (cat?.name || cat?.category_name || '').toLowerCase() === 'real exam';
+                      
+                      const updates: any = { category_id: catId };
+                      if (isReal) {
+                        const realMode = examModes.find((m) => m.name === 'real_state');
+                        if (realMode) updates.exam_mode_id = realMode.id;
+                      }
+                      
+                      setEditingExam({ ...editingExam, ...updates });
+                    }}
                     required
                   >
                     <option value={0}>Select a category</option>

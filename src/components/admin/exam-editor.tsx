@@ -257,8 +257,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
     setFormData((prev) => {
       const next = { ...prev, [field]: value };
-      if (field === "category_id") {
+        if (field === "category_id") {
         next.department_id = 0;
+        next.allowed_modes = [];
       }
       return next;
     });
@@ -441,7 +442,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,
         is_premium: formData.is_premium,
-        allowed_modes: formData.allowed_modes,
+        allowed_modes: formData.allowed_modes && formData.allowed_modes.length > 0 ? formData.allowed_modes : undefined,
         // Quiz-category availability window + league competition (nulls for
         // non-quiz categories; the backend enforces the rules).
         active_from: isQuizCategory(formData.category_id) ? toIsoOrNull((formData.active_from as any) || "") : null,

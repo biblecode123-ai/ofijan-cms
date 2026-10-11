@@ -1884,6 +1884,7 @@ export interface Exam {
   course?: any;
   exam_mode_id?: number;
   exam_mode?: ExamMode;
+  question_mode?: "text" | "image"; // Question mode: text-based or image-based
   creator_id: number;
   has_password?: boolean;
   password?: string; // Only for admin/creation
@@ -3149,6 +3150,19 @@ export const studentApi = {
   // Exam History & Results
   getMyExamHistory: () => fetchApi<any>("/student/exam-history"),
   getMyExamResults: (examId: number) => fetchApi<any>(`/student/exams/${examId}/results`),
+
+  // Real Exam Performance
+  getRealExamOverview: () => fetchApi<any>("/student/real-exam/overview"),
+  getRealExamHistory: (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.per_page) query.append("per_page", params.per_page.toString());
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    const qs = query.toString();
+    return fetchApi<any>(`/student/real-exam/history${qs ? `?${qs}` : ""}`);
+  },
+  getRealExamResult: (attemptId: number) => fetchApi<any>(`/student/real-exam/${attemptId}`),
 } as const;
 
 export const challengeApi = {
