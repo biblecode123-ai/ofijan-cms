@@ -31,6 +31,10 @@ import {
   Calendar,
   Clock,
   Radio,
+  Plus,
+  Trash2,
+  Play,
+  X,
 } from "lucide-react";
 import { telegramApi } from "@/lib/telegram-api";
 import { categoryApi, type ExamCategory } from "@/lib/api";
@@ -42,6 +46,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -79,6 +84,25 @@ export default function TelegramSettingsPage() {
   const [isEditingGlobal, setIsEditingGlobal] = useState(false);
   const [editForm, setEditForm] = useState<any>({});
   const [savingDept, setSavingDept] = useState(false);
+
+  // Scheduled Post Dialog & Action States
+  const [isPostDialogOpen, setIsPostDialogOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<any | null>(null);
+  const [postForm, setPostForm] = useState<any>({
+    title: "",
+    message: "",
+    chat_id: "",
+    department_id: "none",
+    post_type: "message",
+    poll_options: ["", ""],
+    correct_option_id: 0,
+    scheduled_at: "",
+    timezone: "Africa/Addis_Ababa",
+    status: "scheduled",
+  });
+  const [savingPost, setSavingPost] = useState(false);
+  const [publishingPostId, setPublishingPostId] = useState<string | number | null>(null);
+  const [cancelingPostId, setCancelingPostId] = useState<string | number | null>(null);
 
   // Keep a raw unfiltered master list so client-side tab filtering is always accurate
   const [allDepartmentsRaw, setAllDepartmentsRaw] = useState<any[]>([]);
@@ -319,20 +343,159 @@ export default function TelegramSettingsPage() {
     }
   };
 
+  const handleOpenCreatePost = () => {
+    setEditingPost(null);
+    const inOneHour = new Date(Date.now() + 60 * 60 * 1000);
+    const tzOffsetMs = inOneHour.getTimezoneOffset() * 60000;
+    const localIso = new Date(inOneHour.getTime() - tzOffsetMs).toISOString().slice(0, 16);
+
+    setPostForm({
+      title: "",
+      message: "",
+      chat_id: settings.telegram_default_channel_id || "",
+      department_id: "none",
+      post_type: "message",
+      poll_options: ["", ""],
+      correct_option_id: 0,
+      scheduled_at: localIso,
+      timezone: "Africa/Addis_Ababa",
+      status: "scheduled",
+    });
+    setIsPostDialogOpen(true);
+  };
+
+  const handleOpenEditPost = (p: any) => {
+    setEditingPost(p);
+    let formattedDate = "";
+    if (p.scheduled_at) {
+      try {
+        const d = new Date(p.scheduled_at);
+        const tzOffsetMs = d.getTimezoneOffset() * 60000;
+        formattedDate = new Date(d.getTime() - tzOffsetMs).toISOString().slice(0, 16);
+      } catch {
+        formattedDate = p.scheduled_at;
+      }
+    }
+
+    setPostForm({
+      title: p.title || "",
+      message: p.message || "",
+      chat_id: p.chat_id || "",
+      department_id: p.department_id ? String(p.department_id) : "none",
+      post_type: p.post_type || "message",
+      poll_options: Array.isArray(p.poll_options) && p.poll_options.length > 0 ? p.poll_options : ["", ""],
+      correct_option_id: typeof p.correct_option_id === "number" ? p.correct_option_id : 0,
+      scheduled_at: formattedDate,
+      timezone: p.timezone || "Africa/Addis_Ababa",
+      status: p.status || "scheduled",
+    });
+    setIsPostDialogOpen(true);
+  };
+
+  const handleSavePost = async () => {
+    if (!postForm.title?.trim()) {
+      toast.error("Please provide a title for the post");
+      return;
+    }
+    if (!postForm.chat_id?.trim()) {
+      toast.error("Please configure a target Telegram Chat ID or Channel");
+      return;
+    }
+    if (!postForm.message?.trim() && postForm.post_type !== "quiz") {
+      toast.error("Please enter the message content");
+      return;
+    }
+
+    try {
+      setSavingPost(true);
+      const payload: any = {
+        ...postForm,
+        department_id: postForm.department_id === "none" ? null : postForm.department_id,
+        scheduled_at: postForm.scheduled_at ? new Date(postForm.scheduled_at).toISOString() : new Date().toISOString(),
+      };
+
+      if (editingPost) {
+        await telegramApi.updatePost(editingPost.id, payload);
+        toast.success("Scheduled post updated successfully");
+      } else {
+        await telegramApi.createPost(payload);
+        toast.success(payload.status === "scheduled" ? "Post scheduled successfully" : "Post draft saved successfully");
+      }
+
+      setIsPostDialogOpen(false);
+      setEditingPost(null);
+      fetchData();
+    } catch (e: any) {
+      toast.error(`Failed to save post: ${e?.message || "Server error"}`);
+    } finally {
+      setSavingPost(false);
+    }
+  };
+
+  const handleCancelPost = async (postId: string | number) => {
+    try {
+      setCancelingPostId(postId);
+      await telegramApi.cancelPost(postId);
+      toast.success("Scheduled post canceled successfully");
+      fetchData();
+    } catch (e: any) {
+      toast.error(`Failed to cancel post: ${e?.message || "Server error"}`);
+    } finally {
+      setCancelingPostId(null);
+    }
+  };
+
+  const handlePublishNowPost = async (postId: string | number) => {
+    try {
+      setPublishingPostId(postId);
+      const res = await telegramApi.publishNowPost(postId);
+      if (res?.ok || res?.success) {
+        toast.success("Post published to Telegram successfully!");
+      } else {
+        toast.error(`Publish failed: ${res?.error || "Error dispatching to Telegram"}`);
+      }
+      fetchData();
+    } catch (e: any) {
+      toast.error(`Publish failed: ${e?.message || "Server error"}`);
+    } finally {
+      setPublishingPostId(null);
+    }
+  };
+
+  const handleDeletePost = async (postId: string | number) => {
+    if (!confirm("Are you sure you want to delete this post?")) return;
+    try {
+      await telegramApi.deletePost(postId);
+      toast.success("Post deleted successfully");
+      fetchData();
+    } catch (e: any) {
+      toast.error(`Failed to delete post: ${e?.message || "Server error"}`);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status?.toLowerCase()) {
       case "sent":
       case "delivered":
       case "active":
       case "success":
+      case "published":
         return "text-emerald-700 bg-emerald-50 border-emerald-200";
       case "failed":
       case "error":
         return "text-rose-700 bg-rose-50 border-rose-200";
       case "sending":
       case "pending":
+      case "processing":
       case "queued":
         return "text-amber-700 bg-amber-50 border-amber-200";
+      case "scheduled":
+        return "text-sky-700 bg-sky-50 border-sky-200";
+      case "draft":
+        return "text-slate-600 bg-slate-100 border-slate-200";
+      case "canceled":
+      case "cancelled":
+        return "text-slate-500 bg-slate-50 border-slate-200";
       default:
         return "text-slate-700 bg-slate-50 border-slate-200";
     }
@@ -982,6 +1145,23 @@ export default function TelegramSettingsPage() {
 
             {/* Tab 2: Channel Quiz Posts */}
             <TabsContent value="posts">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Scheduled Posts & Channel Broadcasts</h3>
+                  <p className="text-xs text-slate-500">
+                    Create, schedule, and automate posts to Telegram channels. Due posts publish automatically every minute.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={handleOpenCreatePost}
+                  className="bg-sky-600 hover:bg-sky-700 text-white flex items-center gap-1.5 h-8 text-xs shrink-0 shadow-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>New Scheduled Post</span>
+                </Button>
+              </div>
+
               <div className="border border-slate-200 rounded-lg overflow-hidden">
                 <table data-testid="posts-table" className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider">
@@ -990,7 +1170,7 @@ export default function TelegramSettingsPage() {
                       <th className="py-3 px-4">Department</th>
                       <th className="py-3 px-4">Target Channel</th>
                       <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4">Scheduled / Sent At</th>
+                      <th className="py-3 px-4">Schedule / Publication Info</th>
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -1004,12 +1184,23 @@ export default function TelegramSettingsPage() {
                     ) : (
                       posts.map((p: any) => {
                         const isRetrying = retryingPostId === p.id;
+                        const isPublishing = publishingPostId === p.id;
+                        const isCanceling = cancelingPostId === p.id;
                         const postTitle = p.title || p.exam_title || p.text || `Quiz Broadcast #${p.id}`;
 
                         return (
                           <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                            <td className="py-3 px-4 max-w-xs truncate text-slate-800 font-medium text-xs">
-                              {postTitle}
+                            <td className="py-3 px-4 max-w-xs text-slate-800 text-xs">
+                              <div className="font-semibold text-slate-900 truncate">{postTitle}</div>
+                              {p.message && (
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">{p.message}</p>
+                              )}
+                              {p.last_error && (
+                                <p className="text-[11px] text-rose-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                                  <AlertCircle className="h-3 w-3 inline shrink-0" />
+                                  <span>{p.last_error}</span>
+                                </p>
+                              )}
                             </td>
                             <td className="py-3 px-4 text-xs text-slate-600">
                               {p.department?.name || p.department_name || "-"}
@@ -1022,26 +1213,111 @@ export default function TelegramSettingsPage() {
                                 {p.status || "Unknown"}
                               </Badge>
                             </td>
-                            <td className="py-3 px-4 text-xs text-slate-400 font-mono">
-                              {p.sent_at || p.created_at ? new Date(p.sent_at || p.created_at).toLocaleString() : "-"}
+                            <td className="py-3 px-4 text-xs text-slate-500">
+                              {p.status === "published" ? (
+                                <div className="space-y-0.5">
+                                  <div className="text-emerald-700 font-medium flex items-center gap-1">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    <span>Sent: {p.sent_at ? new Date(p.sent_at).toLocaleString() : "Recently"}</span>
+                                  </div>
+                                  {p.telegram_message_id && (
+                                    <span className="text-[10px] text-slate-400 font-mono">
+                                      Msg ID: #{p.telegram_message_id}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : p.status === "scheduled" ? (
+                                <div className="space-y-0.5">
+                                  <div className="text-sky-700 font-medium flex items-center gap-1">
+                                    <Clock className="h-3 w-3" />
+                                    <span>Due: {p.scheduled_at ? new Date(p.scheduled_at).toLocaleString() : "-"}</span>
+                                  </div>
+                                  <span className="text-[10px] text-slate-400">({p.timezone || "Africa/Addis_Ababa"})</span>
+                                </div>
+                              ) : p.status === "failed" ? (
+                                <div className="text-rose-700 font-medium flex items-center gap-1">
+                                  <XCircle className="h-3 w-3" />
+                                  <span>Failed (Retries: {p.retry_count || 0}/{p.max_retries || 3})</span>
+                                </div>
+                              ) : p.status === "processing" ? (
+                                <div className="text-amber-700 font-medium flex items-center gap-1">
+                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                  <span>Publishing...</span>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">
+                                  {p.scheduled_at ? new Date(p.scheduled_at).toLocaleString() : "-"}
+                                </span>
+                              )}
                             </td>
                             <td className="py-3 px-4 text-right">
-                              {p.status === "failed" && (
+                              <div className="flex items-center justify-end gap-1">
+                                {p.status === "failed" && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleRetryPost(p.id)}
+                                    disabled={isRetrying}
+                                    className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                  >
+                                    {isRetrying ? (
+                                      <RefreshCw className="h-3 w-3 animate-spin mr-1" />
+                                    ) : (
+                                      <RotateCcw className="h-3 w-3 mr-1" />
+                                    )}
+                                    Retry
+                                  </Button>
+                                )}
+                                {(p.status === "scheduled" || p.status === "draft") && (
+                                  <>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handlePublishNowPost(p.id)}
+                                      disabled={isPublishing}
+                                      className="h-7 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                      title="Publish to Telegram now"
+                                    >
+                                      {isPublishing ? (
+                                        <RefreshCw className="h-3 w-3 animate-spin mr-1" />
+                                      ) : (
+                                        <Send className="h-3 w-3 mr-1" />
+                                      )}
+                                      Send Now
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleOpenEditPost(p)}
+                                      className="h-7 text-xs text-sky-600 hover:text-sky-700 hover:bg-sky-50"
+                                    >
+                                      <Pencil className="h-3 w-3 mr-1" />
+                                      Edit
+                                    </Button>
+                                  </>
+                                )}
+                                {p.status === "scheduled" && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleCancelPost(p.id)}
+                                    disabled={isCanceling}
+                                    className="h-7 text-xs text-slate-500 hover:text-slate-700 hover:bg-slate-100"
+                                    title="Cancel scheduled publication"
+                                  >
+                                    Cancel
+                                  </Button>
+                                )}
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  onClick={() => handleRetryPost(p.id)}
-                                  disabled={isRetrying}
-                                  className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                  onClick={() => handleDeletePost(p.id)}
+                                  className="h-7 text-xs text-slate-400 hover:text-rose-600 hover:bg-rose-50 p-1"
+                                  title="Delete post"
                                 >
-                                  {isRetrying ? (
-                                    <RefreshCw className="h-3 w-3 animate-spin mr-1" />
-                                  ) : (
-                                    <RotateCcw className="h-3 w-3 mr-1" />
-                                  )}
-                                  Retry
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </Button>
-                              )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1198,6 +1474,278 @@ export default function TelegramSettingsPage() {
                 <>
                   <Check className="h-3.5 w-3.5 mr-1.5" />
                   Save Department
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create / Edit Scheduled Post Dialog */}
+      <Dialog open={isPostDialogOpen} onOpenChange={setIsPostDialogOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-sky-600" />
+              {editingPost ? "Edit Scheduled Post" : "Create Scheduled Post"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Schedule announcements or quiz polls to publish automatically to your Telegram channel.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Title */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Post Title / Topic *</Label>
+              <Input
+                placeholder="e.g. Daily Biology Challenge or Midterm Reminder"
+                value={postForm.title}
+                onChange={(e) => setPostForm({ ...postForm, title: e.target.value })}
+                className="text-xs"
+              />
+            </div>
+
+            {/* Target Channel / Department */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Department / Channel Link</Label>
+                <select
+                  value={postForm.department_id}
+                  onChange={(e) => {
+                    const deptId = e.target.value;
+                    let targetChat = postForm.chat_id;
+                    if (deptId !== "none") {
+                      const found = allDepartments.find((d) => String(d.department_id || d.id) === deptId);
+                      if (found?.chat_id) {
+                        targetChat = found.chat_id;
+                      }
+                    }
+                    setPostForm({
+                      ...postForm,
+                      department_id: deptId,
+                      chat_id: targetChat,
+                    });
+                  }}
+                  className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-xs text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                >
+                  <option value="none">Custom Channel (or specify Chat ID below)</option>
+                  {allDepartments.map((d: any) => (
+                    <option key={d.department_id || d.id} value={String(d.department_id || d.id)}>
+                      {d.department?.name || d.name || "Dept"} {d.chat_id ? `(${d.chat_id})` : "(No chat ID)"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Telegram Chat / Channel ID *</Label>
+                <Input
+                  placeholder="e.g. -1001234567890 or @channel"
+                  value={postForm.chat_id}
+                  onChange={(e) => setPostForm({ ...postForm, chat_id: e.target.value })}
+                  className="font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Post Type Selector */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Post Type</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPostForm({ ...postForm, post_type: "message" })}
+                  className={cn(
+                    "flex items-center justify-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all",
+                    postForm.post_type === "message"
+                      ? "border-sky-500 bg-sky-50 text-sky-700 font-semibold shadow-xs"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  )}
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  Text / Announcement
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPostForm({ ...postForm, post_type: "quiz" })}
+                  className={cn(
+                    "flex items-center justify-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all",
+                    postForm.post_type === "quiz"
+                      ? "border-sky-500 bg-sky-50 text-sky-700 font-semibold shadow-xs"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  )}
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Telegram Quiz Poll
+                </button>
+              </div>
+            </div>
+
+            {/* Content for Message */}
+            {postForm.post_type === "message" ? (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Message Content (Markdown supported) *</Label>
+                <Textarea
+                  placeholder="Write your announcement or question update here..."
+                  rows={4}
+                  value={postForm.message}
+                  onChange={(e) => setPostForm({ ...postForm, message: e.target.value })}
+                  className="text-xs font-sans"
+                />
+              </div>
+            ) : (
+              /* Content for Quiz Poll */
+              <div className="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-slate-700">Quiz Question *</Label>
+                  <Input
+                    placeholder="e.g. Which organelle is known as the powerhouse of the cell?"
+                    value={postForm.message}
+                    onChange={(e) => setPostForm({ ...postForm, message: e.target.value })}
+                    className="text-xs bg-white"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold text-slate-700">Poll Options & Correct Answer</Label>
+                  {(postForm.poll_options || []).map((opt: string, idx: number) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name="correct_option"
+                        checked={postForm.correct_option_id === idx}
+                        onChange={() => setPostForm({ ...postForm, correct_option_id: idx })}
+                        className="text-sky-600 focus:ring-sky-500 h-4 w-4"
+                        title="Mark as correct answer"
+                      />
+                      <Input
+                        placeholder={`Option ${idx + 1}`}
+                        value={opt}
+                        onChange={(e) => {
+                          const newOpts = [...postForm.poll_options];
+                          newOpts[idx] = e.target.value;
+                          setPostForm({ ...postForm, poll_options: newOpts });
+                        }}
+                        className="text-xs bg-white flex-1"
+                      />
+                      {(postForm.poll_options.length > 2) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newOpts = postForm.poll_options.filter((_, i) => i !== idx);
+                            setPostForm({
+                              ...postForm,
+                              poll_options: newOpts,
+                              correct_option_id: postForm.correct_option_id >= newOpts.length ? 0 : postForm.correct_option_id,
+                            });
+                          }}
+                          className="text-slate-400 hover:text-rose-600 p-1"
+                          title="Remove option"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {postForm.poll_options.length < 10 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPostForm({ ...postForm, poll_options: [...postForm.poll_options, ""] })}
+                      className="text-xs h-7 text-sky-600 border-dashed border-sky-300 hover:bg-sky-50 w-full"
+                    >
+                      <Plus className="h-3 w-3 mr-1" /> Add Option
+                    </Button>
+                  )}
+                  <p className="text-[11px] text-slate-500">
+                    Select the radio button next to the correct answer.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Schedule & Timing */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Scheduled Date & Time *</Label>
+                <Input
+                  type="datetime-local"
+                  value={postForm.scheduled_at}
+                  onChange={(e) => setPostForm({ ...postForm, scheduled_at: e.target.value })}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Timezone</Label>
+                <Input
+                  value={postForm.timezone || "Africa/Addis_Ababa"}
+                  onChange={(e) => setPostForm({ ...postForm, timezone: e.target.value })}
+                  className="text-xs font-mono"
+                  placeholder="Africa/Addis_Ababa"
+                />
+              </div>
+            </div>
+
+            {/* Status Selector */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Initial State</Label>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="post_status"
+                    checked={postForm.status === "scheduled"}
+                    onChange={() => setPostForm({ ...postForm, status: "scheduled" })}
+                    className="text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>Schedule for Automatic Publishing</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="post_status"
+                    checked={postForm.status === "draft"}
+                    onChange={() => setPostForm({ ...postForm, status: "draft" })}
+                    className="text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>Save as Draft</span>
+                </label>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Scheduled posts are evaluated every minute by the background cron worker.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsPostDialogOpen(false)}
+              disabled={savingPost}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSavePost}
+              disabled={savingPost}
+              className="bg-sky-600 hover:bg-sky-700 text-white"
+            >
+              {savingPost ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5 mr-1.5" />
+                  {editingPost ? "Update Post" : postForm.status === "scheduled" ? "Save & Schedule" : "Save Draft"}
                 </>
               )}
             </Button>

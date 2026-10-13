@@ -1988,6 +1988,29 @@ export const examApi = {
     return res;
   },
 
+  // Import/Export
+  export: (params: { exam_ids?: number[], department_id?: number }) => {
+    const query = new URLSearchParams();
+    if (params.exam_ids) params.exam_ids.forEach(id => query.append('exam_ids[]', id.toString()));
+    if (params.department_id) query.append('department_id', params.department_id.toString());
+    return fetchApi<any>(`/admin/exams/export?${query.toString()}`, { cache: 'no-store' });
+  },
+  previewUpdate: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/preview-update', { method: 'POST', body: formData });
+  },
+  applyUpdate: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/apply-update', { method: 'POST', body: formData });
+  },
+  createNew: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/create-new', { method: 'POST', body: formData });
+  },
+
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
   search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),

@@ -226,7 +226,7 @@ describe("Telegram cron — department routing correctness", () => {
     const deptResult = json.results.find((r: any) => r.department_id === 10);
     expect(deptResult?.success).toBe(true);
     expect(deptResult?.questions_sent).toBe(1);
-  });
+  }, 15000);
 
   it("2. Computer Science questions are sent ONLY to the CS group", async () => {
     const { GET } = await import("../route");

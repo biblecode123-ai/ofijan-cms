@@ -38,10 +38,35 @@ export const telegramApi = {
     body: JSON.stringify({ token })
   }),
 
-  getPosts: () => fetchApi<any>('/admin/telegram/posts'),
+  getPosts: (params?: { status?: string; department_id?: string | number }) => {
+    const query = params ? new URLSearchParams(params as any).toString() : '';
+    return fetchApi<any>(`/admin/telegram/posts${query ? `?${query}` : ''}`);
+  },
+
+  createPost: (data: any) => fetchApi<any>('/admin/telegram/posts', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+
+  updatePost: (postId: string | number, data: any) => fetchApi<any>(`/admin/telegram/posts/${postId}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+
+  deletePost: (postId: string | number) => fetchApi<any>(`/admin/telegram/posts/${postId}`, {
+    method: 'DELETE',
+  }),
+
+  cancelPost: (postId: string | number) => fetchApi<any>(`/admin/telegram/posts/${postId}/cancel`, {
+    method: 'POST',
+  }),
 
   retryPost: (postId: string | number) => fetchApi<any>(`/admin/telegram/posts/${postId}/retry`, {
-    method: 'POST'
+    method: 'POST',
+  }),
+
+  publishNowPost: (postId: string | number) => fetchApi<any>(`/admin/telegram/posts/${postId}/publish-now`, {
+    method: 'POST',
   }),
   
   getNotificationHistory: (params?: { page?: number; per_page?: number }) => {

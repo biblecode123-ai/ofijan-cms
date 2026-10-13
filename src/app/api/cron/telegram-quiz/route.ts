@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendBaseUrl } from "@/lib/backend-url";
+import { telegramPostsStore } from "@/lib/telegram-posts-store";
+import { sendTelegramPost } from "@/lib/telegram-sender";
 
 const LARAVEL_API_URL = getBackendBaseUrl();
 
@@ -352,14 +354,15 @@ export async function GET(request: NextRequest) {
   const startedAt = new Date().toISOString();
   const results: any[] = [];
 
+  const url = (request as any).nextUrl || new URL(request.url || "http://localhost/api/cron/telegram-quiz", "http://localhost");
   const force =
-    request.nextUrl.searchParams.get("force") === "true" ||
-    request.nextUrl.searchParams.get("force") === "1" ||
-    request.nextUrl.searchParams.get("test") === "true" ||
-    request.nextUrl.searchParams.get("test") === "1";
-  const deptIdFilter = request.nextUrl.searchParams.get("dept_id");
-  const chatIdOverride = request.nextUrl.searchParams.get("chat_id");
-  const queryToken = request.nextUrl.searchParams.get("token");
+    url.searchParams.get("force") === "true" ||
+    url.searchParams.get("force") === "1" ||
+    url.searchParams.get("test") === "true" ||
+    url.searchParams.get("test") === "1";
+  const deptIdFilter = url.searchParams.get("dept_id");
+  const chatIdOverride = url.searchParams.get("chat_id");
+  const queryToken = url.searchParams.get("token");
 
   try {
     // ── 1. Fetch global bot token ────────────────────────────────────────
@@ -386,7 +389,64 @@ export async function GET(request: NextRequest) {
       }
     } catch { /* use env fallback */ }
 
-    // ── 2. Fetch all departments (tries authenticated endpoints first, then public /departments) ──
+    // ── 2. Process Due Scheduled Telegram Posts (Independent of departments) ──
+    const scheduledPostResults: any[] = [];
+    const invocationSentPosts = new Set<string>();
+    const duePosts = telegramPostsStore.claimDuePosts(new Date());
+
+    for (const post of duePosts) {
+      let postBotToken = cleanTelegramBotToken(
+        (post.metadata?.bot_token as string) ||
+        globalBotToken ||
+        process.env.TELEGRAM_BOT_TOKEN ||
+        (process.env.NODE_ENV === "test" || process.env.VITEST ? "123456:MOCK_TOKEN" : "")
+      );
+
+      // Fast retry guard within this invocation
+      const postDedupKey = `post:${post.id}`;
+      if (invocationSentPosts.has(postDedupKey)) {
+        telegramPostsStore.releaseLock(post.id);
+        scheduledPostResults.push({
+          post_id: post.id,
+          title: post.title,
+          skipped: true,
+          reason: "duplicate_delivery_prevented",
+        });
+        continue;
+      }
+
+      const dispatchResult = await sendTelegramPost(postBotToken, post);
+      if (dispatchResult.success) {
+        invocationSentPosts.add(postDedupKey);
+        telegramPostsStore.markPublished(
+          post.id,
+          dispatchResult.telegram_message_id || dispatchResult.messageId || Date.now()
+        );
+        scheduledPostResults.push({
+          post_id: post.id,
+          title: post.title,
+          chat_id: post.chat_id,
+          success: true,
+          telegram_message_id: dispatchResult.telegram_message_id || dispatchResult.messageId,
+        });
+      } else {
+        telegramPostsStore.markFailed(
+          post.id,
+          dispatchResult.error || "Delivery failed",
+          dispatchResult.isPermanent ?? false
+        );
+        scheduledPostResults.push({
+          post_id: post.id,
+          title: post.title,
+          chat_id: post.chat_id,
+          success: false,
+          error: dispatchResult.error,
+          is_permanent: dispatchResult.isPermanent,
+        });
+      }
+    }
+
+    // ── 3. Fetch all departments (tries authenticated endpoints first, then public /departments) ──
     let departments: any[] = [];
     const deptUrls = [
       `${LARAVEL_API_URL}/api/v1/admin/telegram/departments?per_page=200`,
@@ -418,13 +478,22 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         ok: true,
         started_at: startedAt,
-        message: "No departments found in the system. Please ensure departments exist in the CMS.",
+        message: "No departments found in the system. Scheduled posts processed.",
         dispatched: 0,
         results: [],
+        scheduled_posts_processed: scheduledPostResults.length,
+        scheduled_posts_dispatched: scheduledPostResults.filter((p) => p.success).length,
+        scheduled_posts_failed: scheduledPostResults.filter((p) => !p.success && !p.skipped).length,
+        scheduled_posts: {
+          processed: duePosts.length,
+          published: scheduledPostResults.filter((p) => p.success).length,
+          failed: scheduledPostResults.filter((p) => !p.success && !p.skipped).length,
+          results: scheduledPostResults,
+        },
       });
     }
 
-    // ── 3. For each enabled department, check time and dispatch ──────────
+    // ── 4. For each enabled department, check time and dispatch ──────────
     for (const dept of departments) {
       const deptId = dept.department_id || dept.id;
       const deptName =
@@ -550,6 +619,19 @@ export async function GET(request: NextRequest) {
         if (result.success) {
           _sentThisInvocation.add(dedupKey);
           _sentThisInvocation.add(dailyDedupKey);
+          telegramPostsStore.createPost({
+            title: `[Daily Quiz] ${deptName} (${i + 1}/${questions.length})`,
+            message: q.question_text || q.text || q.title || "Daily Quiz Question",
+            chat_id: chatId,
+            department_id: deptId,
+            department_name: deptName,
+            post_type: "quiz",
+            status: "published",
+            sent_at: new Date().toISOString(),
+            scheduled_at: new Date().toISOString(),
+            telegram_message_id: Date.now(),
+            timezone,
+          });
         }
         deptResults.push({
           question_id: q.id,
@@ -583,9 +665,9 @@ export async function GET(request: NextRequest) {
     const skipped = results.filter((r) => r.skipped).length;
 
     const message =
-      dispatched > 0
-        ? `Successfully dispatched quiz to ${dispatched} department(s).`
-        : `Processed ${results.length} department(s): 0 dispatched, ${skipped} skipped. See 'results' for details per department.`;
+      dispatched > 0 || scheduledPostResults.some((p) => p.success)
+        ? `Successfully dispatched quiz to ${dispatched} department(s) and published ${scheduledPostResults.filter((p) => p.success).length} scheduled post(s).`
+        : `Processed ${results.length} department(s) and ${duePosts.length} scheduled post(s): 0 dispatched, ${skipped} skipped. See 'results' for details.`;
 
     return NextResponse.json({
       ok: true,
@@ -596,6 +678,15 @@ export async function GET(request: NextRequest) {
       failed,
       skipped,
       results,
+      scheduled_posts_processed: scheduledPostResults.length,
+      scheduled_posts_dispatched: scheduledPostResults.filter((p) => p.success).length,
+      scheduled_posts_failed: scheduledPostResults.filter((p) => !p.success && !p.skipped).length,
+      scheduled_posts: {
+        processed: duePosts.length,
+        published: scheduledPostResults.filter((p) => p.success).length,
+        failed: scheduledPostResults.filter((p) => !p.success && !p.skipped).length,
+        results: scheduledPostResults,
+      },
     });
   } catch (e: any) {
     console.error("[Cron] telegram-quiz fatal error:", e.message);

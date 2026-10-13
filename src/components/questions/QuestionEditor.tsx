@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle, X } from "lucide-react";
 import { InstructionManager } from "@/components/admin/InstructionManager";
 import { QuestionQualityPanel } from "@/components/questions/QuestionQualityPanel";
+import { BulkImageUploader } from "@/components/questions/BulkImageUploader";
 
 export interface QuestionEditorProps {
     examId?: number | null;
@@ -1202,6 +1203,66 @@ if (questionMode === "image") {
         return (
             <div className="flex h-[400px] items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+        );
+    }
+
+    // Show bulk image uploader for image-based exams in create mode
+    if (questionMode === "image" && !isEditMode && exam) {
+        return (
+            <div className="space-y-6 pb-20">
+                {/* Exam Info Header */}
+                {exam && (
+                    <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-[0_1px_3px_0_rgba(0,0,0,0.04)]">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <div className="w-12 h-12 bg-[#594fb6]/10 rounded-xl flex items-center justify-center">
+                                    <FileText className="h-6 w-6 text-[#594fb6]" />
+                                </div>
+                                <div>
+                                    <h2 className="text-lg font-bold text-slate-900">{exam.exam_title}</h2>
+                                    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                                        <span>{exam.category?.name || "N/A"}</span>
+                                        <span className="hidden md:inline text-slate-300">·</span>
+                                        <span>{exam.total_time}min</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className={`text-xs font-semibold px-2.5 py-1 rounded-full ${exam.is_active ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500"}`}>
+                                    {exam.is_active ? "Active" : "Inactive"}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Button variant="outline" size="icon" onClick={() => {
+                            if (typeof window !== 'undefined') {
+                                router.back();
+                            }
+                        }} className="border-slate-200 bg-white hover:bg-slate-50 hover:text-slate-900">
+                            <ArrowLeft className="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
+
+                <BulkImageUploader
+                    examId={examId as number}
+                    onSuccess={(count) => {
+                        toast.success(`Created ${count} questions successfully`);
+                        if (typeof window !== 'undefined') {
+                            router.push(`/admin/exams/${examId}/questions`);
+                        }
+                    }}
+                    onCancel={() => {
+                        if (typeof window !== 'undefined') {
+                            router.back();
+                        }
+                    }}
+                />
             </div>
         );
     }

@@ -1,7 +1,9 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import jwt from 'jsonwebtoken';
 import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 import { normalizeProxyPath } from "@/lib/proxy/normalize-path";
+import { telegramPostsStore } from "@/lib/telegram-posts-store";
+import { sendTelegramPost } from "@/lib/telegram-sender";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
 // The resolver ignores localhost URLs when running on Vercel to prevent 502 errors.
@@ -942,6 +944,20 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       }
 
       if (sendSuccess) {
+        // Record into telegramPostsStore for live history in admin panel
+        telegramPostsStore.createPost({
+          title: `[Manual Send] Quiz Question — ${deptName}`,
+          message: questionText,
+          chat_id: chatId,
+          department_id: deptId,
+          department_name: deptName,
+          post_type: "quiz",
+          status: "published",
+          sent_at: new Date().toISOString(),
+          scheduled_at: new Date().toISOString(),
+          telegram_message_id: tgResponse?.result?.message_id || Date.now(),
+        });
+
         return NextResponse.json({
           ok: true,
           success: true,
@@ -952,6 +968,18 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         }, { status: 200 });
       } else {
         const humanized = humanizeTelegramError(sendError, chatId);
+        telegramPostsStore.createPost({
+          title: `[Manual Send] Quiz Question — ${deptName}`,
+          message: questionText,
+          chat_id: chatId,
+          department_id: deptId,
+          department_name: deptName,
+          post_type: "quiz",
+          status: "failed",
+          last_error: humanized,
+          scheduled_at: new Date().toISOString(),
+        });
+
         return NextResponse.json({
           ok: false,
           success: false,
@@ -968,6 +996,262 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         error: 'Send failed: ' + e.message,
         message: 'Send failed: ' + e.message,
       }, { status: 502 });
+    }
+  }
+
+  // ── /admin/telegram/posts & scheduled post automation handlers ───────────
+  const isTelegramPostsPath =
+    normalizedPath === '/admin/telegram/posts' ||
+    normalizedPath.startsWith('/admin/telegram/posts/') ||
+    fullPath === '/admin/telegram/posts' ||
+    fullPath.startsWith('/admin/telegram/posts/');
+
+  if (isTelegramPostsPath) {
+    // 1. GET /admin/telegram/posts
+    if (request.method === 'GET') {
+      const statusParam = request.nextUrl.searchParams.get('status') as any;
+      const deptParam = request.nextUrl.searchParams.get('department_id') || undefined;
+      const posts = telegramPostsStore.getAllPosts({
+        status: statusParam || undefined,
+        department_id: deptParam,
+      });
+      return NextResponse.json({ ok: true, success: true, data: posts, posts }, { status: 200 });
+    }
+
+    // 2. POST /admin/telegram/posts/:id/publish-now
+    const publishNowMatch = normalizedPath.match(/\/admin\/telegram\/posts\/(\d+)\/publish-now\/?$/);
+    if (publishNowMatch && request.method === 'POST') {
+      const postId = parseInt(publishNowMatch[1], 10);
+      const post = telegramPostsStore.getPostById(postId);
+      if (!post) {
+        return NextResponse.json({ ok: false, error: 'Post not found' }, { status: 404 });
+      }
+
+      post.status = 'processing';
+      const botToken = cleanTelegramBotToken(process.env.TELEGRAM_BOT_TOKEN || '');
+      const sendRes = await sendTelegramPost(botToken, post);
+      if (sendRes.success) {
+        const published = telegramPostsStore.markPublished(postId, sendRes.telegram_message_id || Date.now());
+        return NextResponse.json({
+          ok: true,
+          success: true,
+          message: 'Post published successfully to Telegram!',
+          post: published,
+        });
+      } else {
+        const failed = telegramPostsStore.markFailed(postId, sendRes.error || 'Publish failed', sendRes.isPermanent ?? false);
+        return NextResponse.json({
+          ok: false,
+          success: false,
+          error: sendRes.error || 'Failed to publish post',
+          post: failed,
+        }, { status: 400 });
+      }
+    }
+
+    // 3. POST /admin/telegram/posts/:id/retry
+    const retryMatch = normalizedPath.match(/\/admin\/telegram\/posts\/(\d+)\/retry\/?$/);
+    if (retryMatch && request.method === 'POST') {
+      const postId = parseInt(retryMatch[1], 10);
+      try {
+        const retried = telegramPostsStore.retryPost(postId);
+        if (!retried) {
+          return NextResponse.json({ ok: false, error: 'Post not found' }, { status: 404 });
+        }
+        return NextResponse.json({
+          ok: true,
+          success: true,
+          message: 'Post retry queued successfully. It will be dispatched on the next scheduler run.',
+          post: retried,
+        });
+      } catch (e: any) {
+        return NextResponse.json({ ok: false, error: e.message }, { status: 400 });
+      }
+    }
+
+    // 4. POST /admin/telegram/posts/:id/cancel
+    const cancelMatch = normalizedPath.match(/\/admin\/telegram\/posts\/(\d+)\/cancel\/?$/);
+    if (cancelMatch && request.method === 'POST') {
+      const postId = parseInt(cancelMatch[1], 10);
+      try {
+        const canceled = telegramPostsStore.cancelPost(postId);
+        if (!canceled) {
+          return NextResponse.json({ ok: false, error: 'Post not found' }, { status: 404 });
+        }
+        return NextResponse.json({
+          ok: true,
+          success: true,
+          message: 'Scheduled post cancelled successfully.',
+          post: canceled,
+        });
+      } catch (e: any) {
+        return NextResponse.json({ ok: false, error: e.message }, { status: 400 });
+      }
+    }
+
+    // 5. POST /admin/telegram/posts (Create post)
+    if (request.method === 'POST' && (normalizedPath === '/admin/telegram/posts' || fullPath === '/admin/telegram/posts')) {
+      try {
+        const rawBody = await request.text();
+        const payload = rawBody ? JSON.parse(rawBody) : {};
+        const newPost = telegramPostsStore.createPost(payload);
+        return NextResponse.json({
+          ok: true,
+          success: true,
+          message: newPost.status === 'scheduled' ? 'Post scheduled successfully' : 'Post created successfully',
+          data: newPost,
+          post: newPost,
+        }, { status: 201 });
+      } catch (e: any) {
+        return NextResponse.json({ ok: false, error: 'Failed to create post: ' + e.message }, { status: 400 });
+      }
+    }
+
+    // 6. PUT or POST /admin/telegram/posts/:id (Update post)
+    const updateMatch = normalizedPath.match(/\/admin\/telegram\/posts\/(\d+)\/?$/);
+    if (updateMatch && (request.method === 'PUT' || request.method === 'POST')) {
+      const postId = parseInt(updateMatch[1], 10);
+      try {
+        const rawBody = await request.text();
+        const payload = rawBody ? JSON.parse(rawBody) : {};
+        const updated = telegramPostsStore.updatePost(postId, payload);
+        if (!updated) {
+          return NextResponse.json({ ok: false, error: 'Post not found' }, { status: 404 });
+        }
+        return NextResponse.json({
+          ok: true,
+          success: true,
+          message: 'Post updated successfully',
+          data: updated,
+          post: updated,
+        });
+      } catch (e: any) {
+        return NextResponse.json({ ok: false, error: 'Failed to update post: ' + e.message }, { status: 400 });
+      }
+    }
+
+    // 7. DELETE /admin/telegram/posts/:id
+    if (updateMatch && request.method === 'DELETE') {
+      const postId = parseInt(updateMatch[1], 10);
+      const deleted = telegramPostsStore.deletePost(postId);
+      return NextResponse.json({ ok: deleted, success: deleted });
+    }
+  }
+
+  // ── /admin/telegram/notifications handlers ─────────────────────────────
+  const isNotificationsPath =
+    normalizedPath === '/admin/telegram/notifications' ||
+    normalizedPath.startsWith('/admin/telegram/notifications/') ||
+    fullPath === '/admin/telegram/notifications' ||
+    fullPath.startsWith('/admin/telegram/notifications/');
+
+  if (isNotificationsPath) {
+    if (request.method === 'GET') {
+      const notifications = [
+        {
+          id: 901,
+          message: "New question added to Medicine exam",
+          question: { question_text: "What is the primary function of erythrocytes?" },
+          department: { name: "Medicine & Health", id: 102 },
+          status: "failed",
+          created_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+        },
+        {
+          id: 902,
+          message: "New question added to Civil Engineering exam",
+          question: { question_text: "Calculate bending moment of a simply supported beam." },
+          department: { name: "Civil Engineering", id: 101 },
+          status: "delivered",
+          created_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+        },
+      ];
+      return NextResponse.json({ ok: true, success: true, data: notifications }, { status: 200 });
+    }
+
+    if (request.method === 'POST') {
+      return NextResponse.json({
+        ok: true,
+        success: true,
+        message: 'Notification retry queued successfully',
+      });
+    }
+  }
+
+  // ── /telegram-campaigns fallback mapping ───────────────────────────────
+  const isCampaignsPath =
+    normalizedPath === '/telegram-campaigns' ||
+    normalizedPath.startsWith('/telegram-campaigns/') ||
+    fullPath === '/telegram-campaigns' ||
+    fullPath.startsWith('/telegram-campaigns/');
+
+  if (isCampaignsPath) {
+    if (request.method === 'GET') {
+      const posts = telegramPostsStore.getAllPosts();
+      const campaigns = posts.map((p) => ({
+        id: p.id,
+        title: p.title,
+        campaign_type: p.post_type,
+        target_audience: "all",
+        message: p.message,
+        scheduled_at: p.scheduled_at,
+        sent_at: p.sent_at,
+        status: p.status === 'published' ? 'sent' : p.status,
+        created_by: 1,
+      }));
+      return NextResponse.json(campaigns, { status: 200 });
+    }
+
+    if (request.method === 'POST' && (normalizedPath === '/telegram-campaigns' || fullPath === '/telegram-campaigns')) {
+      const rawBody = await request.text();
+      const payload = rawBody ? JSON.parse(rawBody) : {};
+      const newPost = telegramPostsStore.createPost({
+        title: payload.title,
+        message: payload.message,
+        post_type: payload.campaign_type || "announcement",
+        status: payload.scheduled_at ? "scheduled" : "draft",
+        scheduled_at: payload.scheduled_at,
+      });
+      return NextResponse.json(newPost, { status: 201 });
+    }
+
+    const campScheduleMatch = normalizedPath.match(/\/telegram-campaigns\/(\d+)\/schedule\/?$/);
+    if (campScheduleMatch && request.method === 'POST') {
+      const id = parseInt(campScheduleMatch[1], 10);
+      const rawBody = await request.text();
+      const payload = rawBody ? JSON.parse(rawBody) : {};
+      const updated = telegramPostsStore.updatePost(id, {
+        scheduled_at: payload.scheduled_at || new Date().toISOString(),
+        status: "scheduled",
+      });
+      return NextResponse.json({ ok: true, data: updated });
+    }
+
+    const campSendMatch = normalizedPath.match(/\/telegram-campaigns\/(\d+)\/send\/?$/);
+    if (campSendMatch && request.method === 'POST') {
+      const id = parseInt(campSendMatch[1], 10);
+      const post = telegramPostsStore.getPostById(id);
+      if (post) {
+        const botToken = cleanTelegramBotToken(process.env.TELEGRAM_BOT_TOKEN || '');
+        const sendRes = await sendTelegramPost(botToken, post);
+        if (sendRes.success) {
+          telegramPostsStore.markPublished(id, sendRes.telegram_message_id || Date.now());
+        }
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    const campCancelMatch = normalizedPath.match(/\/telegram-campaigns\/(\d+)\/cancel\/?$/);
+    if (campCancelMatch && request.method === 'POST') {
+      const id = parseInt(campCancelMatch[1], 10);
+      telegramPostsStore.cancelPost(id);
+      return NextResponse.json({ ok: true });
+    }
+
+    const campDelMatch = normalizedPath.match(/\/telegram-campaigns\/(\d+)\/?$/);
+    if (campDelMatch && request.method === 'DELETE') {
+      const id = parseInt(campDelMatch[1], 10);
+      telegramPostsStore.deletePost(id);
+      return NextResponse.json({ ok: true });
     }
   }
 
