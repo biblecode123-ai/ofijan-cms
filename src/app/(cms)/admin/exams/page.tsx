@@ -890,44 +890,55 @@ const [examStats, setExamStats] = useState<any>(null);
     }
   };
 
-  const handleExport = async () => {
+  const handleExportQuestions = async () => {
     try {
       const params: { exam_ids?: number[] } = {};
       if (selectedIds.size > 0) {
         params.exam_ids = Array.from(selectedIds);
       }
       
-      const data = await examImportApi.export(params);
+      const data = await examApi.export(params);
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ofijan_exams_${new Date().toISOString()}.json`;
+      a.download = `ofijan_exam_questions_${new Date().toISOString()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success("Exams exported successfully");
+      toast.success("Exam questions exported successfully");
     } catch (err) {
-      toast.error("Failed to export exams");
+      toast.error("Failed to export exam questions");
     }
   };
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportUpdate = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        const json = JSON.parse(event.target?.result as string);
-        await examImportApi.import(json);
-        toast.success("Exam imported successfully");
-        refetch();
-      } catch (err) {
-        toast.error("Failed to import exam");
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = ''; // Reset input
+    try {
+      await examApi.applyUpdate(file);
+      toast.success("Exams updated successfully");
+      refetch();
+    } catch (err) {
+      toast.error("Failed to update exams");
+    }
+    e.target.value = '';
+  };
+
+  const handleImport = () => { console.warn("handleImport called"); };
+
+  const handleCreateFromJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    try {
+      await examApi.createNew(file);
+      toast.success("Exam created successfully");
+      refetch();
+    } catch (err) {
+      toast.error("Failed to create exam");
+    }
+    e.target.value = '';
   };
 
   const handleCreateExam = async (e: React.FormEvent) => {
@@ -1284,6 +1295,21 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
       </Tabs>
 
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={handleExport}>Export Exams</Button>
+        <Label className="cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800">
+          Update Existing Exams
+          <input type="file" className="hidden" onChange={handleImportUpdate} />
+        </Label>
+        <Label className="cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800">
+          Create New Exam from JSON
+          <input type="file" className="hidden" onChange={handleCreateFromJSON} />
+        </Label>
+        <Button onClick={() => setIsCreateDialogOpen(true)}>
+          <Plus className="h-4 w-4 mr-2" />
+          Create New Exam
+        </Button>
+      </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
           {groupByDepartment
@@ -1359,6 +1385,7 @@ const [examStats, setExamStats] = useState<any>(null);
         }}
         onApply={handleBulkUpdate}
         onClear={resetBulkFields}
+        onExport={handleExportQuestions}
         isApplying={isBulkUpdating}
         onDelete={handleBulkDelete}
         isDeleting={isBulkDeleting}

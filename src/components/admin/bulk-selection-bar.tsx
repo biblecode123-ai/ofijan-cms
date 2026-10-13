@@ -51,6 +51,8 @@ export interface BulkSelectionBarProps {
   onApply: (values: Record<string, string>) => void;
   /** Clears the selection and resets all fields to keepValue. */
   onClear: () => void;
+  /** Optional export handler — renders an "Export" button if provided. */
+  onExport?: () => void;
   isApplying?: boolean;
   /**
    * When provided, a destructive "Delete" button is rendered next to Apply.
@@ -120,6 +122,7 @@ export function BulkSelectionBar({
   onValueChange,
   onApply,
   onClear,
+  onExport,
   isApplying = false,
   onDelete,
   isDeleting = false,
@@ -230,6 +233,11 @@ export function BulkSelectionBar({
           <Button size="sm" variant="outline" onClick={onClear}>
             Clear
           </Button>
+          {onExport && (
+            <Button size="sm" variant="outline" onClick={onExport}>
+              Export Questions
+            </Button>
+          )}
           {onDelete && (
             <Button
               size="sm"
