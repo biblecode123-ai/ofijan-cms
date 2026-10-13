@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendBaseUrl } from "@/lib/backend-url";
 import { telegramPostsStore } from "@/lib/telegram-posts-store";
+import { telegramSettingsStore } from "@/lib/telegram-settings-store";
+import { adminTokenStore } from "@/lib/admin-token-store";
 import { sendTelegramPost } from "@/lib/telegram-sender";
+import { fetchQuestionsForDepartment } from "@/lib/telegram-questions-service";
 
 const LARAVEL_API_URL = getBackendBaseUrl();
 
@@ -66,7 +69,12 @@ function getLocalDateString(timezone: string = TARGET_TIMEZONE): string {
  * - When run once daily (e.g., at 08:00 Addis Ababa / 05:00 UTC), checks if the current hour matches
  *   or if within a 30-minute window of the configured send time.
  */
-function isTimeToSend(sendTime: string, timezone: string = TARGET_TIMEZONE): boolean {
+function isTimeToSend(
+  sendTime: string,
+  timezone: string = TARGET_TIMEZONE,
+  todayStr?: string,
+  deptId?: string | number
+): boolean {
   try {
     const now = new Date();
     const formatter = new Intl.DateTimeFormat("en-US", {
@@ -80,18 +88,35 @@ function isTimeToSend(sendTime: string, timezone: string = TARGET_TIMEZONE): boo
     const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
     const currentTime = `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`;
 
+    // Normalize sendTime (e.g. "21:01:00" -> "21:01", "8:0" -> "08:00")
+    const [sHour, sMin] = (sendTime || "08:00").split(":").map((v) => parseInt(v, 10));
+    const safeHour = isNaN(sHour) ? 8 : sHour;
+    const safeMin = isNaN(sMin) ? 0 : sMin;
+    const normalizedSendTime = `${String(safeHour).padStart(2, "0")}:${String(safeMin).padStart(2, "0")}`;
+
     // Exact minute match (for per-minute cron)
-    if (currentTime === sendTime) {
+    if (currentTime === normalizedSendTime) {
       return true;
     }
 
-    // Window match: allow execution if current hour matches sendTime hour (e.g. for hourly/daily cron invocation)
-    const [sendHour, sendMin] = sendTime.split(":").map((v) => parseInt(v, 10));
-    const currHourNum = parseInt(hour, 10);
-    const currMinNum = parseInt(minute, 10);
+    const currTotalMinutes = parseInt(hour, 10) * 60 + parseInt(minute, 10);
+    const sendTotalMinutes = safeHour * 60 + safeMin;
+    const diff = currTotalMinutes - sendTotalMinutes;
 
-    const diffMinutes = Math.abs((currHourNum * 60 + currMinNum) - (sendHour * 60 + (isNaN(sendMin) ? 0 : sendMin)));
-    return diffMinutes <= 30;
+    // Grace window: if within 15 minutes of scheduled time and hasn't dispatched yet today
+    if (diff >= 0 && diff <= 15) {
+      if (todayStr && deptId) {
+        const sentKey = `sent_today:${todayStr}:${deptId}`;
+        if (!_sentThisInvocation.has(sentKey)) {
+          return true;
+        }
+      } else {
+        return true;
+      }
+    }
+
+    // Window match: allow execution if within 30-minute window of configured send time
+    return Math.abs(currTotalMinutes - sendTotalMinutes) <= 30;
   } catch {
     return false;
   }
@@ -108,92 +133,7 @@ function isTimeToSend(sendTime: string, timezone: string = TARGET_TIMEZONE): boo
 // for department scoping — it is a narrower filter within the same chain, not
 // a broader one.
 
-async function fetchQuestionsForDepartment(
-  deptId: string | number,
-  examCategoryId: string | number | undefined,
-  count: number,
-  authHeader: string
-): Promise<any[]> {
-  if (!deptId || deptId === "global") {
-    console.warn("[Cron] fetchQuestionsForDepartment: missing deptId — skipping");
-    return [];
-  }
-
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "X-Requested-With": "XMLHttpRequest",
-  };
-  if (authHeader) headers["Authorization"] = authHeader;
-
-  const helperFetch = async (url: string) => {
-    try {
-      const res = await fetch(url, { headers });
-      if (!res.ok) return null;
-      const ct = res.headers.get("content-type") || "";
-      if (!ct.includes("application/json")) return null;
-      return res.json().catch(() => null);
-    } catch {
-      return null;
-    }
-  };
-
-  // ── 1. Try department-scoped URLs first (authoritative) ──────────────────
-  const deptUrls = [
-    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&per_page=50&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&per_page=50&with_options=1`,
-  ];
-
-  for (const url of deptUrls) {
-    const json = await helperFetch(url);
-    if (!json) continue;
-    const list = json?.data ?? (Array.isArray(json) ? json : null);
-    if (Array.isArray(list) && list.length > 0) {
-      const valid = list.filter((q: any) => q && (q.question_text || q.text || q.title));
-      if (valid.length > 0) {
-        const shuffled = valid.sort(() => Math.random() - 0.5);
-        return shuffled.slice(0, count);
-      }
-    }
-  }
-
-  // ── 2. If the backend does not support department_id filtering, try
-  //       exam_category_id — but ONLY as a secondary scope for the same
-  //       department. This must NOT fall back to a global pool.
-  //       If exam_category_id is not set, return empty now. ────────────────
-  if (!examCategoryId) {
-    console.warn(
-      `[Cron] No questions found for department_id=${deptId} and no exam_category_id configured. Skipping delivery.`
-    );
-    return [];
-  }
-
-  const categoryUrls = [
-    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
-    `${LARAVEL_API_URL}/api/v1/questions?exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?exam_category_id=${examCategoryId}&per_page=50&with_options=1`,
-  ];
-
-  for (const url of categoryUrls) {
-    const json = await helperFetch(url);
-    if (!json) continue;
-    const list = json?.data ?? (Array.isArray(json) ? json : null);
-    if (Array.isArray(list) && list.length > 0) {
-      const valid = list.filter((q: any) => q && (q.question_text || q.text || q.title));
-      if (valid.length > 0) {
-        const shuffled = valid.sort(() => Math.random() - 0.5);
-        return shuffled.slice(0, count);
-      }
-    }
-  }
-
-  // ── 3. No questions found for this department — do NOT fall back to a
-  //       global pool. Return empty so the caller logs and skips. ───────────
-  console.warn(
-    `[Cron] No questions found for department_id=${deptId} (exam_category_id=${examCategoryId}). Skipping delivery to prevent cross-department contamination.`
-  );
-  return [];
-}
+// fetchQuestionsForDepartment is imported from @/lib/telegram-questions-service
 
 // ─── In-memory deduplication store (reset each process restart / cold start)
 // Prevents duplicate delivery when Vercel retries the same cron invocation
@@ -366,15 +306,15 @@ export async function GET(request: NextRequest) {
 
   try {
     // ── 1. Fetch global bot token ────────────────────────────────────────
-    const clientAuth = request.headers.get("authorization") || (queryToken ? `Bearer ${queryToken}` : "");
+    const clientAuth = request.headers.get("authorization") || (queryToken ? `Bearer ${queryToken}` : "") || adminTokenStore.getAuthHeader();
     const settingsHeaders: Record<string, string> = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
       ...(clientAuth ? { Authorization: clientAuth } : {}),
     };
 
-    // Try to fetch settings from backend
-    let globalBotToken = process.env.TELEGRAM_BOT_TOKEN || "";
+    // Try to fetch settings from backend or telegramSettingsStore
+    let globalBotToken = process.env.TELEGRAM_BOT_TOKEN || telegramSettingsStore.getBotToken() || "";
     try {
       const settingsRes = await fetch(
         `${LARAVEL_API_URL}/api/v1/admin/settings`,
@@ -385,6 +325,7 @@ export async function GET(request: NextRequest) {
         const s = settingsData?.data ?? settingsData;
         if (s?.telegram_bot_token) {
           globalBotToken = s.telegram_bot_token;
+          telegramSettingsStore.setBotToken(s.telegram_bot_token);
         }
       }
     } catch { /* use env fallback */ }
@@ -446,13 +387,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // ── 3. Fetch all departments (tries authenticated endpoints first, then public /departments) ──
+    // ── 3. Fetch all departments (tries authenticated endpoints first, then falls back to telegramSettingsStore) ──
     let departments: any[] = [];
     const deptUrls = [
       `${LARAVEL_API_URL}/api/v1/admin/telegram/departments?per_page=200`,
       `${LARAVEL_API_URL}/api/admin/telegram/departments?per_page=200`,
-      `${LARAVEL_API_URL}/api/v1/departments?per_page=200`,
-      `${LARAVEL_API_URL}/api/departments?per_page=200`,
     ];
 
     for (const deptUrl of deptUrls) {
@@ -468,6 +407,33 @@ export async function GET(request: NextRequest) {
           break;
         }
       } catch { continue; }
+    }
+
+    const isTest = process.env.NODE_ENV === "test" || !!process.env.VITEST;
+    const storeDepts = isTest ? [] : telegramSettingsStore.getAllDepartments();
+
+    if (departments.length === 0) {
+      departments = storeDepts;
+    } else if (!isTest) {
+      // Merge chat_id and scheduling configurations from store if missing from backend row
+      departments = departments.map((d: any) => {
+        const dId = d.id || d.department_id;
+        const s = telegramSettingsStore.getDepartment(dId);
+        return {
+          ...s,
+          ...d,
+          chat_id: d.chat_id || d.telegram_chat_id || s?.chat_id || "",
+          send_time: d.send_time || s?.send_time || "08:00:00",
+          questions_per_day: d.questions_per_day ?? s?.questions_per_day ?? 5,
+          daily_quiz_enabled: d.daily_quiz_enabled !== undefined ? d.daily_quiz_enabled : (s?.daily_quiz_enabled ?? true),
+          enabled: d.enabled !== undefined ? d.enabled : (s?.enabled ?? true),
+        };
+      });
+      for (const s of storeDepts) {
+        if (!departments.some((d: any) => String(d.id || d.department_id) === String(s.department_id))) {
+          departments.push(s);
+        }
+      }
     }
 
     if (deptIdFilter) {
@@ -501,7 +467,7 @@ export async function GET(request: NextRequest) {
       const chatId = dept.chat_id || dept.telegram_chat_id || (deptIdFilter ? chatIdOverride : null);
       const isEnabled = dept.enabled !== false;
       const quizEnabled = dept.daily_quiz_enabled !== false;
-      const sendTime = dept.send_time || "08:00";
+      const sendTime = dept.send_time || "08:00:00";
       const timezone = dept.timezone || "Africa/Addis_Ababa";
       const questionsPerDay = Math.max(1, parseInt(dept.questions_per_day ?? "5", 10));
       const botToken = cleanTelegramBotToken(
@@ -531,7 +497,7 @@ export async function GET(request: NextRequest) {
         });
         continue;
       }
-      if (!force && !isTimeToSend(sendTime, timezone)) {
+      if (!force && !isTimeToSend(sendTime, timezone, getLocalDateString(timezone), deptId)) {
         results.push({
           department: deptName,
           department_id: deptId,
@@ -560,7 +526,7 @@ export async function GET(request: NextRequest) {
         deptId,
         examCategoryId,
         questionsPerDay,
-        "" // no auth header for cron context
+        clientAuth
       );
 
       if (questions.length === 0) {
@@ -604,9 +570,10 @@ export async function GET(request: NextRequest) {
           continue;
         }
 
-        // Small delay between questions in the same batch (2 seconds)
-        if (i > 0) {
-          await new Promise((r) => setTimeout(r, 2000));
+        // Small delay between questions in the same batch (skipped in tests)
+        const interDelay = (process.env.NODE_ENV === "test" || !!process.env.VITEST) ? 0 : 2000;
+        if (i > 0 && interDelay > 0) {
+          await new Promise((r) => setTimeout(r, interDelay));
         }
         const result = await sendQuestionToTelegram(
           botToken,
@@ -643,6 +610,9 @@ export async function GET(request: NextRequest) {
       const sentCount = deptResults.filter((r) => r.success).length;
       const failedCount = deptResults.filter((r) => !r.success && !r.skipped).length;
       const allSucceeded = sentCount > 0 && failedCount === 0;
+      if (sentCount > 0) {
+        _sentThisInvocation.add(`sent_today:${todayStr}:${deptId}`);
+      }
 
       results.push({
         department: deptName,

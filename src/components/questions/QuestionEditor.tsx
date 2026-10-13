@@ -98,6 +98,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [showInstructions, setShowInstructions] = useState(false);
     const [showPassage, setShowPassage] = useState(false);
     const [groupId, setGroupId] = useState<number | null>(null); // Added this
+    const [bloomLevel, setBloomLevel] = useState("");
     const [showExplanation, setShowExplanation] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -255,6 +256,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     if (questionData) {
                         setQuestionText(questionData.question_text);
                         setExplanation(questionData.explanation || "");
+                        setBloomLevel(questionData.bloom_level || "");
                         setQuestionType(questionData.question_type as any);
                         setPoints(questionData.points || 1);
                         if (questionData.question_image) {
@@ -631,6 +633,31 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
     const backToOptionsStep = () => {
         setMatchingStep("options");
+    };
+
+    const getMissingFields = (): string[] => {
+        const missing: string[] = [];
+        
+        // Correct Answer
+        if (questionType === "multiple_choice" || questionType === "true_false") {
+            if (!options.some(o => o.is_correct)) missing.push("Correct Answer");
+        } else if (questionType === "blank") {
+             if (!options.some(o => o.option_text && o.option_text.trim())) missing.push("Correct Answer");
+        } else if (questionType === "matching") {
+            // Check correct answers for matching
+            const allQuestionsHaveCorrectAnswer = completedQuestions.every(q => 
+                correctAnswers.has(q.id)
+            );
+            if (!allQuestionsHaveCorrectAnswer) missing.push("Correct Answer");
+        }
+
+        // Explanation
+        if (!explanation.trim() && questionType !== "matching") missing.push("Explanation");
+
+        // Bloom Level
+        if (!bloomLevel.trim()) missing.push("Bloom Level");
+
+        return missing;
     };
 
     const validateForm = (): boolean => {
@@ -1056,6 +1083,7 @@ if (questionMode === "image") {
                     created_by: user.id,
                     points: points || 1,
                     explanation: explanation || undefined,
+                    bloom_level: bloomLevel || undefined,
                     approved: true,
                     passage_id: finalPassageId,
                     options: (questionType === "multiple_choice" || questionType === "true_false" || questionType === "blank") ? optionsPayload : undefined,
@@ -2302,6 +2330,16 @@ if (questionMode === "image") {
                                             className="h-9 bg-white text-sm"
                                         />
                                     </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="bloom_level" className="text-xs font-medium text-slate-500">Bloom Level</Label>
+                                        <Input
+                                            id="bloom_level"
+                                            placeholder="Enter Bloom level..."
+                                            value={bloomLevel}
+                                            onChange={(e) => setBloomLevel(e.target.value)}
+                                            className="h-9 bg-white text-sm"
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* Optional Media - Hidden for matching and true/false questions */}
@@ -2712,19 +2750,19 @@ if (questionMode === "image") {
                         )}
 
                         {/* Missing Fields Warning */}
-                        {!explanation.trim() || (
-                            questionType !== "essay" && 
-                            questionType !== "blank" &&
-                            !options.some(o => o.is_correct && o.option_text && o.option_text.trim())
-                        ) || (
-                            questionType === "blank" &&
-                            !options.some(o => o.option_text && o.option_text.trim())
-                        ) ? (
-                            <div className="flex items-center gap-2 p-3 bg-amber-50 rounded-xl border border-amber-200">
-                                <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0" />
-                                <p className="text-xs text-amber-700">
-                                    Some required fields are missing. Complete all fields before saving.
-                                </p>
+                        {getMissingFields().length > 0 ? (
+                            <div className="p-3 bg-red-50 rounded-xl border border-red-200 space-y-2">
+                                <p className="text-xs font-semibold text-red-700">Missing Required Fields:</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {getMissingFields().map(field => (
+                                        <div 
+                                            key={field}
+                                            className="px-2 py-1 text-xs font-medium text-red-700 bg-white rounded-md border border-red-200 shadow-sm"
+                                        >
+                                            {field}
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         ) : (
                             <div className="flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-200">

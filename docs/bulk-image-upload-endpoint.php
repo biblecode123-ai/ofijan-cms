@@ -1,5 +1,16 @@
 <?php
 
+namespace App\Http\Controllers\Api\V1\Question;
+
+use App\Http\Controllers\Controller;
+use App\Models\Question;
+use App\Models\Milestone;
+use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+
 /**
  * BULK IMAGE UPLOAD ENDPOINT FOR QUESTIONCONTROLLER.PHP
  * 
@@ -8,12 +19,13 @@
  * This endpoint handles bulk upload of images for image-based exams.
  * Each image creates a separate question record.
  */
-
-/**
- * Bulk upload images for image-based questions
- */
-public function bulkImageUpload(Request $request): JsonResponse
+class QuestionController extends Controller
 {
+    /**
+     * Bulk upload images for image-based questions
+     */
+    public function bulkImageUpload(Request $request): JsonResponse
+    {
     $validator = Validator::make($request->all(), [
         'images' => 'required|array|min:1',
         'images.*' => 'required|image|max:10240|mimes:jpg,jpeg,png,webp',
@@ -135,6 +147,7 @@ public function bulkImageUpload(Request $request): JsonResponse
         Log::error('Bulk image upload failed: ' . $e->getMessage());
         return $this->serverErrorResponse('Failed to bulk upload images', $e);
     }
+}
 }
 
 /**

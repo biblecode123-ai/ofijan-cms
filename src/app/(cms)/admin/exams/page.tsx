@@ -43,7 +43,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X, Download, FileDown } from "lucide-react";
 
 // recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
 const QuestionCountBarChart = dynamic(
@@ -897,17 +897,37 @@ const [examStats, setExamStats] = useState<any>(null);
         params.exam_ids = Array.from(selectedIds);
       }
       
+      const countLabel = selectedIds.size > 0 ? `${selectedIds.size} selected exam(s)` : "all exams";
+      toast.loading(`Exporting ${countLabel} in JSON format...`, { id: "export-exams" });
       const data = await examApi.export(params);
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ofijan_exam_questions_${new Date().toISOString()}.json`;
+      a.download = `ofijan_exams_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success("Exam questions exported successfully");
+      toast.success("Exams exported in JSON format successfully", { id: "export-exams" });
     } catch (err) {
-      toast.error("Failed to export exam questions");
+      toast.error("Failed to export exams in JSON format", { id: "export-exams" });
+    }
+  };
+
+  const handleExportSingleExam = async (exam: Exam) => {
+    try {
+      toast.loading(`Exporting "${exam.exam_title}" in JSON format...`, { id: `export-${exam.id}` });
+      const data = await examApi.export({ exam_ids: [exam.id] });
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const cleanTitle = (exam.exam_title || `exam_${exam.id}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+      a.download = `${cleanTitle}_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported "${exam.exam_title}" in JSON format`, { id: `export-${exam.id}` });
+    } catch (err) {
+      toast.error(`Failed to export "${exam.exam_title}"`, { id: `export-${exam.id}` });
     }
   };
 
@@ -1005,7 +1025,68 @@ const [examStats, setExamStats] = useState<any>(null);
     }
   };
 
+  const handleUploadUpdate = async (exam: Exam, file: File) => {
+    toast.loading(`Updating "${exam.exam_title}"...`, { id: `update-${exam.id}` });
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const data = JSON.parse(event.target?.result as string);
+        // Basic validation: ensure the uploaded file has an ID that matches the exam.
+        // Assuming the exported JSON structure has an 'id' field at the top level
+        // or inside an 'exam' wrapper. Based on the export code, it seems the backend
+        // returns the full exam data structure.
+        const examId = data.id || data.exam?.id;
+        if (examId !== exam.id) {
+          toast.error("The uploaded file does not correspond to this exam.", { id: `update-${exam.id}` });
+          return;
+        }
+
+        // Proceed with update
+        await examApi.applyUpdate(file);
+        toast.success(`Exam "${exam.exam_title}" updated successfully`, { id: `update-${exam.id}` });
+        refetch();
+      } catch (e) {
+        toast.error("Invalid JSON file or update failed", { id: `update-${exam.id}` });
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const columns: Column<Exam>[] = [
+    {
+      key: "actions",
+      header: "Actions",
+      render: (e) => (
+        <div className="flex gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleExportSingleExam(e)}
+            title="Export Exam (JSON)"
+          >
+            <Download className="h-4 w-4" />
+          </Button>
+          <input
+            type="file"
+            id={`upload-${e.id}`}
+            className="hidden"
+            accept=".json"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) handleUploadUpdate(e, file);
+            }}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => document.getElementById(`upload-${e.id}`)?.click()}
+            title="Upload & Update Exam (JSON)"
+          >
+            <FileDown className="h-4 w-4" />
+          </Button>
+        </div>
+      ),
+    },
     {
       key: "select",
       header: (
@@ -1043,12 +1124,16 @@ const [examStats, setExamStats] = useState<any>(null);
           const id = e.id;
           requestAnimationFrame(() => router.push(`/admin/exams/${id}/questions`));
         };
+        const stats = questionsByExam[e.id];
+        const needsRedMark = stats && stats.total > 0 && (stats.withExplanation === 0 || stats.withAnswer === 0);
+
         return (
         <button
           onClick={goToExam}
-          className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors"
+          className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors flex items-center"
         >
           {safeRender(e.exam_title)}
+          {needsRedMark && <span className="ml-2 text-red-500" title="Missing explanation or correct answer">●</span>}
         </button>
         );
       },
@@ -1295,11 +1380,19 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
       </Tabs>
 
-      <div className="flex gap-2">
-        <Button variant="outline" onClick={handleExportQuestions}>Export Exams</Button>
-        <Label className="cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button 
+          variant="outline" 
+          onClick={handleExportQuestions} 
+          disabled={selectedIds.size === 0}
+          className="flex items-center gap-1.5 font-medium border-slate-300 hover:bg-slate-50 text-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Download className="h-4 w-4 text-indigo-600" />
+          Export JSON
+        </Button>
+        <Label className={`cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800 ${selectedIds.size === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}>
           Update Existing Exams
-          <input type="file" className="hidden" onChange={handleImportUpdate} />
+          <input type="file" className="hidden" disabled={selectedIds.size === 0} onChange={handleImportUpdate} />
         </Label>
         <Label className="cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800">
           Create New Exam from JSON
@@ -1453,6 +1546,11 @@ const [examStats, setExamStats] = useState<any>(null);
             onEdit={handleEdit}
             onView={(e) => requestAnimationFrame(() => router.push(`/admin/exams/${e.id}/questions`))}
             actions={[
+              {
+                label: "Export JSON",
+                icon: Download,
+                onClick: (exam) => handleExportSingleExam(exam),
+              },
               {
                 label: "Full Edit",
                 icon: Edit,

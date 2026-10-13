@@ -3,7 +3,16 @@ import jwt from 'jsonwebtoken';
 import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 import { normalizeProxyPath } from "@/lib/proxy/normalize-path";
 import { telegramPostsStore } from "@/lib/telegram-posts-store";
+import { telegramSettingsStore } from "@/lib/telegram-settings-store";
+import { adminTokenStore } from "@/lib/admin-token-store";
 import { sendTelegramPost } from "@/lib/telegram-sender";
+import {
+  handleExamExport,
+  handleExamCreateNew,
+  handleExamPreviewUpdate,
+  handleExamApplyUpdate,
+} from "@/lib/exams-import-export-handler";
+import { fetchQuestionForDepartment } from "@/lib/telegram-questions-service";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
 // The resolver ignores localhost URLs when running on Vercel to prevent 502 errors.
@@ -535,87 +544,7 @@ function cleanTelegramText(html: string = ''): string {
     .trim();
 }
 
-async function fetchQuestionForDepartment(
-  deptId: string | number,
-  examCategoryId: string | number | undefined,
-  authHeader: string
-): Promise<any> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'X-Requested-With': 'XMLHttpRequest',
-  };
-  if (authHeader) {
-    headers['Authorization'] = authHeader;
-  }
-
-  const helperFetch = async (url: string) => {
-    try {
-      const res = await fetch(url, { headers });
-      if (!res.ok) return null;
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.includes('application/json')) return null;
-      const data = await res.json().catch(() => null);
-      return data;
-    } catch {
-      return null;
-    }
-  };
-
-
-  // ── 1. Try department-scoped URLs first (authoritative) ───────────────────
-  const deptUrls: string[] = [
-    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&per_page=20&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&per_page=20&with_options=1`,
-  ];
-
-  for (const url of deptUrls) {
-    const json = await helperFetch(url);
-    if (!json) continue;
-    const list = json?.data ?? (Array.isArray(json) ? json : null);
-    if (Array.isArray(list) && list.length > 0) {
-      const candidates = list.filter((q: any) => q && (q.question_text || q.text || q.title));
-      if (candidates.length > 0) {
-        return candidates[Math.floor(Math.random() * candidates.length)];
-      }
-    }
-  }
-
-  // ── 2. Secondary scope: exam_category_id — only as fallback within the same
-  //       department scope. Never substitutes for a global pool. ─────────────
-  if (!examCategoryId) {
-    console.warn(
-      `[API Proxy] No questions for department_id=${deptId} and no exam_category_id. Returning null.`
-    );
-    return null;
-  }
-
-  const categoryUrls: string[] = [
-    `${LARAVEL_API_URL}/api/v1/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?department_id=${deptId}&exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
-    `${LARAVEL_API_URL}/api/v1/questions?exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?exam_category_id=${examCategoryId}&per_page=20&with_options=1`,
-    `${LARAVEL_API_URL}/api/v1/questions?category_id=${examCategoryId}&per_page=20&with_options=1`,
-    `${LARAVEL_API_URL}/api/questions?category_id=${examCategoryId}&per_page=20&with_options=1`,
-  ];
-
-  for (const url of categoryUrls) {
-    const json = await helperFetch(url);
-    if (!json) continue;
-    const list = json?.data ?? (Array.isArray(json) ? json : null);
-    if (Array.isArray(list) && list.length > 0) {
-      const candidates = list.filter((q: any) => q && (q.question_text || q.text || q.title));
-      if (candidates.length > 0) {
-        return candidates[Math.floor(Math.random() * candidates.length)];
-      }
-    }
-  }
-
-  // ── 3. No department-scoped questions — do NOT use a global pool ──────────
-  console.warn(
-    `[API Proxy] No questions found for department_id=${deptId} (exam_category_id=${examCategoryId}). Returning null.`
-  );
-  return null;
-}
+// fetchQuestionForDepartment is imported from @/lib/telegram-questions-service
 
 async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");
@@ -702,6 +631,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         if (res.ok && json?.ok) {
           testOk = true;
           botInfo = json.result;
+          telegramSettingsStore.setBotToken(targetToken);
+          if (botInfo?.username) {
+            telegramSettingsStore.setBotUsername(botInfo.username);
+          }
         } else {
           testOk = false;
           const rawErr = json?.description || 'Invalid Telegram Bot Token or rejected by Telegram API';
@@ -790,7 +723,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
       }
 
-      const rawBotToken = payload.telegram_bot_token || process.env.TELEGRAM_BOT_TOKEN || '';
+      const rawBotToken = payload.telegram_bot_token || telegramSettingsStore.getBotToken() || process.env.TELEGRAM_BOT_TOKEN || '';
       const botToken = cleanTelegramBotToken(rawBotToken);
       const chatId = payload.chat_id;
       const deptName = payload.department_name || `Department ${deptId}`;
@@ -805,6 +738,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           message: tokenValidation.error,
         }, { status: 400 });
       }
+      telegramSettingsStore.setBotToken(botToken);
       if (!chatId) {
         return NextResponse.json({
           ok: false,
@@ -815,7 +749,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       }
 
       // Fetch question with robust fallbacks
-      const authHeader = request.headers.get('authorization') || '';
+      const authHeader = request.headers.get('authorization') || adminTokenStore.getAuthHeader();
       const question = await fetchQuestionForDepartment(deptId, examCategoryId, authHeader);
 
       if (!question) {
@@ -999,6 +933,116 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   }
 
+  // ── /admin/telegram/departments handlers (GET departments, POST department settings) ──
+  const isDeptSettingsMatch = normalizedPath.match(/\/admin\/telegram\/departments\/([^/]+)\/settings\/?$/);
+  if (isDeptSettingsMatch && request.method === 'POST') {
+    const deptId = isDeptSettingsMatch[1];
+    try {
+      const rawBody = await request.text();
+      let payload: any = {};
+      if (rawBody) {
+        try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
+      }
+      telegramSettingsStore.updateDepartment(deptId, payload);
+      // Attempt to forward to backend in background
+      const authHeader = request.headers.get('authorization') || adminTokenStore.getAuthHeader();
+      fetch(`${LARAVEL_API_URL}/api/v1/admin/telegram/departments/${deptId}/settings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: rawBody,
+      }).catch(() => null);
+
+      return NextResponse.json({
+        ok: true,
+        success: true,
+        message: 'Department Telegram settings updated successfully',
+        data: telegramSettingsStore.getDepartment(deptId),
+      }, { status: 200 });
+    } catch (e: any) {
+      return NextResponse.json({ ok: false, error: e.message }, { status: 400 });
+    }
+  }
+
+  if (
+    (normalizedPath === '/admin/telegram/departments' || fullPath === '/admin/telegram/departments') &&
+    request.method === 'GET'
+  ) {
+    const authHeader = request.headers.get('authorization') || adminTokenStore.getAuthHeader();
+    let backendDepts: any[] = [];
+    try {
+      const res = await fetch(`${LARAVEL_API_URL}/api/v1/admin/telegram/departments?per_page=500`, {
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        const list = json?.data ?? (Array.isArray(json) ? json : null);
+        if (Array.isArray(list)) backendDepts = list;
+      }
+    } catch { /* ignore */ }
+
+    const storeDepts = telegramSettingsStore.getAllDepartments();
+    let merged: any[] = [];
+
+    if (backendDepts.length > 0) {
+      merged = backendDepts.map((d: any) => {
+        const dId = d.id || d.department_id;
+        const s = telegramSettingsStore.getDepartment(dId);
+        return {
+          ...s,
+          ...d,
+          chat_id: d.chat_id || d.telegram_chat_id || s?.chat_id || '',
+          send_time: d.send_time || s?.send_time || '08:00:00',
+          questions_per_day: d.questions_per_day ?? s?.questions_per_day ?? 5,
+          daily_quiz_enabled: d.daily_quiz_enabled !== undefined ? d.daily_quiz_enabled : (s?.daily_quiz_enabled ?? true),
+          enabled: d.enabled !== undefined ? d.enabled : (s?.enabled ?? true),
+        };
+      });
+      // Include any store departments not in backendDepts
+      for (const s of storeDepts) {
+        if (!merged.some((m: any) => String(m.id || m.department_id) === String(s.department_id))) {
+          merged.push(s);
+        }
+      }
+    } else {
+      merged = storeDepts;
+    }
+
+    return NextResponse.json({
+      ok: true,
+      success: true,
+      data: merged,
+      departments: merged,
+    }, { status: 200 });
+  }
+
+  // Also intercept /admin/settings POST/PUT to capture bot token updates
+  if (
+    (normalizedPath === '/admin/settings' || fullPath === '/admin/settings') &&
+    (request.method === 'POST' || request.method === 'PUT')
+  ) {
+    try {
+      const clonedReq = request.clone();
+      const rawBody = await clonedReq.text();
+      if (rawBody) {
+        const parsed = JSON.parse(rawBody);
+        if (parsed.telegram_bot_token) {
+          telegramSettingsStore.setBotToken(parsed.telegram_bot_token);
+        }
+        if (parsed.telegram_bot_username) {
+          telegramSettingsStore.setBotUsername(parsed.telegram_bot_username);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
   // ── /admin/telegram/posts & scheduled post automation handlers ───────────
   const isTelegramPostsPath =
     normalizedPath === '/admin/telegram/posts' ||
@@ -1146,29 +1190,72 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     fullPath.startsWith('/admin/telegram/notifications/');
 
   if (isNotificationsPath) {
+    const authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || "";
+
     if (request.method === 'GET') {
-      const notifications = [
-        {
-          id: 901,
-          message: "New question added to Medicine exam",
-          question: { question_text: "What is the primary function of erythrocytes?" },
-          department: { name: "Medicine & Health", id: 102 },
-          status: "failed",
-          created_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-        },
-        {
-          id: 902,
-          message: "New question added to Civil Engineering exam",
-          question: { question_text: "Calculate bending moment of a simply supported beam." },
-          department: { name: "Civil Engineering", id: 101 },
-          status: "delivered",
-          created_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
-        },
-      ];
-      return NextResponse.json({ ok: true, success: true, data: notifications }, { status: 200 });
+      try {
+        const queryString = request.nextUrl.search;
+        const backendEndpoint = `${LARAVEL_API_URL.replace(/\/api\/?$/, '')}/api/v1/admin/telegram/notifications${queryString}`;
+
+        const backendRes = await fetch(backendEndpoint, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(authHeader ? { Authorization: authHeader } : {}),
+          },
+        });
+
+        if (backendRes.ok) {
+          const resJson = await backendRes.json().catch(() => null);
+          const dbList = Array.isArray(resJson?.data)
+            ? resJson.data
+            : Array.isArray(resJson)
+            ? resJson
+            : [];
+
+          if (dbList.length > 0) {
+            return NextResponse.json({ ok: true, success: true, data: dbList, notifications: dbList }, { status: 200 });
+          }
+        }
+      } catch (err: any) {
+        console.warn('[API Proxy] Failed to fetch telegram notifications from backend DB:', err.message);
+      }
+
+      // If backend DB has no records yet or is unreachable, surface live dispatched quiz/question notifications from store
+      const storePosts = telegramPostsStore.getAllPosts()
+        .filter((p) => p.post_type === "quiz" || p.title?.includes("Question") || p.title?.includes("Manual Send"))
+        .map((p) => ({
+          id: p.id,
+          message: p.title || p.message,
+          question: { question_text: p.message },
+          department: { name: p.department_name || "General", id: p.department_id },
+          status: p.status === "published" ? "delivered" : p.status,
+          created_at: p.sent_at || p.created_at,
+        }));
+
+      return NextResponse.json({ ok: true, success: true, data: storePosts, notifications: storePosts }, { status: 200 });
     }
 
     if (request.method === 'POST') {
+      try {
+        const retryEndpoint = `${LARAVEL_API_URL.replace(/\/api\/?$/, '')}/api/v1${normalizedPath}`;
+        const retryRes = await fetch(retryEndpoint, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(authHeader ? { Authorization: authHeader } : {}),
+          },
+        });
+        if (retryRes.ok) {
+          const json = await retryRes.json().catch(() => ({}));
+          return NextResponse.json(json, { status: 200 });
+        }
+      } catch {
+        /* fallback */
+      }
+
       return NextResponse.json({
         ok: true,
         success: true,
@@ -1268,6 +1355,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   let authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || null;
   const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token") || null;
   const token = authHeader || customToken;
+  if (token) {
+    adminTokenStore.setToken(token);
+  }
 
   if (!isPublicRoute && !isNodeJsOnlyRoute) {
     // For cross-origin requests to production backend, we only support Bearer token auth
@@ -1309,6 +1399,43 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
   // Determine backend URL (shouldUseNodeJs already determined at top)
   backendUrl = shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL;
+
+  // ── Exam Import / Export Handlers ─────────────────────────────────────────
+  if (
+    request.method === "GET" &&
+    (normalizedPath === "/admin/exams/export" ||
+      normalizedPath === "/exams/export" ||
+      fullPath === "/admin/exams/export" ||
+      fullPath === "/exams/export")
+  ) {
+    return handleExamExport(request, backendUrl, authHeader);
+  }
+
+  if (
+    request.method === "POST" &&
+    (normalizedPath === "/admin/exams/create-new" ||
+      fullPath === "/admin/exams/create-new")
+  ) {
+    return handleExamCreateNew(request, backendUrl, authHeader);
+  }
+
+  if (
+    request.method === "POST" &&
+    (normalizedPath === "/admin/exams/preview-update" ||
+      fullPath === "/admin/exams/preview-update")
+  ) {
+    return handleExamPreviewUpdate(request);
+  }
+
+  if (
+    request.method === "POST" &&
+    (normalizedPath === "/admin/exams/apply-update" ||
+      normalizedPath === "/exams/import" ||
+      fullPath === "/admin/exams/apply-update" ||
+      fullPath === "/exams/import")
+  ) {
+    return handleExamApplyUpdate(request, backendUrl, authHeader);
+  }
 
   // Forward to appropriate backend - endpoints are under /api
   // CRITICAL: Preserve query parameters (page, per_page, q, filters, etc.)
