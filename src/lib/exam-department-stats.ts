@@ -147,8 +147,19 @@ export function resolveExamDepartmentId(exam: any): number | null {
 export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, QuestionStats> {
   const byExam: Record<number, any[]> = {};
   for (const q of allQuestions ?? []) {
-    const examId = Number(q?.exam_id);
-    if (!examId || Number.isNaN(examId)) continue;
+    // Questions link to exams via the exam_questions pivot, so list payloads
+    // expose the exam as an eager-loaded relation (`exam` array or object)
+    // rather than an `exam_id` column. Resolve both shapes before giving up.
+    let examId = Number(q?.exam_id);
+    if (!examId || Number.isNaN(examId)) {
+      const rel = q?.exam;
+      const relExam = Array.isArray(rel) ? rel[0] : rel;
+      examId = Number(relExam?.id);
+    }
+    if (!examId || Number.isNaN(examId)) {
+        // Maybe log a few samples of questions that don't have exam_id?
+        continue;
+    }
     if (!byExam[examId]) byExam[examId] = [];
     byExam[examId].push(q);
   }

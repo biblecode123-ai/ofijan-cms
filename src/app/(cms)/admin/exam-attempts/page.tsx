@@ -16,8 +16,10 @@ import {
   Clock,
   User,
   FileText,
-  TrendingUp
+  TrendingUp,
+  Shield
 } from "lucide-react";
+import SecurityEventViewer from "@/components/admin/security-event-viewer";
 
 export default function ExamAttemptsPage() {
   const [attempts, setAttempts] = useState<ExamAttempt[]>([]);
@@ -27,6 +29,7 @@ export default function ExamAttemptsPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [selectedAttemptId, setSelectedAttemptId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -96,6 +99,21 @@ export default function ExamAttemptsPage() {
       key: "id",
       header: "ID",
       render: (a) => <span className="text-slate-500">#{a.id}</span>,
+    },
+    {
+      key: "actions",
+      header: "",
+      render: (a) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2 text-slate-500 hover:text-red-600"
+          onClick={() => setSelectedAttemptId(a.id)}
+        >
+          <Shield className="h-3.5 w-3.5 mr-1" />
+          Events
+        </Button>
+      ),
     },
     {
       key: "exam_id",
@@ -270,6 +288,13 @@ export default function ExamAttemptsPage() {
         error={error}
         onSearch={(query) => setSearchQuery(query)}
         searchPlaceholder="Search attempts..."
+      />
+
+      {/* Security Event Viewer */}
+      <SecurityEventViewer
+        attemptId={selectedAttemptId}
+        open={selectedAttemptId !== null}
+        onClose={() => setSelectedAttemptId(null)}
       />
     </div>
   );

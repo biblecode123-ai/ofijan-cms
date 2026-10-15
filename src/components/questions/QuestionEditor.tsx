@@ -4,7 +4,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { questionApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, passageApi, questionQualityApi, type Exam, type Question, type QuestionOption, type Passage, type QuestionQuality } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,9 +31,10 @@ import {
     TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle, X } from "lucide-react";
 import { InstructionManager } from "@/components/admin/InstructionManager";
 import { QuestionQualityPanel } from "@/components/questions/QuestionQualityPanel";
+import { BulkImageUploader } from "@/components/questions/BulkImageUploader";
 
 export interface QuestionEditorProps {
     examId?: number | null;
@@ -87,11 +88,17 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     // Question Specific Data (Cleared after saving)
     const [questionText, setQuestionText] = useState("");
     const [explanation, setExplanation] = useState("");
-    const [questionImage, setQuestionImage] = useState<File | null>(null);
-    const [imagePreview, setImagePreview] = useState<string | null>(null);
+    const [questionMode, setQuestionMode] = useState<"text" | "image">("text");
+    const [questionImages, setQuestionImages] = useState<File[]>([]);
+    const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+    const [imageFilenames, setImageFilenames] = useState<string[]>([]);
+    const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+    const [uploadErrors, setUploadErrors] = useState<string[]>([]);
     const [expectedAnswer, setExpectedAnswer] = useState("");
     const [showInstructions, setShowInstructions] = useState(false);
     const [showPassage, setShowPassage] = useState(false);
+    const [groupId, setGroupId] = useState<number | null>(null); // Added this
+    const [bloomLevel, setBloomLevel] = useState("");
     const [showExplanation, setShowExplanation] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -218,7 +225,22 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             
             setExam(examData);
             
-            if (examData && examData.id === examId) {
+            // Auto-set question mode based on exam configuration
+            if (examData && String(examData.id) === String(examId)) {
+                // If exam is configured for image-based mode, auto-set question mode
+                // The backend may store this under question_mode, exam_mode.name,
+                // exam_mode.slug, or mode — handle all shapes defensively.
+                const rawMode = (examData as any).question_mode
+                    || (examData as any).exam_mode?.slug
+                    || (examData as any).exam_mode?.name
+                    || (examData as any).mode;
+                const examMode = typeof rawMode === "string"
+                    ? rawMode.toLowerCase()
+                    : "";
+                if (examMode.includes("image") && !isEditMode) {
+                    setQuestionMode("image");
+                    setShowSettings(true); // Auto-expand settings to show image upload
+                }
             }
 
             // Fetch passages
@@ -234,9 +256,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     if (questionData) {
                         setQuestionText(questionData.question_text);
                         setExplanation(questionData.explanation || "");
+                        setBloomLevel(questionData.bloom_level || "");
                         setQuestionType(questionData.question_type as any);
                         setPoints(questionData.points || 1);
-                        setImagePreview(questionData.question_image || null);
+                        if (questionData.question_image) {
+                            setImagePreviews([questionData.question_image]);
+                        }
 
                         if (questionData.passage_id) {
                             setIsPassageBased(true);
@@ -419,38 +444,58 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     };
 
     const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+
+        const newPreviews: string[] = [];
+        const newImages: File[] = [];
+        const newFilenames: string[] = [];
+
+        for (const file of files) {
             if (!file.type.startsWith("image/")) {
-                toast.error("Please select an image file");
-                return;
+                toast.error(`File ${file.name} is not an image`);
+                continue;
             }
             if (file.size > 5 * 1024 * 1024) {
-                toast.error("Image size must be less than 5MB");
-                return;
+                toast.error(`Image ${file.name} is too large (> 5MB)`);
+                continue;
             }
             
             try {
                 // Compress image to reduce base64 size
                 const compressedImage = await compressImage(file, 800, 0.7);
-                setQuestionImage(file); // Keep original for reference
-                setImagePreview(compressedImage);
+                newImages.push(file); // Keep original for reference
+                newPreviews.push(compressedImage);
+                newFilenames.push(file.name);
             } catch (error) {
                 console.error("Image compression failed:", error);
                 // Fallback to original
-                setQuestionImage(file);
+                newImages.push(file);
                 const reader = new FileReader();
                 reader.onloadend = () => {
-                    setImagePreview(reader.result as string);
+                    newPreviews.push(reader.result as string);
+                    newFilenames.push(file.name);
                 };
                 reader.readAsDataURL(file);
             }
         }
+        setQuestionImages(questionMode === "image" ? [...questionImages, ...newImages] : newImages);
+        setImagePreviews(questionMode === "image" ? [...imagePreviews, ...newPreviews] : newPreviews);
+        setImageFilenames(questionMode === "image" ? [...imageFilenames, ...newFilenames] : newFilenames);
     };
 
-    const removeImage = () => {
-        setQuestionImage(null);
-        setImagePreview(null);
+    const removeImage = (index?: number) => {
+        if (index === undefined) {
+            setQuestionImages([]);
+            setImagePreviews([]);
+            setImageFilenames([]);
+            setUploadProgress(null);
+            setUploadErrors([]);
+        } else {
+            setQuestionImages(questionImages.filter((_, i) => i !== index));
+            setImagePreviews(imagePreviews.filter((_, i) => i !== index));
+            setImageFilenames(imageFilenames.filter((_, i) => i !== index));
+        }
         if (fileInputRef.current) {
             fileInputRef.current.value = "";
         }
@@ -590,7 +635,40 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         setMatchingStep("options");
     };
 
+    const getMissingFields = (): string[] => {
+        const missing: string[] = [];
+        
+        // Correct Answer
+        if (questionType === "multiple_choice" || questionType === "true_false") {
+            if (!options.some(o => o.is_correct)) missing.push("Correct Answer");
+        } else if (questionType === "blank") {
+             if (!options.some(o => o.option_text && o.option_text.trim())) missing.push("Correct Answer");
+        } else if (questionType === "matching") {
+            // Check correct answers for matching
+            const allQuestionsHaveCorrectAnswer = completedQuestions.every(q => 
+                correctAnswers.has(q.id)
+            );
+            if (!allQuestionsHaveCorrectAnswer) missing.push("Correct Answer");
+        }
+
+        // Explanation
+        if (!explanation.trim() && questionType !== "matching") missing.push("Explanation");
+
+        // Bloom Level
+        if (!bloomLevel.trim()) missing.push("Bloom Level");
+
+        return missing;
+    };
+
     const validateForm = (): boolean => {
+        if (questionMode === "image") {
+            if (imagePreviews.length === 0) {
+                toast.error("Please upload at least one image for Image Mode");
+                return false;
+            }
+            return true;
+        }
+
         if (questionType === "matching") {
             // For matching questions, ensure at least one question and one option exist
             const hasValidQuestion = matchingQuestions.some(q => q.question_text.trim());
@@ -636,6 +714,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             }
         }
 
+        // Explanation not required for image-based questions
         if (!explanation.trim() && questionType !== "matching") {
             toast.error("Please enter an explanation");
             return false;
@@ -651,8 +730,13 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         }
         
         // For other question types, require question text
-        if (!questionText.trim()) {
+        if (questionMode === "text" && !questionText.trim()) {
             toast.error("Please enter question text to preview");
+            return false;
+        }
+        
+        if (questionMode === "image" && imagePreviews.length === 0) {
+            toast.error("Please upload at least one image to preview");
             return false;
         }
         
@@ -886,7 +970,64 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         try {
             setSaving(true);
 
+if (questionMode === "image") {
+                // Bulk creation with progress tracking and partial failure handling
+                if (questionImages.length === 0) {
+                    toast.error("Please upload at least one image");
+                    setSaving(false);
+                    return;
+                }
+                
+                setUploadProgress({ done: 0, total: questionImages.length });
+                setUploadErrors([]);
+                
+                const results: Array<{ success: boolean; index: number; error?: string }> = [];
+                let successCount = 0;
+                
+                for (let i = 0; i < questionImages.length; i++) {
+                    const index = i;
+                    try {
+                        const qData: any = {
+                            question_text: "Image-based question",
+                            question_type: "multiple_choice",
+                            exam_id: examId,
+                            created_by: user.id,
+                            points: points || 1,
+                            question_image: imagePreviews[index],
+                            approved: true,
+                            options: [],
+                            course_id: (exam as any)?.course_id || undefined,
+                            chapter_id: (exam as any)?.chapter_id || undefined,
+                            topic_id: (exam as any)?.topic_id || undefined,
+                        };
+                        await questionApi.create(qData);
+                        results.push({ success: true, index });
+                        successCount++;
+                    } catch (err: any) {
+                        const errMsg = err.message || `Failed to upload image ${index + 1}`;
+                        results.push({ success: false, index, error: errMsg });
+                        setUploadErrors(prev => [...prev, `Image ${index + 1} (${imageFilenames[index] || 'unknown'}): ${errMsg}`]);
+                    }
+                    setUploadProgress({ done: i + 1, total: questionImages.length });
+                }
+                
+                setUploadProgress(null);
+                
+                if (successCount === 0) {
+                    toast.error(`All ${questionImages.length} uploads failed. Please check the errors and try again.`);
+                } else if (successCount < questionImages.length) {
+                    toast.warning(`${successCount} of ${questionImages.length} images uploaded successfully. ${questionImages.length - successCount} failed.`);
+                } else {
+                    toast.success(`Successfully created ${successCount} image-based questions!`);
+                }
+                
+                if (onSuccess) onSuccess();
+                else router.push(`/admin/exams/${examId}/questions`);
+                return;
+            }
+
             let finalPassageId = isPassageBased ? (selectedPassageId === "new" ? null : selectedPassageId as number) : null;
+
 
             // Handle new passage creation
             if (isPassageBased && selectedPassageId === "new") {
@@ -942,6 +1083,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     created_by: user.id,
                     points: points || 1,
                     explanation: explanation || undefined,
+                    bloom_level: bloomLevel || undefined,
                     approved: true,
                     passage_id: finalPassageId,
                     options: (questionType === "multiple_choice" || questionType === "true_false" || questionType === "blank") ? optionsPayload : undefined,
@@ -953,8 +1095,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 };
 
                 // Use compressed image from preview (already base64)
-                if (imagePreview && imagePreview.startsWith('data:image')) {
-                    questionData.question_image = imagePreview;
+                if (imagePreviews.length > 0 && imagePreviews[0].startsWith('data:image')) {
+                    questionData.question_image = imagePreviews[0];
                 }
                 
 
@@ -1093,6 +1235,66 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         );
     }
 
+    // Show bulk image uploader for image-based exams in create mode
+    if (questionMode === "image" && !isEditMode && exam) {
+        return (
+            <div className="space-y-6 pb-20">
+                {/* Exam Info Header */}
+                {exam && (
+                    <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-[0_1px_3px_0_rgba(0,0,0,0.04)]">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <div className="w-12 h-12 bg-[#594fb6]/10 rounded-xl flex items-center justify-center">
+                                    <FileText className="h-6 w-6 text-[#594fb6]" />
+                                </div>
+                                <div>
+                                    <h2 className="text-lg font-bold text-slate-900">{exam.exam_title}</h2>
+                                    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                                        <span>{exam.category?.name || "N/A"}</span>
+                                        <span className="hidden md:inline text-slate-300">·</span>
+                                        <span>{exam.total_time}min</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className={`text-xs font-semibold px-2.5 py-1 rounded-full ${exam.is_active ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500"}`}>
+                                    {exam.is_active ? "Active" : "Inactive"}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Button variant="outline" size="icon" onClick={() => {
+                            if (typeof window !== 'undefined') {
+                                router.back();
+                            }
+                        }} className="border-slate-200 bg-white hover:bg-slate-50 hover:text-slate-900">
+                            <ArrowLeft className="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
+
+                <BulkImageUploader
+                    examId={examId as number}
+                    onSuccess={(count) => {
+                        toast.success(`Created ${count} questions successfully`);
+                        if (typeof window !== 'undefined') {
+                            router.push(`/admin/exams/${examId}/questions`);
+                        }
+                    }}
+                    onCancel={() => {
+                        if (typeof window !== 'undefined') {
+                            router.back();
+                        }
+                    }}
+                />
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6 pb-20">
             {/* Exam Info Header */}
@@ -1152,9 +1354,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             {showInstructions && (
                             <CardContent className="pt-4 space-y-6">
                                 <Tabs defaultValue="exam">
-                                    <TabsList className="grid grid-cols-3 w-full bg-slate-100">
+                                    <TabsList className="grid grid-cols-4 w-full bg-slate-100">
                                         <TabsTrigger value="exam" className="text-xs">Exam</TabsTrigger>
                                         <TabsTrigger value="passage" disabled={!isPassageBased || typeof selectedPassageId !== 'number'} className="text-xs">Passage</TabsTrigger>
+                                        <TabsTrigger value="group" disabled={!groupId} className="text-xs">Group</TabsTrigger>
                                         <TabsTrigger value="question" disabled={!isEditMode} className="text-xs">Question</TabsTrigger>
                                     </TabsList>
                                     
@@ -1169,7 +1372,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             />
                                         </div>
                                     </TabsContent>
-                                    
                                     <TabsContent value="passage" className="mt-4">
                                         <div className="space-y-3">
                                             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
@@ -1183,7 +1385,19 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             )}
                                         </div>
                                     </TabsContent>
-                                    
+                                    <TabsContent value="group" className="mt-4">
+                                        <div className="space-y-3">
+                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                                Instructions shown <strong>ONLY</strong> for questions linked to this question group.
+                                            </div>
+                                            {groupId && (
+                                                <InstructionManager 
+                                                    contextType="group" 
+                                                    contextId={groupId || undefined} 
+                                                />
+                                            )}
+                                        </div>
+                                    </TabsContent>
                                     <TabsContent value="question" className="mt-4">
                                         <div className="space-y-3">
                                             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
@@ -1286,6 +1500,135 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             )}
                         </Card>
 
+                        {/* BULK IMAGE UPLOAD - Prominent for Image Mode */}
+                        {questionMode === "image" && !isEditMode && (
+                        <Card className="border-2 border-[#594fb6] shadow-[0_4px_12px_-2px_rgba(89,79,182,0.15)] bg-gradient-to-br from-[#594fb6]/5 to-white">
+                            <CardHeader className="pb-4">
+                                <CardTitle className="flex items-center gap-2 text-[#594fb6] text-base font-bold">
+                                    <div className="w-8 h-8 rounded-lg bg-[#594fb6] flex items-center justify-center">
+                                        <Upload className="h-4 w-4 text-white" />
+                                    </div>
+                                    Bulk Image Upload
+                                    <Badge className="ml-2 bg-[#594fb6] text-white">Image-Based Mode</Badge>
+                                </CardTitle>
+                                <CardDescription className="text-slate-600 text-sm">
+                                    Upload multiple question images at once. Each image will become a separate question.
+                                    Supported formats: JPG, JPEG, PNG, WEBP (max 5MB per image)
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="pt-2 space-y-4">
+                                <div className="border-2 border-dashed border-[#594fb6]/30 rounded-2xl p-8 bg-white hover:bg-[#594fb6]/5 transition-colors cursor-pointer"
+                                    onClick={() => fileInputRef.current?.click()}
+                                >
+                                    <input
+                                        ref={fileInputRef}
+                                        type="file"
+                                        accept="image/jpeg,image/jpg,image/png,image/webp"
+                                        multiple
+                                        className="sr-only"
+                                        onChange={handleImageChange}
+                                    />
+                                    <div className="text-center">
+                                        <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[#594fb6]/10 flex items-center justify-center">
+                                            <Upload className="h-8 w-8 text-[#594fb6]" />
+                                        </div>
+                                        <p className="text-base font-semibold text-slate-800 mb-2">
+                                            Click to upload or drag and drop
+                                        </p>
+                                        <p className="text-sm text-slate-500">
+                                            {imagePreviews.length > 0 
+                                                ? `${imagePreviews.length} image${imagePreviews.length > 1 ? 's' : ''} selected`
+                                                : 'Select multiple images to create questions'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {uploadProgress && (
+                                    <div className="space-y-2 p-3 bg-[#594fb6]/5 rounded-xl border border-[#594fb6]/20">
+                                        <div className="flex items-center justify-between text-sm">
+                                            <span className="font-medium text-slate-700">Uploading questions...</span>
+                                            <span className="text-[#594fb6] font-semibold">{uploadProgress.done} / {uploadProgress.total}</span>
+                                        </div>
+                                        <div className="w-full bg-slate-200 rounded-full h-2">
+                                            <div 
+                                                className="bg-[#594fb6] h-2 rounded-full transition-all duration-300"
+                                                style={{ width: `${(uploadProgress.done / uploadProgress.total) * 100}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
+                                {uploadErrors.length > 0 && (
+                                    <div className="p-3 bg-red-50 rounded-xl border border-red-200 space-y-1">
+                                        <p className="text-xs font-semibold text-red-700">Upload Errors:</p>
+                                        {uploadErrors.map((err, i) => (
+                                            <p key={i} className="text-xs text-red-600">{err}</p>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {imagePreviews.length > 0 && (
+                                    <div className="space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-sm font-medium text-slate-700">
+                                                Selected Images ({imagePreviews.length})
+                                            </p>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => {
+                                                    setQuestionImages([]);
+                                                    setImagePreviews([]);
+                                                    setImageFilenames([]);
+                                                    setUploadProgress(null);
+                                                    setUploadErrors([]);
+                                                    if (fileInputRef.current) fileInputRef.current.value = "";
+                                                }}
+                                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                            >
+                                                <Trash2 className="h-3 w-3 mr-1" />
+                                                Clear All
+                                            </Button>
+                                        </div>
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-64 overflow-y-auto">
+                                            {imagePreviews.map((preview, index) => (
+                                                <div key={index} className="relative group">
+                                                    <div className="aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
+                                                        <img
+                                                            src={preview}
+                                                            alt={`Question ${index + 1}`}
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    </div>
+                                                    <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                        <Button
+                                                            type="button"
+                                                            variant="destructive"
+                                                            size="icon"
+                                                            className="h-6 w-6 rounded-full shadow-lg"
+                                                            onClick={() => removeImage(index)}
+                                                        >
+                                                            <X className="h-3 w-3" />
+                                                        </Button>
+                                                    </div>
+                                                    <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded">
+                                                        Q{index + 1}
+                                                    </div>
+                                                    {imageFilenames[index] && (
+                                                        <div className="absolute bottom-1 right-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded max-w-[60%] truncate">
+                                                            {imageFilenames[index]}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                        )}
+
                         {/* CORE DETAILS: QUESTION, ANSWERS, TOPIC, EXPLANATION */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
                             <CardHeader className="pb-3 border-b border-slate-100">
@@ -1298,8 +1641,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             </CardHeader>
                             <CardContent className="pt-4 space-y-6">
 
-                                {/* Question Text - Hidden for Matching Questions */}
-                                {questionType !== "matching" && (
+                                {/* Question Text - Hidden for Matching Questions and Image Mode */}
+                                {questionType !== "matching" && questionMode !== "image" && (
                                     <div className="space-y-2">
                                         <Label htmlFor="question_text" className="text-sm font-medium text-slate-700">
                                             Question <span className="text-red-500">*</span>
@@ -1316,10 +1659,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
                                 )}
 
-                                {/* ANSWER OPTIONS (Required part) */}
+                                {/* ANSWER OPTIONS (Required part) - Hidden for Image Mode */}
                                 
                                 {/* Multiple Choice & True/False */}
-                                {(questionType === "multiple_choice" || questionType === "true_false") && (
+                                {questionMode !== "image" && (questionType === "multiple_choice" || questionType === "true_false") && (
                                     <div className="space-y-3 pt-4 border-t border-slate-100">
                                         <div className="flex items-center justify-between">
                                             <Label className="text-sm font-medium text-slate-700">
@@ -1909,7 +2252,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                     </div>
                                 )}
 
-                                {/* Explanation field - Hidden for matching questions */}
+                                {/* Explanation field - Hidden for matching questions and Image Mode */}
+                                {questionMode !== "image" && (
                                 <div className="pt-4 border-t border-slate-100">
                                     <div className="flex items-center justify-between cursor-pointer select-none mb-2" onClick={() => setShowExplanation(!showExplanation)}>
                                         <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Explanation / Solution</span>
@@ -1928,6 +2272,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </div>
                                     )}
                                 </div>
+                                )}
 
                             </CardContent>
                         </Card>
@@ -1963,6 +2308,18 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </select>
                                     </div>
                                     <div className="space-y-1.5">
+                                        <Label htmlFor="question_mode" className="text-xs font-medium text-slate-500">Question Mode</Label>
+                                        <select
+                                            id="question_mode"
+                                            className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm text-slate-800 focus:ring-2 focus:ring-[#594fb6]/20 focus:border-[#594fb6] outline-none"
+                                            value={questionMode}
+                                            onChange={(e) => setQuestionMode(e.target.value as "text" | "image")}
+                                        >
+                                            <option value="text">Text Mode</option>
+                                            <option value="image">Image Mode</option>
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1.5">
                                         <Label htmlFor="points" className="text-xs font-medium text-slate-500">Weight / Points</Label>
                                         <Input
                                             id="points"
@@ -1973,32 +2330,59 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             className="h-9 bg-white text-sm"
                                         />
                                     </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="bloom_level" className="text-xs font-medium text-slate-500">Bloom Level</Label>
+                                        <Input
+                                            id="bloom_level"
+                                            placeholder="Enter Bloom level..."
+                                            value={bloomLevel}
+                                            onChange={(e) => setBloomLevel(e.target.value)}
+                                            className="h-9 bg-white text-sm"
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* Optional Media - Hidden for matching and true/false questions */}
                                 {questionType !== "matching" && questionType !== "true_false" && (
                                 <div className="pt-4 border-t border-slate-100">
                                     <div className="space-y-2">
-                                        <Label className="text-xs font-medium text-slate-500">Question Image (Optional)</Label>
+                                        <Label className="text-xs font-medium text-slate-500">
+                                            {questionMode === "image" ? "Question Images (Required)" : "Question Image (Optional)"}
+                                        </Label>
                                         <div className="border border-dashed border-slate-200 rounded-xl p-4 bg-slate-50/50">
-                                            {imagePreview ? (
-                                                <div className="relative inline-block">
-                                                    <img src={imagePreview} alt="Preview" className="max-h-24 rounded-lg border border-slate-200" />
-                                                    <Button type="button" variant="ghost" size="icon" className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-white border border-slate-200 shadow-sm hover:bg-red-50 hover:text-red-500" onClick={removeImage}>
-                                                        <Trash2 className="h-3 w-3" />
-                                                    </Button>
-                                                </div>
-                                            ) : (
-                                                <div className="text-center">
-                                                    <Upload className="h-5 w-5 mx-auto text-slate-300 mb-1.5" />
-                                                    <div className="text-xs text-slate-500">
-                                                        <label htmlFor="image-upload" className="cursor-pointer text-[#594fb6] hover:text-[#594fb6]/80 font-medium">
-                                                            Upload image
-                                                            <input ref={fileInputRef} id="image-upload" type="file" accept="image/*" className="sr-only" onChange={handleImageChange} />
-                                                        </label>
+{imagePreviews.length > 0 ? (
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {imagePreviews.map((preview, index) => (
+                                                            <div key={index} className="relative inline-block">
+                                                                <img src={preview} alt="Preview" className="max-h-24 rounded-lg border border-slate-200" />
+                                                                <Button type="button" variant="ghost" size="icon" className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-white border border-slate-200 shadow-sm hover:bg-red-50 hover:text-red-500" onClick={() => removeImage(index)}>
+                                                                    <Trash2 className="h-3 w-3" />
+                                                                </Button>
+                                                                {imageFilenames[index] && (
+                                                                    <span className="absolute -bottom-3 left-0 text-[9px] text-slate-500 truncate max-w-[80px]">
+                                                                        {imageFilenames[index]}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                        {questionMode === "image" && (
+                                                            <label htmlFor="image-upload" className="flex items-center justify-center w-24 h-24 border-2 border-dashed border-slate-200 rounded-xl cursor-pointer hover:border-[#594fb6] text-slate-400">
+                                                                <Plus className="h-6 w-6" />
+                                                                <input ref={fileInputRef} id="image-upload" type="file" accept="image/*" multiple={questionMode === "image"} className="sr-only" onChange={handleImageChange} />
+                                                            </label>
+                                                        )}
                                                     </div>
-                                                </div>
-                                            )}
+                                                ) : (
+                                                    <div className="text-center">
+                                                        <Upload className="h-5 w-5 mx-auto text-slate-300 mb-1.5" />
+                                                        <div className="text-xs text-slate-500">
+                                                            <label htmlFor="image-upload" className="cursor-pointer text-[#594fb6] hover:text-[#594fb6]/80 font-medium">
+                                                                {questionMode === "image" ? "Upload images (bulk)" : "Upload image"}
+                                                                <input ref={fileInputRef} id="image-upload" type="file" accept="image/*" multiple={questionMode === "image"} className="sr-only" onChange={handleImageChange} />
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                )}
                                         </div>
                                     </div>
                                 </div>
@@ -2111,10 +2495,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Question</Label>
                             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
                                 <p className="text-base whitespace-pre-wrap">{questionText || <span className="text-slate-300 italic">No question text provided</span>}</p>
-                                {imagePreview && (
+                                {imagePreviews.length > 0 && (
                                     <div className="mt-3">
                                         <img 
-                                            src={imagePreview} 
+                                            src={imagePreviews[0]} 
                                             alt="Question image" 
                                             className="max-w-full h-auto rounded-lg border border-slate-200"
                                         />
@@ -2366,19 +2750,19 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         )}
 
                         {/* Missing Fields Warning */}
-                        {!explanation.trim() || (
-                            questionType !== "essay" && 
-                            questionType !== "blank" &&
-                            !options.some(o => o.is_correct && o.option_text && o.option_text.trim())
-                        ) || (
-                            questionType === "blank" &&
-                            !options.some(o => o.option_text && o.option_text.trim())
-                        ) ? (
-                            <div className="flex items-center gap-2 p-3 bg-amber-50 rounded-xl border border-amber-200">
-                                <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0" />
-                                <p className="text-xs text-amber-700">
-                                    Some required fields are missing. Complete all fields before saving.
-                                </p>
+                        {getMissingFields().length > 0 ? (
+                            <div className="p-3 bg-red-50 rounded-xl border border-red-200 space-y-2">
+                                <p className="text-xs font-semibold text-red-700">Missing Required Fields:</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {getMissingFields().map(field => (
+                                        <div 
+                                            key={field}
+                                            className="px-2 py-1 text-xs font-medium text-red-700 bg-white rounded-md border border-red-200 shadow-sm"
+                                        >
+                                            {field}
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         ) : (
                             <div className="flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-200">

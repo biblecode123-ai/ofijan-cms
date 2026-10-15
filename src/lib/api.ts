@@ -4,7 +4,7 @@ import { isIdentityEndpoint, handleIdentity401, trySilentRefresh, resetAuthError
 // Backend configuration
 // On the client side we route through the Next.js API proxy (/api/v1/...)
 // to avoid CORS errors. On the server side (SSR/SSG) we call the backend directly.
-const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com')
+const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://2019api.ofijan.com')
   .replace(/\/api\/?$/, '');
 const isClient = typeof window !== 'undefined';
 const API_URL = isClient
@@ -47,8 +47,20 @@ async function fetchWithFallback(
     if (response.ok) {
       return { response, backend: 'primary' };
     }
+    if (primaryUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(primaryUrl.replace('/api/v1/', '/api/'), options, 3000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'primary' };
+      } catch {}
+    }
     console.warn(`[API] Primary backend failed (${response.status}), trying fallback...`);
   } catch (error: any) {
+    if (primaryUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(primaryUrl.replace('/api/v1/', '/api/'), options, 3000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'primary' };
+      } catch {}
+    }
     console.warn(`[API] Primary backend unreachable, trying fallback:`, error.message);
   }
 
@@ -58,8 +70,20 @@ async function fetchWithFallback(
     if (response.ok) {
       return { response, backend: 'fallback' };
     }
+    if (fallbackUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(fallbackUrl.replace('/api/v1/', '/api/'), options, 5000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'fallback' };
+      } catch {}
+    }
     throw new Error(`Fallback backend returned ${response.status}`);
   } catch (error: any) {
+    if (fallbackUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(fallbackUrl.replace('/api/v1/', '/api/'), options, 5000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'fallback' };
+      } catch {}
+    }
     console.error(`[API] Both backends failed for ${endpoint}:`, error);
     throw new Error(`Both primary and fallback backends failed: ${error.message}`);
   }
@@ -312,17 +336,28 @@ export async function fetchApi<T>(
         handleAuthError(endpoint);
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
+      // 403/404/405 are thrown as ApiError (not plain Error) so the `status`
+      // survives to the caller — admin pages branch on it to show a specific
+      // message ("endpoint not found", "no permission", "POST not supported")
+      // instead of a generic failure toast.
       case 403:
-        throw new Error(errorData.message || "You don't have permission to access this resource.");
+        throw new ApiError(
+          errorData.message || errorData.error || "You don't have permission to access this resource.",
+          { status: 403 }
+        );
 
       case 404:
-        throw new Error(errorData.message || `Resource not found: ${endpoint}`);
+        throw new ApiError(
+          errorData.message || errorData.error || `Resource not found: ${endpoint}`,
+          { status: 404 }
+        );
 
       case 405:
         // Method Not Allowed - backend doesn't support this HTTP method
-        throw new Error(
-          errorData.message || 
-          `Method not allowed: The API endpoint doesn't support this operation. Please check backend configuration.`
+        throw new ApiError(
+          errorData.message || errorData.error ||
+          `Method not allowed: The API endpoint doesn't support this operation. Please check backend configuration.`,
+          { status: 405 }
         );
 
       case 422:
@@ -340,10 +375,10 @@ export async function fetchApi<T>(
           });
         }
         // Also check for success=false format
-        if (errorData.success === false && errorData.message) {
-          throw new ApiError(errorData.message, { status: 422, errorCode: errorData.error_code });
+        if (errorData.success === false && (errorData.message || errorData.error)) {
+          throw new ApiError(errorData.message || errorData.error, { status: 422, errorCode: errorData.error_code });
         }
-        throw new ApiError(errorData.message || "Validation failed", { status: 422, errorCode: errorData.error_code });
+        throw new ApiError(errorData.message || errorData.error || "Validation failed", { status: 422, errorCode: errorData.error_code });
 
       case 429:
         // Rate limited — retry with exponential backoff + jitter
@@ -399,13 +434,20 @@ export async function fetchApi<T>(
     }
   }
 
+  // No Content (204/205): the request SUCCEEDED but there is no body to parse
+  // — department creation answers this way. Return early so response.json()
+  // doesn't throw and log a misleading "Non-JSON response" warning.
+  if (response.status === 204 || response.status === 205) {
+    return {} as T;
+  }
+
   // Parse successful response
   let data: any;
   try {
     data = await response.json();
     // Check for explicit API failure in success: false response
     if (data && data.success === false) {
-        throw new Error(data.message || "Operation failed");
+        throw new Error(data.message || data.error || "Operation failed");
     }
   } catch (e) {
     // If JSON parsing fails, return empty object
@@ -565,7 +607,14 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   })();
 
   _fetchAllPagesInflight.set(endpoint, fetchPromise);
-  fetchPromise.finally(() => _fetchAllPagesInflight.delete(endpoint));
+  // `.finally()` re-throws the original rejection into a NEW promise that
+  // nobody awaits — without this catch every list-load failure also surfaces
+  // as an unhandled rejection (browser console noise / test failures).
+  // Callers still receive `fetchPromise` unchanged, so errors propagate as
+  // before; only the bookkeeping branch swallows its own copy.
+  fetchPromise
+    .finally(() => _fetchAllPagesInflight.delete(endpoint))
+    .catch(() => {});
   return fetchPromise;
 }
 
@@ -606,6 +655,21 @@ export interface AuthResponse {
   /** Present when the backend issues a refresh token for silent re-auth. */
   refresh_token?: string;
 }
+
+export const examImportApi = {
+  export: (params: { exam_ids?: number[], department_id?: number }) => {
+    const query = new URLSearchParams();
+    if (params.exam_ids) params.exam_ids.forEach(id => query.append('exam_ids[]', id.toString()));
+    if (params.department_id) query.append('department_id', params.department_id.toString());
+    return fetchApi<any>(`/exams/export?${query.toString()}`, { cache: 'no-store' });
+  },
+  import: (data: any) => {
+    return fetchApi<any>('/exams/import', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+};
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
@@ -1131,6 +1195,24 @@ export const collegeApi = {
   delete: (id: number) => fetchApi<void>(`/colleges/${id}`, { method: "DELETE" }),
 };
 
+/**
+ * Error for the "try several endpoint shapes, then give up" helpers.
+ *
+ * Keeps the LAST attempt's message and HTTP status so callers keep their
+ * specific handling (`error.status === 404|405|403` branches) and the toast
+ * shows the real cause. The bare "All ... endpoints failed" made every
+ * failure look the same — including a backend that answered 204/502.
+ */
+function endpointsFailedError(fallbackMessage: string, lastError: unknown): Error {
+  const last = lastError as (Error & { status?: number }) | null;
+  const message = last?.message
+    ? `${fallbackMessage} — ${last.message}`
+    : fallbackMessage;
+  const error = new Error(message) as Error & { status?: number };
+  if (typeof last?.status === "number") error.status = last.status;
+  return error;
+}
+
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
   getAllSimple: () => fetchAllPages<Department>("/departments"),
@@ -1142,27 +1224,46 @@ export const departmentApi = {
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: async (data: Partial<Department>) => {
     const endpoints = ["/departments", "/admin/departments", "/departments/create"];
+    let lastError: unknown = null;
     for (const ep of endpoints) {
       try {
         return await fetchApi<Department>(ep, { method: "POST", body: JSON.stringify(data) });
-      } catch { /* try next */ }
+      } catch (err) {
+        // Keep the real cause — dropping it made every failure (404, 405, a
+        // backend 204/502) look identical in the toast.
+        lastError = err;
+      }
     }
-    throw new Error("All department creation endpoints failed");
+    throw endpointsFailedError("All department creation endpoints failed", lastError);
   },
   update: async (id: number, data: Partial<Department>) => {
     const endpoints = [`/departments/${id}`, `/admin/departments/${id}`];
+    let lastError: unknown = null;
     for (const ep of endpoints) {
       try {
         return await fetchApi<Department>(ep, { method: "PUT", body: JSON.stringify(data) });
-      } catch {
+      } catch (putErr) {
         try {
           return await fetchApi<Department>(ep, { method: "PATCH", body: JSON.stringify(data) });
-        } catch { /* try next endpoint */ }
+        } catch (patchErr) {
+          lastError = patchErr ?? putErr;
+        }
       }
     }
-    throw new Error("All department update endpoints failed");
+    throw endpointsFailedError("All department update endpoints failed", lastError);
   },
-  delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),
+  delete: async (id: number) => {
+    const endpoints = [`/departments/${id}`, `/admin/departments/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<void>(ep, { method: "DELETE" });
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError("All department deletion endpoints failed", lastError);
+  },
 };
 
 // ============ COURSES & CHAPTERS ============
@@ -1577,6 +1678,17 @@ export const questionApi = {
       return [];
     }
   },
+  getAllNoPagination: async (): Promise<Question[]> => {
+    try {
+      // maxPages must cover the whole corpus (15k+ questions ÷ per_page=100
+      // ≈ 160 pages); the default of 50 silently truncated the stats the
+      // departments/exams pages compute from this list.
+      return await fetchAllPages<Question>("/questions", 200);
+    } catch (error) {
+      console.error("[API] questionApi.getAllNoPagination error:", error);
+      return [];
+    }
+  },
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
   create: (data: Partial<Question>) =>
     fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),
@@ -1772,6 +1884,7 @@ export interface Exam {
   course?: any;
   exam_mode_id?: number;
   exam_mode?: ExamMode;
+  question_mode?: "text" | "image"; // Question mode: text-based or image-based
   creator_id: number;
   has_password?: boolean;
   password?: string; // Only for admin/creation
@@ -1784,6 +1897,12 @@ export interface Exam {
   audience?: 'public' | 'premium' | 'tutorial';
   passing_percentage?: number;
   points_per_question?: number;
+  /** League attached to quiz-category exams (backend exams.league_id, nullable). */
+  league_id?: number | null;
+  /** Availability window start (quiz-category exams); null = always available. */
+  active_from?: string | null;
+  /** Availability window end (quiz-category exams); null = always available. */
+  active_until?: string | null;
   created_at: string;
   exam_questions?: ExamQuestionReference[];
   total_questions?: number; // Dynamically returned from API
@@ -1869,6 +1988,29 @@ export const examApi = {
     return res;
   },
 
+  // Import/Export
+  export: (params: { exam_ids?: number[], department_id?: number }) => {
+    const query = new URLSearchParams();
+    if (params.exam_ids) params.exam_ids.forEach(id => query.append('exam_ids[]', id.toString()));
+    if (params.department_id) query.append('department_id', params.department_id.toString());
+    return fetchApi<any>(`/admin/exams/export?${query.toString()}`, { cache: 'no-store' });
+  },
+  previewUpdate: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/preview-update', { method: 'POST', body: formData });
+  },
+  applyUpdate: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/apply-update', { method: 'POST', body: formData });
+  },
+  createNew: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/create-new', { method: 'POST', body: formData });
+  },
+
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
   search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
@@ -1887,6 +2029,7 @@ export const examApi = {
 
   // ============ EXAM QUESTIONS ============
   getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
+  getByExam: (id: number) => fetchApi<Question[]>(`/exams/question/by-exam/${id}`),
   getQuestionsByTopic: (examId: number, topicId: number) =>
     fetchApi<any>(`/exams/${examId}/questions/by-topic?topic_id=${topicId}`),
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
@@ -1952,8 +2095,23 @@ export const examApi = {
     question_shuffle_seed?: number | null;
     // Real-exam protection subset (merged server-side over stored config).
     real_exam_settings?: {
+      attempt_limit?: number;
+      violation_threshold?: number;
+      auto_submit_on_threshold?: boolean;
+      randomize_questions?: boolean;
+      randomize_options?: boolean;
+      fullscreen_required?: boolean;
+      tab_switch_detection?: boolean;
+      copy_paste_detection?: boolean;
+      right_click_detection?: boolean;
+      multiple_tab_detection?: boolean;
+      network_disconnect_policy?: string;
+      result_visibility?: string;
+      escalation_warn_at?: number;
+      escalation_lock_at?: number;
       watermark_enabled?: boolean;
       watermark_text?: string;
+      violation_weights?: Record<string, number>;
     };
   }) => fetchApi<any>(`/exams/${id}/settings`, { 
     method: "PATCH", 
@@ -2115,6 +2273,7 @@ export const examAttemptApi = {
   getExamStatistics: (examId: number) => fetchApi<any>(`/exam-attempts/statistics/${examId}`),
   getStudentPerformance: (studentId: number) => fetchApi<any>(`/exam-attempts/performance/${studentId}`),
   getByDayOfWeek: () => fetchApi<{ day: string; attempts: number }[]>("/exam-attempts/by-day-of-week"),
+  getEvents: (id: number) => fetchApi<{ data: any[]; meta: any }>(`/exam-attempts/${id}/events`),
 };
 
 // ============ DAILY QUIZZES ============
@@ -2967,25 +3126,90 @@ export const teacherApi = {
 
 // Secure Exam API for students
 export const secureExamApi = {
-  startSecureExam: (examId: number, password?: string) => 
-    fetchApi<any>(`/student/exams/${examId}/start`, { 
-      method: "POST", 
-      body: JSON.stringify({ exam_password: password }) 
+  startSecureExam: (examId: number, password?: string) =>
+    fetchApi<any>(`/student/exams/${examId}/start`, {
+      method: "POST",
+      body: JSON.stringify({ exam_password: password })
     }),
-  
-  submitSecureAnswer: (attemptId: number, answerData: any, accessToken: string) => 
-    fetchApi<any>(`/student/exams/attempts/${attemptId}/answer`, { 
-      method: "POST", 
+
+  submitSecureAnswer: (attemptId: number, answerData: any, accessToken: string) =>
+    fetchApi<any>(`/student/exams/attempts/${attemptId}/answer`, {
+      method: "POST",
       body: JSON.stringify({
         ...answerData,
         access_token: accessToken
-      }) 
+      })
     }),
-  
-  completeSecureExam: (attemptId: number, accessToken: string) => 
-    fetchApi<any>(`/student/exams/attempts/${attemptId}/complete`, { 
-      method: "POST", 
-      body: JSON.stringify({ access_token: accessToken }) 
+
+  completeSecureExam: (attemptId: number, accessToken: string) =>
+    fetchApi<any>(`/student/exams/attempts/${attemptId}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ access_token: accessToken })
+    }),
+};
+
+// Real Exam API for the one-attempt policy and anti-cheating system
+export const realExamApi = {
+  // Verify password and eligibility without creating an attempt
+  verifyPassword: (examId: number, password: string) =>
+    fetchApi<any>(`/real-exams/${examId}/verify-password`, {
+      method: "POST",
+      body: JSON.stringify({ password })
+    }),
+
+  // Start or resume a Real Exam attempt
+  start: (examId: number, password: string) =>
+    fetchApi<any>(`/real-exams/${examId}/start`, {
+      method: "POST",
+      body: JSON.stringify({ password })
+    }),
+
+  // Get attempt snapshot (timer, answered count, settings)
+  getAttempt: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}`),
+
+  // Get questions for an active attempt (no answers exposed)
+  getQuestions: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/questions`),
+
+  // Save an answer (idempotent)
+  saveAnswer: (attemptId: number, questionId: number, optionId: number | null, answerText: string | null) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/answers`, {
+      method: "POST",
+      body: JSON.stringify({
+        question_id: questionId,
+        option_id: optionId,
+        answer_text: answerText
+      })
+    }),
+
+  // Heartbeat to update activity and get authoritative timer
+  heartbeat: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/heartbeat`, {
+      method: "POST"
+    }),
+
+  // Report anti-cheating event
+  reportEvent: (attemptId: number, eventType: string, metadata: Record<string, any> = {}) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/events`, {
+      method: "POST",
+      body: JSON.stringify({
+        event_type: eventType,
+        metadata
+      })
+    }),
+
+  // Re-authorize after escalation lock
+  reauthorize: (attemptId: number, password: string) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/reauthorize`, {
+      method: "POST",
+      body: JSON.stringify({ password })
+    }),
+
+  // Submit final exam
+  submit: (attemptId: number) =>
+    fetchApi<any>(`/real-exam-attempts/${attemptId}/submit`, {
+      method: "POST"
     }),
 };
 
@@ -3014,6 +3238,19 @@ export const studentApi = {
   // Exam History & Results
   getMyExamHistory: () => fetchApi<any>("/student/exam-history"),
   getMyExamResults: (examId: number) => fetchApi<any>(`/student/exams/${examId}/results`),
+
+  // Real Exam Performance
+  getRealExamOverview: () => fetchApi<any>("/student/real-exam/overview"),
+  getRealExamHistory: (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.per_page) query.append("per_page", params.per_page.toString());
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    const qs = query.toString();
+    return fetchApi<any>(`/student/real-exam/history${qs ? `?${qs}` : ""}`);
+  },
+  getRealExamResult: (attemptId: number) => fetchApi<any>(`/student/real-exam/${attemptId}`),
 } as const;
 
 export const challengeApi = {
@@ -5035,6 +5272,10 @@ export const studyAdminApi = {
   getBlueprintReadiness: (params?: any) => {
     const query = params ? `?${new URLSearchParams(params).toString()}` : "";
     return fetchApi<any>(`/admin/study/blueprint-readiness${query}`);
+  },
+  getStudyTime: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/study-time${query}`);
   },
 };
 

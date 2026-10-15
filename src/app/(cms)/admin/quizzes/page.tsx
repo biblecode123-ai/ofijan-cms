@@ -78,51 +78,25 @@ export default function AdminQuizzesPage() {
         setCategories(cats);
       }
 
-      // Identify quiz category IDs from exam categories
+      // Identify the quiz category by its authoritative slug — 'quiz', the
+      // backend's ExamCategory::QUIZ_SLUG. Name heuristics ("challenge",
+      // "daily", "weekly"…) misclassify unrelated categories and drifted
+      // from the backend's single definition of Quiz.
       const quizCategoryIds = cats
-        .filter((c: any) => {
-          const name = (c.name || c.category_name || "").toLowerCase();
-          const slug = (c.slug || "").toLowerCase();
-          return name.includes("quiz") || slug.includes("quiz") || name.includes("challenge") || slug.includes("challenge") || name.includes("daily") || slug.includes("daily") || name.includes("weekly") || slug.includes("weekly") || name.includes("monthly") || slug.includes("monthly");
-        })
+        .filter((c: any) => (c.slug || "").toLowerCase() === "quiz")
         .map((c: any) => c.id);
-
-      // Fetch exams by category for each quiz category ID
-      const categoryExamPromises = quizCategoryIds.map((catId) => examApi.getByCategory(catId).catch(() => []));
-      const categoryExamsResults = await Promise.allSettled(categoryExamPromises);
-
-      let categoryExams: Exam[] = [];
-      categoryExamsResults.forEach((res) => {
-        if (res.status === "fulfilled" && Array.isArray(res.value)) {
-          categoryExams.push(...res.value);
-        }
-      });
 
       let allExams = examsRes.status === "fulfilled" ? (Array.isArray(examsRes.value) ? examsRes.value : (Array.isArray((examsRes.value as any)?.data) ? (examsRes.value as any).data : [])) : [];
 
-      // Combine general exams and category-specific exams, deduplicating by ID
-      const examMap = new Map<number, Exam>();
-      [...allExams, ...categoryExams].forEach((e: any) => {
-        if (e && e.id) examMap.set(e.id, e);
-      });
+      // getAllNoPagination already returns every exam — no per-category
+      // round-trips needed (they were only a workaround for loose matching).
+      let allQuizzes = Array.from(allExams as any[]).filter((e: any) => e && e.id);
 
-      let allQuizzes = Array.from(examMap.values());
-
-      // Filter to quiz exams: matching quiz category IDs, is_daily_quiz, or quiz slugs/names
+      // Filter to quiz exams strictly by the authoritative category identity.
       allQuizzes = allQuizzes.filter((q: any) => {
         const catId = q?.category_id || q?.category?.id;
-        const cat = q?.category as any;
-        const catSlug = typeof cat === 'object' ? (cat?.slug || "").toLowerCase() : "";
-        const catName = typeof cat === 'object' ? (cat?.name || cat?.category_name || "").toLowerCase() : "";
-        
-        const isQuizCategory = (catId && quizCategoryIds.includes(catId)) ||
-          catSlug.includes("quiz") || catName.includes("quiz") ||
-          catSlug.includes("challenge") || catName.includes("challenge") ||
-          catSlug.includes("daily") || catName.includes("daily") ||
-          catSlug.includes("weekly") || catName.includes("weekly") ||
-          catSlug.includes("monthly") || catName.includes("monthly");
-
-        return isQuizCategory || q?.is_daily_quiz === true;
+        const catSlug = typeof q?.category === 'object' ? (q?.category?.slug || "").toLowerCase() : "";
+        return (catId && quizCategoryIds.includes(catId)) || catSlug === "quiz";
       });
       
       // Apply search filter

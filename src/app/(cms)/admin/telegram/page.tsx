@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { telegramCampaignApi, type TelegramCampaign } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
 export default function AdminTelegramPage() {
+  const router = useRouter();
   const [campaigns, setCampaigns] = useState<TelegramCampaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +178,7 @@ export default function AdminTelegramPage() {
       onPageChange={handlePageChange}
       onSearch={handleSearch}
       searchPlaceholder="Search campaigns..."
-      onAdd={() => { }}
+      onAdd={() => router.push("/admin/settings/telegram")}
       addLabel="Create Campaign"
       onDelete={handleDelete}
       actions={[

@@ -190,7 +190,7 @@ return new class extends Migration
 
             // Scoring
             $table->integer('questions_count')->default(0);
-            $table->integer('correct_answers')->default(0)
+            $table->integer('correct_answers')->default(0);
             $table->decimal('score', 5, 2)->nullable()
                   ->comment('Percentage 0.00–100.00');
 

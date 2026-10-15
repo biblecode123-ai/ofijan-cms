@@ -242,7 +242,7 @@ export const csp = {
   'style-src': "'self' 'unsafe-inline'",
   'img-src': "'self' data: https:",
   'font-src': "'self'",
-  'connect-src': "'self' https://ofijan.barakaagroplc.com",
+  'connect-src': "'self' https://2019api.ofijan.com",
   'frame-src': "'none'",
   'object-src': "'none'",
   'base-uri': "'self'",

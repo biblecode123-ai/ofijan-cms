@@ -144,9 +144,8 @@ export default function TutorialStudentsPage() {
         department_id: departmentId !== "all" ? Number(departmentId) : undefined,
         status: status as any,
       });
-      const data = res?.data ?? res;
-      const list = Array.isArray(data?.data) ? data.data : [];
-      const meta = data?.meta || {};
+      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      const meta = res?.meta || (res?.pagination || {});
       setStudents(list);
       setTotal(meta.total ?? list.length);
       setTotalPages(meta.last_page ?? 1);
@@ -341,38 +340,52 @@ export default function TutorialStudentsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {students.map((s) => (
-                  <TableRow key={s.id} className="hover:bg-slate-50/50">
-                    <TableCell className="px-4">
-                      <Link href={`/admin/users`} className="font-medium text-slate-900 hover:text-purple-600">
-                        {s.name}
-                      </Link>
-                      <p className="text-xs text-slate-500">{s.email}</p>
-                    </TableCell>
-                    <TableCell className="px-4 hidden md:table-cell text-sm text-slate-600">
-                      {s.phone_number || "—"}
-                    </TableCell>
-                    <TableCell className="px-4 text-sm">
-                      {s.department ? s.department.name : <span className="text-slate-400">No department</span>}
-                    </TableCell>
-                    <TableCell className="px-4">{statusBadge(s.status)}</TableCell>
-                    <TableCell className="px-4 hidden lg:table-cell text-sm">
-                      {s.payment ? (
-                        <div>
-                          <span className="capitalize">{s.payment.status}</span>
-                          <p className="text-xs text-slate-500">
-                            {Number(s.payment.amount).toLocaleString()} ETB
-                            {s.payment.payment_date ? ` · ${s.payment.payment_date}` : ""}
-                          </p>
-                        </div>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="px-4 hidden lg:table-cell text-sm text-slate-600">
-                      {s.subscription?.end_date || "—"}
-                    </TableCell>
-                  </TableRow>
+                {Object.entries(students.reduce((acc, student) => {
+                  const dept = student.department?.name || "No department";
+                  if (!acc[dept]) acc[dept] = [];
+                  acc[dept].push(student);
+                  return acc;
+                }, {} as Record<string, TutorialStudent[]>)).map(([deptName, deptStudents]) => (
+                  <React.Fragment key={deptName}>
+                    <TableRow className="bg-slate-50">
+                      <TableCell colSpan={6} className="font-semibold text-slate-700 py-2">
+                        {deptName}
+                      </TableCell>
+                    </TableRow>
+                    {deptStudents.map((s) => (
+                      <TableRow key={s.id} className="hover:bg-slate-50/50">
+                        <TableCell className="px-4">
+                          <Link href={`/admin/users`} className="font-medium text-slate-900 hover:text-purple-600">
+                            {s.name}
+                          </Link>
+                          <p className="text-xs text-slate-500">{s.email}</p>
+                        </TableCell>
+                        <TableCell className="px-4 hidden md:table-cell text-sm text-slate-600">
+                          {s.phone_number || "—"}
+                        </TableCell>
+                        <TableCell className="px-4 text-sm">
+                          {s.department ? s.department.name : <span className="text-slate-400">No department</span>}
+                        </TableCell>
+                        <TableCell className="px-4">{statusBadge(s.status)}</TableCell>
+                        <TableCell className="px-4 hidden lg:table-cell text-sm">
+                          {s.payment ? (
+                            <div>
+                              <span className="capitalize">{s.payment.status}</span>
+                              <p className="text-xs text-slate-500">
+                                {Number(s.payment.amount).toLocaleString()} ETB
+                                {s.payment.payment_date ? ` · ${s.payment.payment_date}` : ""}
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="px-4 hidden lg:table-cell text-sm text-slate-600">
+                          {s.subscription?.end_date || "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </React.Fragment>
                 ))}
               </TableBody>
             </Table>

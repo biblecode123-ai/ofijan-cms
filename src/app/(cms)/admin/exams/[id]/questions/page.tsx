@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, visualizationApi, departmentApi, courseApi, chapterApi, subtopicApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
 import dynamic from "next/dynamic";
@@ -116,6 +116,55 @@ function getDifficultyConfig(classification: string) {
   }
 }
 
+/**
+ * Robustly check if a question option is the correct answer.
+ * Handles:
+ * - is_correct flag (boolean, number 1, or string "1"/"true")
+ * - fallback matching against question.answer / question.correct_answer (letter or text)
+ */
+function isOptionCorrect(opt: any, optIdx: number, question: any): boolean {
+  if (!opt) return false;
+  // 1. Direct boolean / truthy flag
+  if (opt.is_correct === true || opt.is_correct === 1 || opt.is_correct === "1" || String(opt.is_correct).toLowerCase() === "true") {
+    return true;
+  }
+  // 2. Fallback to question.answer or question.correct_answer matching this option
+  const answerKey = String(question?.answer || question?.correct_answer || "").trim();
+  if (!answerKey) return false;
+
+  const letter = String.fromCharCode(65 + optIdx).toUpperCase(); // 'A', 'B', 'C', 'D'...
+  const upperKey = answerKey.toUpperCase();
+
+  // If answerKey is bare letter: "A", "B", etc.
+  if (upperKey === letter) return true;
+
+  // If answerKey starts with letter prefix: "B. ...", "B) ...", "(B) ..."
+  const letterPrefixMatch = upperKey.match(/^(?:OPTION\s*)?\(?([A-J])\)?(?:[\s.):\-]|$)/);
+  if (letterPrefixMatch && letterPrefixMatch[1] === letter) return true;
+
+  // If answerKey matches option text directly
+  const optText = String(opt.option_text || "").trim().toLowerCase();
+  const ansText = answerKey.toLowerCase();
+  if (optText && (optText === ansText || ansText.includes(optText) || optText.includes(ansText))) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Determine whether a question has a valid correct answer or answer key.
+ */
+function checkHasCorrectAnswer(question: any): boolean {
+  if (!question) return false;
+  if (Array.isArray(question.options) && question.options.length > 0) {
+    if (question.options.some((o: any, idx: number) => isOptionCorrect(o, idx, question))) {
+      return true;
+    }
+  }
+  return !!(question.answer || question.correct_answer);
+}
+
 export default function ExamQuestionsViewPage() {
   const params = useParams();
   const router = useRouter();
@@ -215,10 +264,23 @@ export default function ExamQuestionsViewPage() {
       // parallel too, but deliberately kept OFF the critical path (it only fills in badges).
       const analyticsPromise = examApi.getQuestionAnalytics(examId).catch(() => null);
       const questionsPromise = (async () => {
+        // Priority 1: dedicated endpoint /exams/question/by-exam/{id}
+        // which includes full questions with options, is_correct, explanation, and answer key.
+        try {
+          const byExamRes = await fetchApi<any>(`/exams/question/by-exam/${examId}`);
+          const list = Array.isArray(byExamRes) ? byExamRes : byExamRes?.data;
+          if (Array.isArray(list) && list.length > 0) {
+            return { exam_questions: list };
+          }
+        } catch (e) {
+          console.warn("Failed to fetch questions from /exams/question/by-exam, falling back:", e);
+        }
+
         const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
         if (isAdminPath) {
           try {
-            return await fetchApi<any>(`/exams/${examId}/questions`);
+            const res = await fetchApi<any>(`/exams/${examId}/questions`);
+            return Array.isArray(res) ? { exam_questions: res } : res;
           } catch {
             return null;
           }
@@ -232,7 +294,8 @@ export default function ExamQuestionsViewPage() {
           return null;
         } catch {
           try {
-            return await fetchApi<any>(`/exams/${examId}/questions`);
+            const res = await fetchApi<any>(`/exams/${examId}/questions`);
+            return Array.isArray(res) ? { exam_questions: res } : res;
           } catch {
             return null;
           }
@@ -248,8 +311,144 @@ export default function ExamQuestionsViewPage() {
 
       const questionsValue = await questionsPromise;
 
+      // Extract raw questions list from questionsValue
+      const extractedQuestions = Array.isArray(questionsValue)
+        ? questionsValue
+        : questionsValue?.exam_questions || questionsValue?.questions || [];
+
       // Render the list as soon as the critical data lands — analytics fills in the badges after.
-      setExam(questionsValue || { ...examData, exam_questions: [] });
+      // Sanitize exam object to ensure no objects are rendered directly
+      const sanitizedExam = {
+        ...examData,
+        ...(typeof questionsValue === 'object' && !Array.isArray(questionsValue) ? questionsValue : {}),
+        exam_questions: extractedQuestions,
+        exam_title: typeof (questionsValue?.exam_title || examData?.exam_title) === 'string' 
+          ? (questionsValue?.exam_title || examData?.exam_title) 
+          : String((questionsValue?.exam_title || examData?.exam_title) || ""),
+      };
+      setExam(sanitizedExam);
+      console.log("EXAM DATA:", sanitizedExam);
+
+      // ── Background option and answer enrichment ─────────────────────────────
+      // Some endpoints (e.g. /exams/{id}/questions) strip is_correct from options.
+      // If any question is missing a marked correct answer or options, fetch the
+      // full questions from /exams/question/by-exam/{id} to enrich state.
+      (async () => {
+        try {
+          const rawList: any[] = extractedQuestions;
+          const needsEnrichment = rawList.some((item: any) => {
+            const q = item.question || item;
+            const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+            const hasCorrect = hasOptions && q.options.some((o: any, idx: number) => isOptionCorrect(o, idx, q));
+            return (!hasOptions || !hasCorrect) && !q.answer && !q.correct_answer;
+          });
+
+          if (!needsEnrichment) return; // all good
+
+          // Priority: fetch all questions with is_correct options from by-exam endpoint
+          try {
+            const byExamRes = await fetchApi<any>(`/exams/question/by-exam/${examId}`);
+            const byExamList = Array.isArray(byExamRes) ? byExamRes : byExamRes?.data;
+            if (Array.isArray(byExamList) && byExamList.length > 0) {
+              const byExamMap = new Map<number, any>();
+              for (const bq of byExamList) {
+                if (bq.id) byExamMap.set(Number(bq.id), bq);
+              }
+
+              setExam((prev) => {
+                if (!prev) return prev;
+                const patchedQuestions = (prev.exam_questions ?? []).map((item: any) => {
+                  const q = item.question || item;
+                  const qId = Number(q.id ?? item.question_id);
+                  const bq = byExamMap.get(qId);
+                  if (bq) {
+                    const opts = (Array.isArray(bq.options) && bq.options.length > 0) ? bq.options : q.options;
+                    const ans = bq.answer ?? q.answer ?? bq.correct_answer ?? q.correct_answer;
+                    const exp = bq.explanation ?? q.explanation;
+                    if (item.question) {
+                      return {
+                        ...item,
+                        question: {
+                          ...item.question,
+                          options: opts,
+                          answer: ans,
+                          explanation: exp,
+                        }
+                      };
+                    } else {
+                      return {
+                        ...item,
+                        options: opts,
+                        answer: ans,
+                        explanation: exp,
+                      };
+                    }
+                  }
+                  return item;
+                });
+                return { ...prev, exam_questions: patchedQuestions };
+              });
+              return; // Enriched successfully
+            }
+          } catch (byExamErr) {
+            console.warn("by-exam enrichment failed, falling back to option-level enrichment:", byExamErr);
+          }
+
+          // Fallback: collect question IDs that are missing options/answers
+          const missingOptionIds: number[] = [];
+          for (const item of rawList) {
+            const q = item.question || item;
+            const qId: number = q.id ?? item.question_id;
+            const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+            const hasCorrect = hasOptions && q.options.some((o: any, idx: number) => isOptionCorrect(o, idx, q));
+            if ((!hasOptions || !hasCorrect) && !q.answer && !q.correct_answer && qId) {
+              missingOptionIds.push(qId);
+            }
+          }
+
+          if (missingOptionIds.length === 0) return;
+
+          // Fetch options for missing questions in parallel (cap at 10 concurrent)
+          const CONCURRENCY = 10;
+          const optionsMap: Record<number, any[]> = {};
+          for (let i = 0; i < missingOptionIds.length; i += CONCURRENCY) {
+            const batch = missingOptionIds.slice(i, i + CONCURRENCY);
+            const results = await Promise.allSettled(
+              batch.map(async (qId) => {
+                const opts = await questionOptionApi.getByQuestion(qId);
+                return { qId, opts: Array.isArray(opts) ? opts : (opts as any)?.data ?? [] };
+              })
+            );
+            for (const r of results) {
+              if (r.status === "fulfilled" && r.value.opts.length > 0) {
+                optionsMap[r.value.qId] = r.value.opts;
+              }
+            }
+          }
+
+          if (Object.keys(optionsMap).length === 0) return;
+
+          // Patch the exam state: inject fetched options into the question records
+          setExam((prev) => {
+            if (!prev) return prev;
+            const patchedQuestions = (prev.exam_questions ?? []).map((item: any) => {
+              const q = item.question || item;
+              const qId: number = q.id ?? item.question_id;
+              if (optionsMap[qId] && optionsMap[qId].length > 0) {
+                if (item.question) {
+                  return { ...item, question: { ...item.question, options: optionsMap[qId] } };
+                } else {
+                  return { ...item, options: optionsMap[qId] };
+                }
+              }
+              return item;
+            });
+            return { ...prev, exam_questions: patchedQuestions };
+          });
+        } catch (enrichErr) {
+          console.warn("Option enrichment failed (non-critical):", enrichErr);
+        }
+      })();
 
       analyticsPromise.then((analyticsData) => {
         if (analyticsData?.questions) {
@@ -439,8 +638,8 @@ export default function ExamQuestionsViewPage() {
             if (!q) return { qId, analysis: null };
 
             const labels: { type: string; label: string }[] = [];
-            const hasCorrectAnswer = q.options?.some((o) => o.is_correct) || !!q.answer;
-            const hasExplanation = !!q.explanation;
+            const hasCorrectAnswer = checkHasCorrectAnswer(q);
+            const hasExplanation = !!q.explanation && String(q.explanation).trim().length > 0;
             const hasTopic = !!q.topic_id;
             const hasSubtopic = !!(q as any).sub_topic_id;
             const hasKnowledgeDomain = !!(q as any).knowledge_domain;
@@ -491,8 +690,8 @@ export default function ExamQuestionsViewPage() {
 
   // Fill all missing data using AI
   const handleFillAllMissing = async () => {
-    const incompleteQuestionIds = Object.entries(qualityMap)
-      .filter(([_, q]) => !q.is_complete)
+    const incompleteQuestionIds = Object.entries(effectiveQualityMap)
+      .filter(([, q]) => !q.is_complete)
       .map(([qId]) => Number(qId));
 
     if (incompleteQuestionIds.length === 0) {
@@ -513,7 +712,7 @@ export default function ExamQuestionsViewPage() {
 
       try {
         // Determine what's missing for this question
-        const qLabels = qualityMap[qId]?.labels || [];
+        const qLabels = effectiveQualityMap[qId]?.labels || [];
         const generate: string[] = [];
 
         for (const label of qLabels) {
@@ -1125,6 +1324,98 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
+  // Loading / error render guards live at the BOTTOM of the hook section,
+  // right before the JSX return — see the comment there before moving them.
+
+  // Helper to safely render text
+  const safeStr = (val: any) => (typeof val === 'string' ? val : val !== null && val !== undefined ? String(val) : "");
+
+  // exam is null while loading or after a failed fetch (the render guards now
+  // sit below the hooks), so every derivation here has to be null-safe.
+  const questionsRaw = exam?.exam_questions || (exam as any)?.examQuestions || (exam as any)?.questions || [];
+  // Determine if questionsRaw is a plain Question array (no pivot metadata)
+  const firstRaw = (questionsRaw as any[])[0];
+  const isPlainQuestionArray = questionsRaw.length > 0 &&
+    firstRaw &&
+    firstRaw.question_id === undefined &&
+    firstRaw.id !== undefined &&
+    firstRaw.question_text !== undefined;
+  // Ensure each item has order_number for sorting; map plain questions to pivot-like shape
+  const questions: Array<ExamQuestionReference & { question: Question }> = isPlainQuestionArray
+    ? (questionsRaw as any[]).map((q: any) => ({
+        question: q,
+        question_id: q.id,
+        id: q.pivot?.id || q.id,
+        order_number: q.pivot?.order_number ?? q.order_number ?? 0,
+        points: q.pivot?.points ?? q.points ?? 0,
+      }))
+    : (questionsRaw as any[]).map((item: any) => {
+        // Some API responses embed the question fields directly on the pivot item
+        // instead of nesting them inside a `.question` property. Detect and fix that.
+        let q = item.question;
+        if (!q && item.question_text) {
+          // question fields are flat on the item — lift them into .question
+          const { id, question_id, order_number, points, exam_id: _eid, ...rest } = item;
+          q = { id: question_id ?? id, ...rest };
+        }
+        // If question exists but options are at the top level (some APIs return this)
+        if (q && (!Array.isArray(q.options) || q.options.length === 0) && Array.isArray(item.options) && item.options.length > 0) {
+          q = { ...q, options: item.options };
+        }
+        return { ...item, question: q };
+      }) as Array<ExamQuestionReference & { question: Question }>;
+
+  // Sorting and Pagination logic
+  const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
+  // Precompute a question-id → index map so the render loop is O(1) per question instead of O(n²) findIndex
+  const questionIndexMap = new Map<number, number>();
+  sortedQuestions.forEach((q, i) => {
+    questionIndexMap.set(q.question_id || q.question?.id || 0, i + 1);
+  });
+  const totalPages = Math.ceil(sortedQuestions.length / itemsPerPage);
+  const paginatedQuestions = sortedQuestions.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const handlePageChange = (newPage: number) => {
+    setCurrentPage(newPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Seed quality labels locally so "Missing Explanation" etc. render
+  // immediately — the async AI readiness analysis (qualityAnalysisIds effect)
+  // refines the same map afterward, and manual re-analysis still overrides.
+  const localQualityMap = useMemo(() => {
+    const map: Record<number, { is_complete: boolean; labels: { type: string; label: string }[] }> = {};
+    for (const eq of sortedQuestions) {
+      const qId = eq.question_id || eq.question?.id;
+      const q = eq.question;
+      if (!qId || !q) continue;
+      const labels: { type: string; label: string }[] = [];
+      const hasCorrectAnswer = checkHasCorrectAnswer(q);
+      const hasExplanation = !!q.explanation && String(q.explanation).trim().length > 0;
+      if (!hasCorrectAnswer) labels.push({ type: "missing_correct_answer", label: "Missing Answer" });
+      if (!hasExplanation) labels.push({ type: "missing_explanation", label: "Missing Explanation" });
+      map[qId] = { is_complete: labels.length === 0, labels };
+    }
+    return map;
+  }, [sortedQuestions]);
+
+  // Effective quality view: local seed as base, async AI-readiness results
+  // override per question once they arrive (richer label set).
+  const effectiveQualityMap = useMemo(
+    () => ({ ...localQualityMap, ...(qualityMap as Record<number, { is_complete: boolean; labels: { type: string; label: string }[] }> | {} as Record<number, never>) }),
+    [localQualityMap, qualityMap]
+  );
+
+  // ── Render guards ──────────────────────────────────────────────────────────────────────
+  // These MUST stay below every hook in this component. They used to sit above
+  // the two useMemo()s above, so the first render (loading=true) returned early
+  // with N hooks and the very next render ran N+2 — React threw #310 ("Rendered
+  // more hooks than during the previous render") and the route error boundary
+  // replaced the whole page with "Something Went Wrong".
+
   if (loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
@@ -1148,44 +1439,6 @@ export default function ExamQuestionsViewPage() {
     );
   }
 
-  // Normalize exam questions into a consistent shape with order_number
-  const questionsRaw = exam.exam_questions || (exam as any).examQuestions || (exam as any).questions || [];
-  // Determine if questionsRaw is a plain Question array (no pivot metadata)
-  const firstRaw = (questionsRaw as any[])[0];
-  const isPlainQuestionArray = questionsRaw.length > 0 &&
-    firstRaw && 
-    firstRaw.question_id === undefined && 
-    firstRaw.id !== undefined && 
-    firstRaw.question_text !== undefined;
-  // Ensure each item has order_number for sorting; map plain questions to pivot-like shape
-  const questions: Array<ExamQuestionReference & { question: Question }> = isPlainQuestionArray
-    ? (questionsRaw as any[]).map((q: any) => ({
-        question: q,
-        question_id: q.id,
-        id: q.pivot?.id || q.id,
-        order_number: q.pivot?.order_number ?? 0,
-        points: q.pivot?.points ?? 0,
-      }))
-    : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
-
-  // Sorting and Pagination logic
-  const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
-  // Precompute a question-id → index map so the render loop is O(1) per question instead of O(n²) findIndex
-  const questionIndexMap = new Map<number, number>();
-  sortedQuestions.forEach((q, i) => {
-    questionIndexMap.set(q.question_id || q.question?.id || 0, i + 1);
-  });
-  const totalPages = Math.ceil(sortedQuestions.length / itemsPerPage);
-  const paginatedQuestions = sortedQuestions.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
-
-  const handlePageChange = (newPage: number) => {
-    setCurrentPage(newPage);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -1196,7 +1449,7 @@ export default function ExamQuestionsViewPage() {
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-census-ink">{exam.exam_title}</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-census-ink">{typeof exam.exam_title === 'string' ? exam.exam_title : String(exam.exam_title || "")}</h1>
               <p className="text-[#78716C]">Manage questions for this exam</p>
             </div>
           </div>
@@ -1213,7 +1466,7 @@ export default function ExamQuestionsViewPage() {
               <Plus className="mr-2 h-4 w-4" />
               Add Question
             </Button>
-            <Badge variant="outline" className="capitalize">{exam.exam_mode?.name || "Exam"}</Badge>
+            <Badge variant="outline" className="capitalize">{typeof exam.exam_mode?.name === 'string' ? exam.exam_mode.name : (exam.exam_mode?.name ? String(exam.exam_mode.name) : "Exam")}</Badge>
             <Badge variant="secondary">{questions.length} Questions</Badge>
           </div>
         </div>
@@ -1248,12 +1501,12 @@ export default function ExamQuestionsViewPage() {
             )}
             Analyze Quality
           </Button>
-          {Object.keys(qualityMap).length > 0 && (
+          {Object.keys(effectiveQualityMap).length > 0 && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleFillAllMissing}
-                disabled={fillingMissing || Object.values(qualityMap).every((q) => q.is_complete)}
+                disabled={fillingMissing || Object.values(effectiveQualityMap).every((q) => q.is_complete)}
                 className="h-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"
               >
                 {fillingMissing ? (
@@ -1261,7 +1514,7 @@ export default function ExamQuestionsViewPage() {
                 ) : (
                   <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                 )}
-                Fill All Missing ({Object.values(qualityMap).filter((q) => !q.is_complete).length})
+                Fill All Missing ({Object.values(effectiveQualityMap).filter((q) => !q.is_complete).length})
               </Button>
             )}
           {/* Inherit curriculum from exam */}
@@ -1375,7 +1628,7 @@ export default function ExamQuestionsViewPage() {
                           const qId = eq.question_id || question.id || 0;
                           const isDeleting = deletingId === eq.id;
                           const globalIndex = questionIndexMap.get(eq.question_id || question.id || 0) ?? 0;
-                          const correctOption = question.options?.find(o => o.is_correct);
+                          const correctOption = question.options?.find((o, optIdx) => isOptionCorrect(o, optIdx, question));
 
                           return (
                             <div key={eq.id} className={cn("flex flex-col gap-2 p-3 rounded-lg border border-stone-200/70 bg-stone-100/60 transition-colors hover:border-stone-300", isDeleting && "opacity-50 pointer-events-none")}>
@@ -1388,7 +1641,7 @@ export default function ExamQuestionsViewPage() {
                                   <p className="text-sm text-census-ink"><MathText>{question.question_text}</MathText></p>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
-                                  {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                  {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-purple-600 hover:text-purple-700 hover:bg-purple-50" onClick={() => handleFillSingle(qId)} disabled={fillingQuestionId === qId}>
                                       {fillingQuestionId === qId ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
                                     </Button>
@@ -1404,9 +1657,9 @@ export default function ExamQuestionsViewPage() {
                                 </div>
                               )}
                                {/* Quality labels for matching */}
-                               {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                               {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                  <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
-                                   {qualityMap[qId].labels.map((label) => (
+                                   {effectiveQualityMap[qId].labels.map((label) => (
                                      <Badge
                                        key={label.type}
                                        variant="outline"
@@ -1427,31 +1680,31 @@ export default function ExamQuestionsViewPage() {
                                )}
                                {/* Metadata badges for matching */}
                                <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
-                                 {(question as any).course && (
-                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-teal-600 bg-teal-50 border-teal-200">
-                                     <FolderOpen className="h-2 w-2 mr-0.5" />{(question as any).course.name}
-                                   </Badge>
-                                 )}
-                                 {(question as any).course?.departments?.[0] && (
-                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-cyan-600 bg-cyan-50 border-cyan-200">
-                                     {(question as any).course.departments[0].name}
-                                   </Badge>
-                                 )}
-                                 {(question as any).knowledge_domain && (
-                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-indigo-600 bg-indigo-50 border-indigo-200">
-                                     <Network className="h-2 w-2 mr-0.5" />{(question as any).knowledge_domain}
-                                   </Badge>
-                                 )}
-                                 {(question as any).bloom_level && (
-                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-violet-600 bg-violet-50 border-violet-200">
-                                     <Brain className="h-2 w-2 mr-0.5" />{(question as any).bloom_level}
-                                   </Badge>
-                                 )}
-                                 {(question as any).sub_topic && (
-                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-purple-600 bg-purple-50 border-purple-200">
-                                     {(question as any).sub_topic.name || (question as any).sub_topic.topic_name}
-                                   </Badge>
-                                 )}
+                                  {(question as any).course && (
+                                    <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-teal-600 bg-teal-50 border-teal-200">
+                                      <FolderOpen className="h-2 w-2 mr-0.5" />{safeStr((question as any).course.name)}
+                                    </Badge>
+                                  )}
+                                  {(question as any).course?.departments?.[0] && (
+                                    <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-cyan-600 bg-cyan-50 border-cyan-200">
+                                      {safeStr((question as any).course.departments[0].name)}
+                                    </Badge>
+                                  )}
+                                  {(question as any).knowledge_domain && (
+                                    <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-indigo-600 bg-indigo-50 border-indigo-200">
+                                      <Network className="h-2 w-2 mr-0.5" />{safeStr((question as any).knowledge_domain)}
+                                    </Badge>
+                                  )}
+                                  {(question as any).bloom_level && (
+                                    <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-violet-600 bg-violet-50 border-violet-200">
+                                      <Brain className="h-2 w-2 mr-0.5" />{safeStr((question as any).bloom_level)}
+                                    </Badge>
+                                  )}
+                                  {(question as any).sub_topic && (
+                                    <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-purple-600 bg-purple-50 border-purple-200">
+                                      {safeStr((question as any).sub_topic.name || (question as any).sub_topic.topic_name)}
+                                    </Badge>
+                                  )}
                                  </div>
                                 <div className="ml-7 mt-2">
                                   <VisualizationPanel
@@ -1503,21 +1756,21 @@ export default function ExamQuestionsViewPage() {
                                     {question.topic && (<span className="inline-flex items-center gap-1 text-xs text-[#78716C]"><BookOpen className="h-3 w-3" />{question.topic.topic_name}</span>)}
                                     {(question as any).course && (
                                       <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-teal-600 bg-teal-50 border-teal-200">
-                                        <FolderOpen className="h-2.5 w-2.5 mr-0.5" />{(question as any).course.name}
+                                        <FolderOpen className="h-2.5 w-2.5 mr-0.5" />{safeStr((question as any).course.name)}
                                       </Badge>
                                     )}
                                     {(question as any).course?.departments?.[0] && (
                                       <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-cyan-600 bg-cyan-50 border-cyan-200">
-                                        {(question as any).course.departments[0].name}
+                                        {safeStr((question as any).course.departments[0].name)}
                                       </Badge>
                                     )}
-                                    <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">{(question.question_type || "").replace("_", " ")}</Badge>
+                                    <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">{safeStr((question.question_type || "").replace("_", " "))}</Badge>
                                     {diffConfig && (<Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diffConfig.color)}><BarChart3 className="h-2.5 w-2.5 mr-0.5" />{diffConfig.label}{correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}</Badge>)}
 
                                     {/* Quality labels */}
-                                    {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                    {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                       <div className="flex flex-wrap items-center gap-1 ml-1">
-                                        {qualityMap[qId].labels.map((label) => (
+                                        {effectiveQualityMap[qId].labels.map((label) => (
                                           <Badge
                                             key={label.type}
                                             variant="outline"
@@ -1536,26 +1789,26 @@ export default function ExamQuestionsViewPage() {
                                         ))}
                                       </div>
                                     )}
-                                    {qualityMap[qId] && qualityMap[qId].is_complete && (
+                                    {effectiveQualityMap[qId] && effectiveQualityMap[qId].is_complete && (
                                       <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-emerald-600 bg-emerald-50 border-emerald-200">
                                         <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Complete
                                       </Badge>
                                     )}
-                                    {(question as any).knowledge_domain && (
-                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-indigo-600 bg-indigo-50 border-indigo-200">
-                                        <Network className="h-2.5 w-2.5 mr-0.5" />{(question as any).knowledge_domain}
-                                      </Badge>
-                                    )}
-                                    {(question as any).bloom_level && (
-                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-violet-600 bg-violet-50 border-violet-200">
-                                        <Brain className="h-2.5 w-2.5 mr-0.5" />{(question as any).bloom_level}
-                                      </Badge>
-                                    )}
-                                    {(question as any).sub_topic && (
-                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-purple-600 bg-purple-50 border-purple-200">
-                                        {(question as any).sub_topic.name || (question as any).sub_topic.topic_name}
-                                      </Badge>
-                                    )}
+                                      {(question as any).knowledge_domain && (
+                                        <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-indigo-600 bg-indigo-50 border-indigo-200">
+                                          <Network className="h-2.5 w-2.5 mr-0.5" />{safeStr((question as any).knowledge_domain)}
+                                        </Badge>
+                                      )}
+                                      {(question as any).bloom_level && (
+                                        <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-violet-600 bg-violet-50 border-violet-200">
+                                          <Brain className="h-2.5 w-2.5 mr-0.5" />{safeStr((question as any).bloom_level)}
+                                        </Badge>
+                                      )}
+                                      {(question as any).sub_topic && (
+                                        <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-purple-600 bg-purple-50 border-purple-200">
+                                          {safeStr((question as any).sub_topic.name || (question as any).sub_topic.topic_name)}
+                                        </Badge>
+                                      )}
                                     {question.points != null && question.points > 0 && (
                                       <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-[#57534E] bg-stone-100/60 border-stone-200">
                                         {question.points} pts
@@ -1565,7 +1818,7 @@ export default function ExamQuestionsViewPage() {
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 flex-shrink-0">
-                                {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                   <Button variant="outline" size="sm" className="h-8 px-2.5 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200" onClick={() => handleFillSingle(qId)} disabled={fillingQuestionId === qId}>
                                     {fillingQuestionId === qId ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1" />}
                                     {fillingQuestionId === qId ? "Filling..." : "Fill"}
@@ -1582,16 +1835,26 @@ export default function ExamQuestionsViewPage() {
                             {question.question_image && (<div className="px-4 pb-2"><div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-stone-200"><img src={question.question_image} alt="Question" className="h-full w-full object-contain" /></div></div>)}
                             {question.options && question.options.length > 0 && (
                               <div className="px-4 pb-3"><div className="space-y-1.5">
-                                {question.options.map((opt: QuestionOption, optIdx: number) => (
-                                  <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", opt.is_correct ? "bg-green-50 border border-green-200" : "bg-stone-100/60 border border-transparent")}>
-                                    {opt.is_correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-stone-300 text-[10px] font-medium text-[#A8A29E]">{String.fromCharCode(65 + optIdx)}</span>}
-                                    <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-[#57534E]")}><MathText>{opt.option_text}</MathText></span>
-                                    {opt.is_correct && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">&#10003; Correct</span>}
-                                  </div>
-                                ))}
+                                {question.options.map((opt: QuestionOption, optIdx: number) => {
+                                  const correct = isOptionCorrect(opt, optIdx, question);
+                                  return (
+                                    <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", correct ? "bg-green-50 border border-green-200" : "bg-stone-100/60 border border-transparent")}>
+                                      {correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-stone-300 text-[10px] font-medium text-[#A8A29E]">{String.fromCharCode(65 + optIdx)}</span>}
+                                      <span className={cn(correct ? "text-green-800 font-medium" : "text-[#57534E]")}><MathText>{opt.option_text}</MathText></span>
+                                      {correct && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">&#10003; Correct</span>}
+                                    </div>
+                                  );
+                                })}
                               </div></div>
                             )}
-                            {(!question.options || question.options.length === 0) && question.answer && (<div className="px-4 pb-3"><div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /><span className="text-green-800 font-medium">Answer: {question.answer}</span></div></div>)}
+                            {question.answer && (!question.options || question.options.length === 0 || !question.options.some((o, optIdx) => isOptionCorrect(o, optIdx, question))) && (
+                              <div className="px-4 pb-3">
+                                <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
+                                  <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
+                                  <span className="text-green-800 font-medium">Answer Key: {question.answer}</span>
+                                </div>
+                              </div>
+                            )}
                             {question.explanation && (<div className="px-4 pb-3"><div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-[#57534E]"><HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" /><span>{question.explanation}</span></div></div>)}
                             <div className="px-4 pb-3">
                               <VisualizationPanel

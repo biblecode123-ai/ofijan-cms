@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { adminApi, universityApi, departmentApi } from "@/lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { adminApi, studyAdminApi, universityApi, departmentApi } from "@/lib/api";
+import { fmtDuration } from "@/lib/study-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -122,6 +123,9 @@ export default function StudentEngagementPage() {
   const [uniSearch, setUniSearch] = useState("");
   const [deptSort, setDeptSort] = useState("active_students");
   const [uniSort, setUniSort] = useState("active_students");
+
+  // ---- tabs ----
+  const [activeTab, setActiveTab] = useState<"overview" | "study">("overview");
 
   // ---- ui state ----
   const [loading, setLoading] = useState(true);
@@ -346,12 +350,33 @@ export default function StudentEngagementPage() {
           </div>
         )}
 
+        {/* ============ Tabs ============ */}
+        <div className="flex gap-1 border-b border-[#E7E5E4]">
+          {([
+            { key: "overview" as const, label: "Overview" },
+            { key: "study" as const, label: "Study" },
+          ]).map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`border-b-2 px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors ${
+                activeTab === tab.key
+                  ? "border-[#166534] text-[#166534]"
+                  : "border-transparent text-[#78716C] hover:text-[#1C1917]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
         {/* ============ Body ============ */}
-        {loading && !summary ? (
-          <div className="flex items-center justify-center py-24 text-[#78716C]">
-            <Loader2 className="h-7 w-7 animate-spin" />
-          </div>
-        ) : (
+        {activeTab === "overview" && (
+          loading && !summary ? (
+            <div className="flex items-center justify-center py-24 text-[#78716C]">
+              <Loader2 className="h-7 w-7 animate-spin" />
+            </div>
+          ) : (
           <>
             {/* ---- Hero trio ---- */}
             <section className="grid grid-cols-1 gap-px border border-[#E7E5E4] bg-[#E7E5E4] sm:grid-cols-3">
@@ -442,7 +467,10 @@ export default function StudentEngagementPage() {
               loading={tablesLoading}
             />
           </>
-        )}
+        ))}
+
+        {/* ============ Study Tab ============ */}
+        {activeTab === "study" && <StudyTimeTab filterParams={filterParams} />}
       </div>
     </div>
   );
@@ -581,6 +609,114 @@ function FeatureBars({ features }: { features: FeatureRow[] }) {
     </div>
   );
 }
+
+/* ============================ study time tab ============================ */
+
+function StudyTimeTab({ filterParams }: { filterParams: Record<string, string> }) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const prevParams = useRef("");
+
+  useEffect(() => {
+    const key = JSON.stringify(filterParams);
+    if (key === prevParams.current && data) return;
+    prevParams.current = key;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await studyAdminApi.getStudyTime(filterParams);
+        if (!cancelled) setData((res as any)?.data ?? res);
+      } catch (err: any) {
+        if (!cancelled) setError(err?.message || "Failed to load study time analytics.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [filterParams.period, filterParams.start_date, filterParams.end_date, filterParams.department_id]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24 text-[#78716C]">
+        <Loader2 className="h-7 w-7 animate-spin" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center gap-2 border border-[#9F1239] bg-[#FDF2F4] p-3 text-sm text-[#9F1239]">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        {error}
+      </div>
+    );
+  }
+
+  const totals = data?.totals ?? { total_active_seconds: 0, total_notes_completed: 0, avg_session_seconds: 0, departments_with_activity: 0 };
+  const depts = data?.departments ?? [];
+
+  return (
+    <div className="space-y-6">
+      {/* Summary cards */}
+      <section className="grid grid-cols-1 gap-px border border-[#E7E5E4] bg-[#E7E5E4] sm:grid-cols-3">
+        <figure className="bg-white p-6">
+          <figcaption className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">Total active study time</figcaption>
+          <dd className="mt-3 font-mono text-3xl font-medium tabular-nums md:text-4xl">{fmtDuration(totals.total_active_seconds)}</dd>
+        </figure>
+        <figure className="bg-white p-6">
+          <figcaption className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">Avg. session duration</figcaption>
+          <dd className="mt-3 font-mono text-3xl font-medium tabular-nums md:text-4xl">{fmtDuration(totals.avg_session_seconds)}</dd>
+        </figure>
+        <figure className="bg-white p-6">
+          <figcaption className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">Notes completed</figcaption>
+          <dd className="mt-3 font-mono text-3xl font-medium tabular-nums md:text-4xl">{fmt(totals.total_notes_completed)}</dd>
+        </figure>
+      </section>
+
+      {/* Department breakdown table */}
+      <section className="border border-[#E7E5E4] bg-white">
+        <header className="border-b border-[#E7E5E4] px-6 py-4">
+          <h2 className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#1C1917]">Study Time by Department</h2>
+          <p className="mt-1 font-mono text-[10px] text-[#78716C]">
+            {totals.departments_with_activity} departments with activity in this period
+          </p>
+        </header>
+        <div className="px-6 py-2">
+          {depts.length === 0 ? (
+            <p className="py-10 text-center text-sm text-[#78716C]">No reading sessions in this period.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full font-mono text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#1C1917] text-left text-[10px] uppercase tracking-[0.14em] text-[#78716C]">
+                    <th className="py-2 pr-3 font-medium">Department</th>
+                    <th className="py-2 pr-3 text-right font-medium">Active study time</th>
+                    <th className="py-2 pr-3 text-right font-medium">Avg. session</th>
+                    <th className="py-2 pr-3 text-right font-medium">Notes completed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {depts.map((d: any) => (
+                    <tr key={d.dept_id} className="border-b border-[#F5F5F4] hover:bg-[#FAF9F6]">
+                      <td className="py-2.5 pr-3 max-w-[16rem] truncate font-sans text-[13px] text-[#1C1917]">{d.dept_name}</td>
+                      <td className="py-2.5 pr-3 text-right font-medium tabular-nums text-[#166534]">{fmtDuration(d.total_active_seconds)}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-[#57534E]">{fmtDuration(d.avg_session_seconds)}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-[#57534E]">{fmt(d.notes_completed)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 
 /* ============================ ledger table ============================ */
 

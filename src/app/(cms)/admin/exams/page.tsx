@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examModeApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
 import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
@@ -43,7 +43,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X, Download, FileDown } from "lucide-react";
 
 // recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
 const QuestionCountBarChart = dynamic(
@@ -119,10 +119,17 @@ const [examStats, setExamStats] = useState<any>(null);
   const [bulkPointsPerQ, setBulkPointsPerQ] = useState<string>("keep");
   const [bulkShuffle, setBulkShuffle] = useState<"keep" | "true" | "false">("keep");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  // Bulk delete runs off the same selection as the bulk editor, but has its own
+  // busy flag so a slow delete can never be mistaken for an in-flight update.
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   // Per-row quick actions: audience toggle + Academic Year quick edit.
   const [togglingAudienceId, setTogglingAudienceId] = useState<number | null>(null);
   const [yearEditId, setYearEditId] = useState<number | null>(null);
+
+  // Quiz-section state: leagues for the picker. Backend enforces every rule —
+  // the CMS only edits honestly.
+  const [leagues, setLeagues] = useState<{ id: number; name: string }[]>([]);
   const [yearDraft, setYearDraft] = useState("");
   // Edit-dialog academic year (date picker that derives "YYYY/YYYY+1").
   const [editAcademicYearDate, setEditAcademicYearDate] = useState("");
@@ -200,7 +207,12 @@ const [examStats, setExamStats] = useState<any>(null);
   // Edit exam dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
+  // Whether the exam being edited is quiz-category (drives the quiz section).
+  const editingExamIsQuiz =
+    editingExam != null &&
+    (categories.find((c: ExamCategory) => c.id === editingExam.category_id)?.slug || "").toLowerCase() === "quiz";
   const [isUpdating, setIsUpdating] = useState(false);
+  const [examModes, setExamModes] = useState<ExamMode[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
 
   // Best-effort question count for an exam: prefer an enriched count, then the
@@ -283,33 +295,46 @@ const [examStats, setExamStats] = useState<any>(null);
     [exams]
   );
 
-  // Fetch departments for edit dialog
+  // Fetch leagues once for the edit dialog's quiz-section picker.
   useEffect(() => {
-    const fetchDepartments = async () => {
+    quizEngineAdminApi.getLeagues()
+      .then((res: any) => {
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+        setLeagues(list.map((l: any) => ({ id: l.id, name: l.name })));
+      })
+      .catch(() => setLeagues([])); // dialog degrades to no-league picker
+  }, []);
+
+  // Fetch departments and modes for edit dialog
+  useEffect(() => {
+    const fetchMetadata = async () => {
       try {
-        const data: any = await departmentApi.getAllSimple();
-        const list = Array.isArray(data) ? data : (data?.data && Array.isArray(data.data) ? data.data : []);
-        setDepartments(list);
-      } catch {
-        try {
-          const fallback = await departmentApi.getAll();
-          setDepartments(Array.isArray(fallback) ? fallback : []);
-        } catch (fbErr) {
-          console.warn("Failed to fetch departments for edit dialog", fbErr);
-        }
+        const [deptData, modeData] = await Promise.all([
+          departmentApi.getAllSimple(),
+          examModeApi.getAll(),
+        ]);
+        
+        const deptList = Array.isArray(deptData) ? deptData : (deptData?.data && Array.isArray(deptData.data) ? deptData.data : []);
+        setDepartments(deptList);
+        
+        const modeList = Array.isArray(modeData) ? modeData : (modeData?.data && Array.isArray(modeData.data) ? modeData.data : []);
+        setExamModes(modeList);
+      } catch (err) {
+        console.warn("Failed to fetch metadata for edit dialog", err);
       }
     };
-    fetchDepartments();
+    fetchMetadata();
   }, []);
 
   // Fetch the question corpus once — powers the department-clustered view's
   // per-exam question-metadata breakdown (explanation, answer, topic, …).
   useEffect(() => {
     questionApi
-      .getAll()
+      .getAllNoPagination()
       .then((data) => {
-        const list = Array.isArray(data) ? data : (data as any)?.data ?? [];
-        setQuestions(Array.isArray(list) ? list : []);
+        console.log("[Debug] Fetched questions:", data.length);
+        if (data.length > 0) console.log("[Debug] Sample question:", data[0]);
+        setQuestions(Array.isArray(data) ? data : []);
       })
       .catch((err) => console.warn("Failed to fetch questions for department clustering", err));
   }, []);
@@ -581,24 +606,30 @@ const [examStats, setExamStats] = useState<any>(null);
       const results = await Promise.allSettled(
         ids.map((id) => {
           const exam = exams.find((e) => e.id === id);
-          const payload: any = {
-            ...exam,
-            // Spread the whole exam (matching the edit-dialog pattern) and then
-            // override exactly the fields the admin selected below. A "keep"
-            // branch maps back to the exam's existing value.
-            department_id: departmentId === "keep" ? exam?.department_id : departmentId === "none" ? null : Number(departmentId),
-            category_id: categoryId === "keep" ? exam?.category_id : Number(categoryId),
-            is_active: active === "keep" ? exam?.is_active : active === "true",
-            audience: audience === "keep" ? exam?.audience : (audience as Exam["audience"]),
-            total_time: totalTime === "keep" ? exam?.total_time : parsedTotalTime,
-            description: description === "keep" ? exam?.description : description,
-            password: password === "keep" ? exam?.password : password,
-            academic_year: academicYear === "keep" ? exam?.academic_year : academicYear,
-            passing_percentage: passingPct === "keep" ? exam?.passing_percentage : parsedPassing,
-            points_per_question: pointsPerQ === "keep" ? exam?.points_per_question : parsedPoints,
-            shuffle_questions: shuffle === "keep" ? (exam as any)?.shuffle_questions : shuffle === "true",
-          };
-          return examApi.update(id, payload);
+            const payload: any = {
+              ...exam,
+              // Spread the whole exam (matching the edit-dialog pattern) and then
+              // override exactly the fields the admin selected below. A "keep"
+              // branch maps back to the exam's existing value.
+              department_id: departmentId === "keep" ? exam?.department_id : departmentId === "none" ? null : Number(departmentId),
+              category_id: categoryId === "keep" ? exam?.category_id : Number(categoryId),
+              is_active: active === "keep" ? exam?.is_active : active === "true",
+              audience: audience === "keep" ? exam?.audience : (audience as Exam["audience"]),
+              total_time: totalTime === "keep" ? exam?.total_time : parsedTotalTime,
+              description: description === "keep" ? exam?.description : description,
+              password: password === "keep" ? exam?.password : password,
+              academic_year: academicYear === "keep" ? exam?.academic_year : academicYear,
+              passing_percentage: passingPct === "keep" ? exam?.passing_percentage : parsedPassing,
+              points_per_question: pointsPerQ === "keep" ? exam?.points_per_question : parsedPoints,
+              shuffle_questions: shuffle === "keep" ? (exam as any)?.shuffle_questions : shuffle === "true",
+            };
+            // Ensure problematic nested objects are not sent to the backend
+            payload.exam_mode = null;
+            payload.category = null;
+            payload.department = null;
+            
+            return examApi.update(id, payload);
+
         })
       );
 
@@ -641,6 +672,41 @@ const [examStats, setExamStats] = useState<any>(null);
     setBulkPassingPct("keep");
     setBulkPointsPerQ("keep");
     setBulkShuffle("keep");
+  };
+
+  // Bulk delete — same lifecycle as the bulk editor: stale selections are
+  // dropped first (they'd otherwise resolve as fake successes), each delete is
+  // settled independently so one locked exam can't hide the rest, and the
+  // selection is only cleared once the refetch is on its way.
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0 || isBulkDeleting) return;
+
+    const ids = Array.from(selectedIds).filter((id) => exams.some((e) => e.id === id));
+    if (ids.length === 0) {
+      toast.error("No selected exams are available");
+      resetBulkFields();
+      return;
+    }
+
+    setIsBulkDeleting(true);
+    try {
+      const results = await Promise.allSettled(ids.map((id) => examApi.delete(id)));
+
+      let successCount = 0;
+      let failCount = 0;
+      results.forEach((r) => {
+        if (r.status === "fulfilled") successCount++;
+        else failCount++;
+      });
+
+      if (successCount > 0) toast.success(`Deleted ${successCount} exam(s)`);
+      if (failCount > 0) toast.error(`Failed to delete ${failCount} exam(s)`);
+
+      resetBulkFields();
+      if (successCount > 0) refetch(); // Refresh context data after deletion
+    } finally {
+      setIsBulkDeleting(false);
+    }
   };
 
   // Field config for the shared BulkSelectionBar.
@@ -702,7 +768,7 @@ const [examStats, setExamStats] = useState<any>(null);
       label: "Academic Year",
       keepValue: "keep",
       keepLabel: "Don't change",
-      options: yearOptions.map((y) => ({ value: y, label: y })),
+      options: yearFilterOptions.map((y) => ({ value: y.value, label: y.label })),
     },
     {
       key: "passing_percentage",
@@ -773,20 +839,35 @@ const [examStats, setExamStats] = useState<any>(null);
       return;
     }
 
-    try {
+    // Quiz availability window must be chronological (the backend validates
+    // this too via after_or_equal — fail fast client-side for UX).
+    if (
+      editingExam.active_from &&
+      editingExam.active_until &&
+      new Date(editingExam.active_until).getTime() < new Date(editingExam.active_from).getTime()
+    ) {
+      toast.error("'Available Until' must be after 'Available From'.");
+      return;
+    }
+
+      try {
       setIsUpdating(true);
-      await examApi.update(editingExam.id, {
+      
+      const payload: any = {
         ...editingExam,
-        // Normalize an empty department to null so dept_id can stay nullable
         department_id: editingExam.department_id ? Number(editingExam.department_id) : null,
-        // Normalize whitespace/casing defensively even though the dialog only
-        // offers canonical labels — an exam fetched with a legacy variant
-        // ("2013 ec") would otherwise be re-saved verbatim.
         ...(editingExam.academic_year != null
           ? { academic_year: normalizeAcademicYearInput(editingExam.academic_year) }
           : {}),
-      });
+      };
+      // Ensure problematic nested objects are not sent to the backend
+      payload.exam_mode = null;
+      payload.category = null;
+      payload.department = null;
+
+      await examApi.update(editingExam.id, payload);
       toast.success("Exam updated successfully!");
+
       setIsEditDialogOpen(false);
       setEditingExam(null);
       refetch(); // Refresh context data after update
@@ -807,6 +888,77 @@ const [examStats, setExamStats] = useState<any>(null);
     } catch (err) {
       toast.error("Failed to delete exam");
     }
+  };
+
+  const handleExportQuestions = async () => {
+    try {
+      const params: { exam_ids?: number[] } = {};
+      if (selectedIds.size > 0) {
+        params.exam_ids = Array.from(selectedIds);
+      }
+      
+      const countLabel = selectedIds.size > 0 ? `${selectedIds.size} selected exam(s)` : "all exams";
+      toast.loading(`Exporting ${countLabel} in JSON format...`, { id: "export-exams" });
+      const data = await examApi.export(params);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ofijan_exams_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Exams exported in JSON format successfully", { id: "export-exams" });
+    } catch (err) {
+      toast.error("Failed to export exams in JSON format", { id: "export-exams" });
+    }
+  };
+
+  const handleExportSingleExam = async (exam: Exam) => {
+    try {
+      toast.loading(`Exporting "${exam.exam_title}" in JSON format...`, { id: `export-${exam.id}` });
+      const data = await examApi.export({ exam_ids: [exam.id] });
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const cleanTitle = (exam.exam_title || `exam_${exam.id}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+      a.download = `${cleanTitle}_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported "${exam.exam_title}" in JSON format`, { id: `export-${exam.id}` });
+    } catch (err) {
+      toast.error(`Failed to export "${exam.exam_title}"`, { id: `export-${exam.id}` });
+    }
+  };
+
+  const handleImportUpdate = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    try {
+      await examApi.applyUpdate(file);
+      toast.success("Exams updated successfully");
+      refetch();
+    } catch (err) {
+      toast.error("Failed to update exams");
+    }
+    e.target.value = '';
+  };
+
+  const handleImport = () => { console.warn("handleImport called"); };
+
+  const handleCreateFromJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    try {
+      await examApi.createNew(file);
+      toast.success("Exam created successfully");
+      refetch();
+    } catch (err) {
+      toast.error("Failed to create exam");
+    }
+    e.target.value = '';
   };
 
   const handleCreateExam = async (e: React.FormEvent) => {
@@ -873,7 +1025,68 @@ const [examStats, setExamStats] = useState<any>(null);
     }
   };
 
+  const handleUploadUpdate = async (exam: Exam, file: File) => {
+    toast.loading(`Updating "${exam.exam_title}"...`, { id: `update-${exam.id}` });
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const data = JSON.parse(event.target?.result as string);
+        // Basic validation: ensure the uploaded file has an ID that matches the exam.
+        // Assuming the exported JSON structure has an 'id' field at the top level
+        // or inside an 'exam' wrapper. Based on the export code, it seems the backend
+        // returns the full exam data structure.
+        const examId = data.id || data.exam?.id;
+        if (examId !== exam.id) {
+          toast.error("The uploaded file does not correspond to this exam.", { id: `update-${exam.id}` });
+          return;
+        }
+
+        // Proceed with update
+        await examApi.applyUpdate(file);
+        toast.success(`Exam "${exam.exam_title}" updated successfully`, { id: `update-${exam.id}` });
+        refetch();
+      } catch (e) {
+        toast.error("Invalid JSON file or update failed", { id: `update-${exam.id}` });
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const columns: Column<Exam>[] = [
+    {
+      key: "actions",
+      header: "Actions",
+      render: (e) => (
+        <div className="flex gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleExportSingleExam(e)}
+            title="Export Exam (JSON)"
+          >
+            <Download className="h-4 w-4" />
+          </Button>
+          <input
+            type="file"
+            id={`upload-${e.id}`}
+            className="hidden"
+            accept=".json"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) handleUploadUpdate(e, file);
+            }}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => document.getElementById(`upload-${e.id}`)?.click()}
+            title="Upload & Update Exam (JSON)"
+          >
+            <FileDown className="h-4 w-4" />
+          </Button>
+        </div>
+      ),
+    },
     {
       key: "select",
       header: (
@@ -911,12 +1124,16 @@ const [examStats, setExamStats] = useState<any>(null);
           const id = e.id;
           requestAnimationFrame(() => router.push(`/admin/exams/${id}/questions`));
         };
+        const stats = questionsByExam[e.id];
+        const needsRedMark = stats && stats.total > 0 && (stats.withExplanation === 0 || stats.withAnswer === 0);
+
         return (
         <button
           onClick={goToExam}
-          className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors"
+          className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors flex items-center"
         >
           {safeRender(e.exam_title)}
+          {needsRedMark && <span className="ml-2 text-red-500" title="Missing explanation or correct answer">●</span>}
         </button>
         );
       },
@@ -1026,20 +1243,6 @@ const [examStats, setExamStats] = useState<any>(null);
           {e.total_time} min
         </div>
       ),
-    },
-    {
-      key: "academic_year",
-      header: "Year",
-      render: (e) => {
-        const label = e.academic_year;
-        return label ? (
-          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
-            {label}
-          </span>
-        ) : (
-          <span className="text-xs text-slate-400">—</span>
-        );
-      },
     },
     {
       key: "questions",
@@ -1177,6 +1380,29 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
       </Tabs>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Button 
+          variant="outline" 
+          onClick={handleExportQuestions} 
+          disabled={selectedIds.size === 0}
+          className="flex items-center gap-1.5 font-medium border-slate-300 hover:bg-slate-50 text-slate-700 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Download className="h-4 w-4 text-indigo-600" />
+          Export JSON
+        </Button>
+        <Label className={`cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800 ${selectedIds.size === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}>
+          Update Existing Exams
+          <input type="file" className="hidden" disabled={selectedIds.size === 0} onChange={handleImportUpdate} />
+        </Label>
+        <Label className="cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800">
+          Create New Exam from JSON
+          <input type="file" className="hidden" onChange={handleCreateFromJSON} />
+        </Label>
+        <Button onClick={() => setIsCreateDialogOpen(true)}>
+          <Plus className="h-4 w-4 mr-2" />
+          Create New Exam
+        </Button>
+      </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
           {groupByDepartment
@@ -1192,8 +1418,7 @@ const [examStats, setExamStats] = useState<any>(null);
           value={yearFilter}
           onChange={(e) => setYearFilter(e.target.value)}
         >
-          <option value="">All Years</option>
-          <option value="__none__">No year set</option>
+          <option value="">All Years ({exams.length})</option>
           {yearFilterOptions.map((y) => (
             <option key={y.value} value={y.value}>{y.label}</option>
           ))}
@@ -1253,7 +1478,11 @@ const [examStats, setExamStats] = useState<any>(null);
         }}
         onApply={handleBulkUpdate}
         onClear={resetBulkFields}
+        onExport={handleExportQuestions}
         isApplying={isBulkUpdating}
+        onDelete={handleBulkDelete}
+        isDeleting={isBulkDeleting}
+        deleteLabel="Delete selected"
       />
 
       {/* Free-text inputs for the Description/Password "Set…" options — they
@@ -1291,7 +1520,7 @@ const [examStats, setExamStats] = useState<any>(null);
 
       {groupByDepartment ? (
         <ExamsByDepartment
-          exams={exams}
+          exams={filteredExams}
           departments={departments}
           categories={Array.isArray(categories) ? categories : []}
           activeCategoryId={activeTab === "all" ? null : Number(activeTab)}
@@ -1317,6 +1546,11 @@ const [examStats, setExamStats] = useState<any>(null);
             onEdit={handleEdit}
             onView={(e) => requestAnimationFrame(() => router.push(`/admin/exams/${e.id}/questions`))}
             actions={[
+              {
+                label: "Export JSON",
+                icon: Download,
+                onClick: (exam) => handleExportSingleExam(exam),
+              },
               {
                 label: "Full Edit",
                 icon: Edit,
@@ -1371,7 +1605,19 @@ const [examStats, setExamStats] = useState<any>(null);
                     id="edit_category"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                     value={editingExam.category_id}
-                    onChange={(e) => setEditingExam({ ...editingExam, category_id: Number(e.target.value) })}
+                    onChange={(e) => {
+                      const catId = Number(e.target.value);
+                      const cat = categories.find((c) => c.id === catId);
+                      const isReal = (cat?.name || cat?.category_name || '').toLowerCase() === 'real exam';
+                      
+                      const updates: any = { category_id: catId };
+                      if (isReal) {
+                        const realMode = examModes.find((m) => m.name === 'real_state');
+                        if (realMode) updates.exam_mode_id = realMode.id;
+                      }
+                      
+                      setEditingExam({ ...editingExam, ...updates });
+                    }}
                     required
                   >
                     <option value={0}>Select a category</option>
@@ -1437,6 +1683,56 @@ const [examStats, setExamStats] = useState<any>(null);
                   }
                   return null;
                 })()}
+
+                {editingExamIsQuiz && (
+                  <>
+                    <div className="grid gap-2">
+                      <Label htmlFor="edit_league_id">League (Optional)</Label>
+                      <select
+                        id="edit_league_id"
+                        className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                        value={editingExam.league_id ?? ""}
+                        onChange={(e) =>
+                          setEditingExam({
+                            ...editingExam,
+                            league_id: e.target.value === "" ? null : Number(e.target.value),
+                          })
+                        }
+                      >
+                        <option value="">No league</option>
+                        {leagues.map((l) => (
+                          <option key={l.id} value={l.id}>{l.name}</option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-slate-500">
+                        League points are earned only by active members of the attached league.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="grid gap-2">
+                        <Label htmlFor="edit_active_from">Available From</Label>
+                        <Input
+                          id="edit_active_from"
+                          type="datetime-local"
+                          value={editingExam.active_from ? editingExam.active_from.slice(0, 16) : ""}
+                          onChange={(e) => setEditingExam({ ...editingExam, active_from: e.target.value || null })}
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="edit_active_until">Available Until</Label>
+                        <Input
+                          id="edit_active_until"
+                          type="datetime-local"
+                          value={editingExam.active_until ? editingExam.active_until.slice(0, 16) : ""}
+                          onChange={(e) => setEditingExam({ ...editingExam, active_until: e.target.value || null })}
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Leave both empty for an always-available quiz. The backend rejects a window that ends before it starts.
+                    </p>
+                  </>
+                )}
 
 
                 <div className="grid gap-4">

@@ -231,23 +231,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "AI Tools",
-        items: [
-          {
-            title: "AI Question Import",
-            href: "/admin/ai-import",
-            icon: Brain,
-            children: [
-              { title: "Import Dashboard", href: "/admin/ai-import", icon: Upload },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Payments & Revenue",
         items: [
           {
@@ -273,11 +256,6 @@ export const adminSidebarConfig: SidebarConfig = [
             title: "Settings",
             href: "/admin/settings",
             icon: Settings,
-          },
-          {
-            title: "API Probe",
-            href: "/admin/api-probe",
-            icon: Terminal,
           },
         ],
       },

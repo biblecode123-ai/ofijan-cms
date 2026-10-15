@@ -26,26 +26,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Plus, BookOpen, FileQuestion, GraduationCap, School, Loader2 } from "lucide-react";
 import { categoryApi, departmentApi, type Department } from "@/lib/api";
+import {
+  type ExamCategoryRecord as ExamCategory,
+  type CategoryWithStats,
+  buildCategoryDisplayList,
+  buildCategoryPayload,
+  validateCategoryForm,
+} from "@/lib/exam-categories";
 import { safeRender } from "@/lib/utils/safe-render";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
 import { useBulkSelection } from "@/components/admin/use-bulk-selection";
-
-interface ExamCategory {
-  id: number;
-  name: string;
-  slug?: string;
-  category_name?: string;
-  description?: string;
-  is_active?: boolean;
-  created_at?: string;
-}
-
-interface CategoryWithStats extends ExamCategory {
-  exam_count: number;
-  question_count: number;
-  active_exams: number;
-  total_questions: number;
-}
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<CategoryWithStats[]>([]);
@@ -113,35 +103,13 @@ export default function AdminCategoriesPage() {
       setError(null);
 
       const response = await categoryApi.getAll();
-      
-      const extractArray = (res: any) => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (res.data && Array.isArray(res.data)) return res.data;
-        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        return [];
-      };
 
-      let filtered = extractArray(response);
-
-      if (query) {
-        filtered = filtered.filter((c: any) =>
-          (c.name || "").toLowerCase().includes(query.toLowerCase()) ||
-          (c.slug || "").toLowerCase().includes(query.toLowerCase()) ||
-          (c.description || "").toLowerCase().includes(query.toLowerCase())
-        );
-      }
-
-      const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => ({
-        ...category,
-        name: category.name || category.category_name || "Unnamed",
-        description: category.description || "",
-        slug: category.slug || "",
-        exam_count: category.exam_count ?? 0,
-        question_count: category.question_count ?? 0,
-        active_exams: category.active_exams ?? 0,
-        total_questions: category.question_count ?? 0,
-      }));
+      // Unwrap (array | { data: [...] } | nested envelope), filter by the
+      // search query, and fill the display defaults — shared with the tests.
+      const categoriesWithStats: CategoryWithStats[] = buildCategoryDisplayList(
+        response,
+        query
+      );
 
       setCategories(categoriesWithStats);
     } catch (err: any) {
@@ -167,17 +135,14 @@ export default function AdminCategoriesPage() {
 
   const handleCreate = async () => {
     try {
-      if (!formData.name.trim()) {
-        toast.error("Category name is required");
+      const invalid = validateCategoryForm(formData);
+      if (invalid) {
+        toast.error(invalid);
         return;
       }
       setIsSubmitting(true);
 
-      await categoryApi.create({ 
-        name: formData.name,
-        category_name: formData.name,
-        description: formData.description 
-      });
+      await categoryApi.create(buildCategoryPayload(formData));
 
       toast.success("Category created successfully");
       setIsCreateOpen(false);
@@ -194,17 +159,17 @@ export default function AdminCategoriesPage() {
   const handleEdit = async () => {
     if (!selectedCategory) return;
     try {
-      if (!formData.name.trim()) {
-        toast.error("Category name is required");
+      const invalid = validateCategoryForm(formData);
+      if (invalid) {
+        toast.error(invalid);
         return;
       }
       setIsSubmitting(true);
 
-      await categoryApi.update(selectedCategory.id, {
-        name: formData.name,
-        category_name: formData.name,
-        description: formData.description 
-      });
+      await categoryApi.update(
+        selectedCategory.id,
+        buildCategoryPayload(formData)
+      );
 
       toast.success("Category updated successfully");
       setIsEditOpen(false);

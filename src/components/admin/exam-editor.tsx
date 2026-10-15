@@ -60,6 +60,7 @@ interface ExamFormData {
   department_id?: number;
   password?: string;
   total_time: number;
+  question_mode?: "text" | "image";
   shuffle_questions?: boolean;
   academic_year?: string;
   passing_percentage?: number;
@@ -70,8 +71,23 @@ interface ExamFormData {
   active_from?: string | null;
   active_until?: string | null;
   league_id?: number | null;
+  // Real Exam settings
   watermark_enabled?: boolean;
   watermark_text?: string;
+  attempt_limit?: number;
+  violation_threshold?: number;
+  auto_submit_on_threshold?: boolean;
+  randomize_questions?: boolean;
+  randomize_options?: boolean;
+  fullscreen_required?: boolean;
+  tab_switch_detection?: boolean;
+  copy_paste_detection?: boolean;
+  right_click_detection?: boolean;
+  multiple_tab_detection?: boolean;
+  network_disconnect_policy?: string;
+  result_visibility?: string;
+  escalation_warn_at?: number;
+  escalation_lock_at?: number;
 }
 
 interface ExamEditorProps {
@@ -92,6 +108,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     department_id: initialData?.department_id || 0,
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
+    question_mode: initialData?.question_mode || "text",
     shuffle_questions: initialData?.shuffle_questions || false,
     academic_year: initialData?.academic_year || "",
     passing_percentage: initialData?.passing_percentage || 50,
@@ -100,6 +117,20 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     is_premium: initialData?.is_premium ?? false,
     watermark_enabled: initialData?.real_exam_settings?.watermark_enabled ?? true,
     watermark_text: initialData?.real_exam_settings?.watermark_text || "OFIJAN PROTECTED EXAM",
+    attempt_limit: initialData?.real_exam_settings?.attempt_limit ?? 1,
+    violation_threshold: initialData?.real_exam_settings?.violation_threshold ?? 10,
+    auto_submit_on_threshold: initialData?.real_exam_settings?.auto_submit_on_threshold ?? true,
+    randomize_questions: initialData?.real_exam_settings?.randomize_questions ?? true,
+    randomize_options: initialData?.real_exam_settings?.randomize_options ?? true,
+    fullscreen_required: initialData?.real_exam_settings?.fullscreen_required ?? true,
+    tab_switch_detection: initialData?.real_exam_settings?.tab_switch_detection ?? true,
+    copy_paste_detection: initialData?.real_exam_settings?.copy_paste_detection ?? true,
+    right_click_detection: initialData?.real_exam_settings?.right_click_detection ?? true,
+    multiple_tab_detection: initialData?.real_exam_settings?.multiple_tab_detection ?? true,
+    network_disconnect_policy: initialData?.real_exam_settings?.network_disconnect_policy || "resume",
+    result_visibility: initialData?.real_exam_settings?.result_visibility || "score_only",
+    escalation_warn_at: initialData?.real_exam_settings?.escalation_warn_at ?? 3,
+    escalation_lock_at: initialData?.real_exam_settings?.escalation_lock_at ?? 5,
     // Explicit per-exam allowed attempt modes. Empty array = backend falls
     // back to the category-derived defaults (legacy behavior).
     allowed_modes: initialData?.allowed_modes || [],
@@ -201,7 +232,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           }
         }
         const filtered = departmentsData.filter((d: Department) =>
-          d.category_id && Number(d.category_id) === Number(formData.category_id)
+          d.exam_category_id && Number(d.exam_category_id) === Number(formData.category_id)
         );
         setAllDepartments(filtered);
       } catch (err: any) {
@@ -226,8 +257,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
     setFormData((prev) => {
       const next = { ...prev, [field]: value };
-      if (field === "category_id") {
+        if (field === "category_id") {
         next.department_id = 0;
+        next.allowed_modes = [];
       }
       return next;
     });
@@ -338,10 +370,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   // Form completion progress
   const formProgress = useMemo(() => {
     let filled = 0;
-    let total = 4;
+    let total = 3;
     if (formData.exam_title.trim()) filled++;
     if (formData.category_id) filled++;
-    if (formData.department_id && formData.department_id > 0) filled++;
     if (formData.total_time > 0) filled++;
     return Math.round((filled / total) * 100);
   }, [formData]);
@@ -377,7 +408,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     e.preventDefault();
     if (!formData.exam_title.trim()) { toast.error("Please enter an exam title"); return; }
     if (!formData.category_id) { toast.error("Please select an exam category"); return; }
-    if (!formData.department_id || formData.department_id === 0) { toast.error("Please select a department"); return; }
     const timeLimit = Number(formData.total_time);
     if (!timeLimit || timeLimit < 1) { toast.error("Time limit must be at least 1 minute"); return; }
     const passingMark = Number(formData.passing_percentage);
@@ -403,15 +433,16 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: Number(formData.category_id),
-        department_id: Number(formData.department_id),
+        department_id: formData.department_id && formData.department_id > 0 ? Number(formData.department_id) : undefined,
         password: formData.password || undefined,
         total_time: formData.total_time,
+        question_mode: formData.question_mode,
         academic_year: formData.academic_year || undefined,
         passing_percentage: formData.passing_percentage,
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,
         is_premium: formData.is_premium,
-        allowed_modes: formData.allowed_modes,
+        allowed_modes: formData.allowed_modes && formData.allowed_modes.length > 0 ? formData.allowed_modes : undefined,
         // Quiz-category availability window + league competition (nulls for
         // non-quiz categories; the backend enforces the rules).
         active_from: isQuizCategory(formData.category_id) ? toIsoOrNull((formData.active_from as any) || "") : null,
@@ -440,6 +471,20 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           await examApi.saveExamSettings(targetExamId, {
             shuffle_questions: !!formData.shuffle_questions,
             real_exam_settings: {
+              attempt_limit: Math.max(1, Number(formData.attempt_limit) || 1),
+              violation_threshold: Math.max(1, Number(formData.violation_threshold) || 10),
+              auto_submit_on_threshold: !!formData.auto_submit_on_threshold,
+              randomize_questions: !!formData.randomize_questions,
+              randomize_options: !!formData.randomize_options,
+              fullscreen_required: !!formData.fullscreen_required,
+              tab_switch_detection: !!formData.tab_switch_detection,
+              copy_paste_detection: !!formData.copy_paste_detection,
+              right_click_detection: !!formData.right_click_detection,
+              multiple_tab_detection: !!formData.multiple_tab_detection,
+              network_disconnect_policy: formData.network_disconnect_policy || "resume",
+              result_visibility: formData.result_visibility || "score_only",
+              escalation_warn_at: Math.max(1, Number(formData.escalation_warn_at) || 3),
+              escalation_lock_at: Math.max(2, Number(formData.escalation_lock_at) || 5),
               watermark_enabled: !!formData.watermark_enabled,
               watermark_text: (formData.watermark_text || "").trim() || "OFIJAN PROTECTED EXAM",
             },
@@ -654,6 +699,23 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                   />
                 </div>
 
+                {/* Question Mode */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-slate-700">Question Mode</Label>
+                  <Select
+                    value={formData.question_mode || "text"}
+                    onValueChange={(val: "text" | "image") => handleInputChange("question_mode", val)}
+                  >
+                    <SelectTrigger className="h-12 border-slate-200">
+                      <SelectValue placeholder="Select mode" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="text">Text-Based</SelectItem>
+                      <SelectItem value="image">Image-Based</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 {/* Category + Department in grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {/* Category */}
@@ -698,11 +760,10 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
                   {/* Department */}
                   <div className="space-y-2">
-                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                      <GraduationCap className="h-4 w-4 text-indigo-500" />
-                      Department
-                      <span className="text-red-400">*</span>
-                    </Label>
+                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                        <GraduationCap className="h-4 w-4 text-indigo-500" />
+                        Department
+                      </Label>
                     <Select
                       value={formData.department_id ? String(formData.department_id) : ""}
                       onValueChange={(val) => handleInputChange("department_id", Number(val))}
@@ -1055,6 +1116,174 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 </div>
               </CardFooter>
             </Card>
+
+            {/* ── Real Exam Security Settings ─────────────────────────────────
+                Only shown when the selected category is Real Exam.
+                These settings control the anti-cheating and integrity system. */}
+            {isRealExamCategory(formData.category_id) && (
+              <Card className="border border-red-200 shadow-sm overflow-hidden">
+                <CardHeader className="bg-red-50 border-b border-red-100 py-5 px-6">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-red-100 text-red-600">
+                      <AlertTriangle className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-lg font-bold text-slate-900">Real Exam Security</CardTitle>
+                      <CardDescription className="text-slate-500 text-sm">
+                        Anti-cheating controls — enforced server-side, not just in the browser
+                      </CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-6 space-y-6">
+                  {/* ── Attempt Limits ──────────────────────────────────── */}
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Attempt Limits</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-sm font-semibold text-slate-700">Max Attempts</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={formData.attempt_limit ?? 1}
+                          onChange={(e) => handleInputChange("attempt_limit", Math.max(1, parseInt(e.target.value) || 1))}
+                        />
+                        <p className="text-xs text-slate-400">How many times a student can take this exam</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ── Anti-Cheating Detection ────────────────────────── */}
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Anti-Cheating Detection</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {[
+                        { key: "fullscreen_required", label: "Fullscreen Required", desc: "Exam must be in fullscreen mode" },
+                        { key: "tab_switch_detection", label: "Tab Switch Detection", desc: "Record when student switches tabs" },
+                        { key: "copy_paste_detection", label: "Copy/Paste Detection", desc: "Record copy, paste, and cut events" },
+                        { key: "right_click_detection", label: "Right-Click Detection", desc: "Block context menu during exam" },
+                        { key: "multiple_tab_detection", label: "Multiple Tab Detection", desc: "Detect if exam is open in multiple tabs" },
+                      ].map(({ key, label, desc }) => (
+                        <div key={key} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                          <div>
+                            <p className="text-sm font-semibold text-slate-700">{label}</p>
+                            <p className="text-xs text-slate-400">{desc}</p>
+                          </div>
+                          <Switch
+                            checked={!!(formData as any)[key]}
+                            onCheckedChange={(checked) => handleInputChange(key as any, checked)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* ── Violation & Escalation ─────────────────────────── */}
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Violation & Escalation</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-sm font-semibold text-slate-700">Violation Threshold</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={formData.violation_threshold ?? 10}
+                          onChange={(e) => handleInputChange("violation_threshold", Math.max(1, parseInt(e.target.value) || 10))}
+                        />
+                        <p className="text-xs text-slate-400">Score that triggers auto-submit</p>
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm font-semibold text-slate-700">Warn At</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={formData.escalation_warn_at ?? 3}
+                          onChange={(e) => handleInputChange("escalation_warn_at", Math.max(1, parseInt(e.target.value) || 3))}
+                        />
+                        <p className="text-xs text-slate-400">Violation score to show warning</p>
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm font-semibold text-slate-700">Lock At</Label>
+                        <Input
+                          type="number"
+                          min={2}
+                          max={100}
+                          value={formData.escalation_lock_at ?? 5}
+                          onChange={(e) => handleInputChange("escalation_lock_at", Math.max(2, parseInt(e.target.value) || 5))}
+                        />
+                        <p className="text-xs text-slate-400">Score that locks attempt (re-auth)</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                      <div>
+                        <p className="text-sm font-semibold text-slate-700">Auto-Submit on Threshold</p>
+                        <p className="text-xs text-slate-400">Automatically submit when violation score is reached</p>
+                      </div>
+                      <Switch
+                        checked={!!formData.auto_submit_on_threshold}
+                        onCheckedChange={(checked) => handleInputChange("auto_submit_on_threshold", checked)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* ── Question & Result Options ──────────────────────── */}
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Question & Result Options</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-700">Randomize Questions</p>
+                          <p className="text-xs text-slate-400">Shuffle question order per attempt</p>
+                        </div>
+                        <Switch
+                          checked={!!formData.randomize_questions}
+                          onCheckedChange={(checked) => handleInputChange("randomize_questions", checked)}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-700">Randomize Options</p>
+                          <p className="text-xs text-slate-400">Shuffle answer option order</p>
+                        </div>
+                        <Switch
+                          checked={!!formData.randomize_options}
+                          onCheckedChange={(checked) => handleInputChange("randomize_options", checked)}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-sm font-semibold text-slate-700">Result Visibility</Label>
+                        <select
+                          value={formData.result_visibility || "score_only"}
+                          onChange={(e) => handleInputChange("result_visibility", e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        >
+                          <option value="score_only">Score Only</option>
+                          <option value="full_review">Full Review (with answers)</option>
+                        </select>
+                        <p className="text-xs text-slate-400">What students see after submission</p>
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm font-semibold text-slate-700">Network Disconnect</Label>
+                        <select
+                          value={formData.network_disconnect_policy || "resume"}
+                          onChange={(e) => handleInputChange("network_disconnect_policy", e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        >
+                          <option value="resume">Resume (student can reconnect)</option>
+                          <option value="submit">Auto-Submit (finalized on disconnect)</option>
+                        </select>
+                        <p className="text-xs text-slate-400">What happens when connection is lost</p>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Quiz Configuration — availability window + league competition.
                 Only rendered when the selected category is a Quiz (slug/name),

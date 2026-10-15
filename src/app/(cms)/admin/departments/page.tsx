@@ -29,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { EditExamDialog } from "@/components/admin/EditExamDialog";
 import { toast } from "sonner";
 import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink } from "lucide-react";
 import { departmentApi, collegeApi, categoryApi, examApi, questionApi } from "@/lib/api";
@@ -96,6 +97,8 @@ export default function AdminDepartmentsPage() {
   const [collegesLoading, setCollegesLoading] = useState(false);
 
   const [selectedDepartment, setSelectedDepartment] = useState<Department | null>(null);
+  const [selectedExam, setSelectedExam] = useState<any | null>(null);
+  const [isEditExamOpen, setIsEditExamOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -107,12 +110,14 @@ export default function AdminDepartmentsPage() {
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
 
   const PAGE_SIZE = 10;
 
   // Selection + bulk-edit for the shared BulkSelectionBar. Bulk category
   // defaults to "keep" (unchanged) — pick a category or "None" to apply.
   const { selectedIds, toggleSelection, toggleAllPage, clearSelection } = useBulkSelection();
+  const { selectedIds: selectedExamIds, toggleSelection: toggleExamSelection, toggleAllPage: toggleAllExamsPage, clearSelection: clearExamSelection } = useBulkSelection();
   const [bulkCategoryId, setBulkCategoryId] = useState("keep");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
@@ -185,20 +190,20 @@ export default function AdminDepartmentsPage() {
       setExamCategories([]);
     }
 
-    // Departments table — slower crawl, loaded independently. Exams and the
-    // question corpus are fetched in parallel so the detail panels can compute
-    // per-department question metadata (explanation / answer / topic / etc.).
-    try {
-      const [depsResult, examsResult, questionsResult] = await Promise.allSettled([
-        departmentApi.getAll(),
-        examApi.getAllNoPagination(),
-        questionApi.getAll(),
-      ]);
+      // Departments table — slower crawl, loaded independently. Exams and the
+      // question corpus are fetched in parallel so the detail panels can compute
+      // per-department question metadata (explanation / answer / topic / etc.).
+      try {
+        const [depsResult, examsResult, questionsResult] = await Promise.allSettled([
+          departmentApi.getAll(),
+          examApi.getAllNoPagination(),
+          questionApi.getAllNoPagination(),
+        ]);
+
 
       if (depsResult.status === "fulfilled") {
         const deps = extractArray(depsResult.value);
         setDepartments(deps);
-        setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
       } else {
         setDepartments([]);
         const detail = depsResult.reason?.message || "Please check your connection or try again.";
@@ -219,22 +224,11 @@ export default function AdminDepartmentsPage() {
     }
   };
 
-  const fetchDepartments = async (page = 1, query = "") => {
+  const fetchDepartments = async () => {
     try {
       setLoading(true);
       const response = await departmentApi.getAll();
-
-      let filtered = extractArray(response);
-
-      if (query) {
-        filtered = filtered.filter((d: Department) =>
-          (d.name || "").toLowerCase().includes(query.toLowerCase()) ||
-          (d.college?.name || "").toLowerCase().includes(query.toLowerCase())
-        );
-      }
-
-      setDepartments(filtered);
-      setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
+      setDepartments(extractArray(response));
     } catch (err: any) {
       console.error("Failed to fetch departments:", err);
       const detail = err?.message || "Please check your connection or try again.";
@@ -246,17 +240,11 @@ export default function AdminDepartmentsPage() {
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
-    fetchDepartments(1, query);
   };
 
   const handlePageChange = (newPage: number) => {
     setPagination((prev) => ({ ...prev, page: newPage }));
   };
-
-  const paginatedDepartments = departments.slice(
-    (pagination.page - 1) * pagination.limit,
-    pagination.page * pagination.limit
-  );
 
   // Per-department question-metadata summary, derived once from the full exam
   // + question corpus so each expanded detail panel is a pure lookup.
@@ -265,6 +253,50 @@ export default function AdminDepartmentsPage() {
     () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
     [departments, exams, questionsByExam]
   );
+
+  const filteredDepartments = useMemo(() => {
+    let filtered = [...departments];
+    if (searchQuery) {
+        filtered = filtered.filter((d: Department) =>
+          (d.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (d.college?.name || "").toLowerCase().includes(searchQuery.toLowerCase())
+        );
+    }
+    if (selectedCategoryFilter !== "all") {
+        filtered = filtered.filter(d => 
+            d.exam_category_id?.toString() === selectedCategoryFilter || 
+            d.category_id?.toString() === selectedCategoryFilter
+        );
+    }
+    return filtered;
+  }, [departments, searchQuery, selectedCategoryFilter]);
+
+  useEffect(() => {
+    setPagination({ 
+        page: 1, 
+        limit: PAGE_SIZE, 
+        total: filteredDepartments.length, 
+        totalPages: Math.ceil(filteredDepartments.length / PAGE_SIZE) 
+    });
+  }, [filteredDepartments]);
+
+  const paginatedDepartments = useMemo(() => {
+    const sorted = [...filteredDepartments].sort((a, b) => {
+      const summaryA = departmentSummaries[a.id];
+      const summaryB = departmentSummaries[b.id];
+      
+      const countA = (summaryA?.exams_count || 0) + (summaryA?.total_questions || 0);
+      const countB = (summaryB?.exams_count || 0) + (summaryB?.total_questions || 0);
+      
+      return countB - countA;
+    });
+    
+    return sorted.slice(
+      (pagination.page - 1) * pagination.limit,
+      pagination.page * pagination.limit
+    );
+  }, [filteredDepartments, departmentSummaries, pagination.page, pagination.limit]);
+
   // Only trust corpus-derived counts when the exam corpus actually loaded;
   // otherwise fall back to whatever the /departments list reported.
   const useCorpus = exams.length > 0;
@@ -490,6 +522,12 @@ export default function AdminDepartmentsPage() {
     setIsEditOpen(true);
   };
 
+  const openEditExamDialog = (exam: any) => {
+    setSelectedExam(exam);
+    // TODO: Initialize form data for exam editing
+    setIsEditExamOpen(true);
+  };
+
   const openDeleteDialog = (dept: Department) => {
     setSelectedDepartment(dept);
     setIsDeleteOpen(true);
@@ -509,7 +547,7 @@ export default function AdminDepartmentsPage() {
         </Button>
       </div>
 
-      {/* Search */}
+      {/* Search and Category Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 w-full sm:max-w-md">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -521,6 +559,25 @@ export default function AdminDepartmentsPage() {
             onKeyDown={(e) => e.key === "Enter" && handleSearch(searchQuery)}
             className="pl-10"
           />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button 
+            variant={selectedCategoryFilter === "all" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setSelectedCategoryFilter("all")}
+          >
+            All
+          </Button>
+          {examCategories.map((c) => (
+            <Button
+              key={c.id}
+              variant={selectedCategoryFilter === c.id.toString() ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedCategoryFilter(c.id.toString())}
+            >
+              {c.name || c.category_name}
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -709,17 +766,23 @@ export default function AdminDepartmentsPage() {
 
                         {isExpanded && (
                           <TableRow className="bg-slate-50/40 border-t-0">
-                            <TableCell colSpan={11} className="px-4 sm:px-6 py-4">
-                              <div className="space-y-4">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                                    <Layers className="h-4 w-4 text-[#594fb6]" />
-                                    Exams under {safeRender(item.name)}
+                              <TableCell colSpan={11} className="px-4 sm:px-6 py-4">
+                                <div className="space-y-4">
+                                  {selectedExamIds.size > 0 && (
+                                      <div className="bg-slate-100 p-2 rounded">
+                                          Bulk actions for {selectedExamIds.size} exams selected...
+                                      </div>
+                                  )}
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                                      <Layers className="h-4 w-4 text-[#594fb6]" />
+                                      Exams under {safeRender(item.name)}
+                                    </div>
+                                    <span className="text-xs text-slate-500">
+                                      {computedExams} exam{computedExams === 1 ? "" : "s"} • {computedQuestions} question{computedQuestions === 1 ? "" : "s"}
+                                    </span>
                                   </div>
-                                  <span className="text-xs text-slate-500">
-                                    {computedExams} exam{computedExams === 1 ? "" : "s"} • {computedQuestions} question{computedQuestions === 1 ? "" : "s"}
-                                  </span>
-                                </div>
+
 
                                 {breakdown.length > 0 && (
                                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
@@ -737,41 +800,63 @@ export default function AdminDepartmentsPage() {
 
                                 <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
                                   {summary && summary.exams.length > 0 ? (
-                                    <table className="min-w-full text-sm">
-                                      <thead>
-                                        <tr className="bg-slate-100/70 text-left text-xs uppercase tracking-wide text-slate-500">
-                                          <th className="px-3 py-2 font-semibold">Exam</th>
-                                          <th className="px-3 py-2 font-semibold text-right">Questions</th>
-                                          <th className="px-3 py-2 font-semibold text-right">w/ Explanation</th>
-                                          <th className="px-3 py-2 font-semibold text-right">w/o Explanation</th>
-                                          <th className="px-3 py-2 font-semibold text-right">w/ Answer</th>
-                                          <th className="px-3 py-2 font-semibold text-right">w/ Meta Data</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {summary.exams.map((ex) => (
-                                          <tr key={ex.exam_id} className="border-t border-slate-100 hover:bg-slate-50/60">
-                                            <td className="px-3 py-2">
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  requestAnimationFrame(() => router.push(`/admin/exams/${ex.exam_id}/questions`))
-                                                }
-                                                className="flex items-center gap-1.5 text-left font-medium text-slate-800 hover:text-[#594fb6] hover:underline underline-offset-2"
-                                              >
-                                                {safeRender(ex.exam_title)}
-                                                <ExternalLink className="h-3 w-3 text-slate-400" />
-                                              </button>
-                                            </td>
-                                            <td className="px-3 py-2 text-right font-semibold text-slate-900">{ex.questions.total}</td>
-                                            <td className="px-3 py-2 text-right text-emerald-600">{ex.questions.withExplanation}</td>
-                                            <td className="px-3 py-2 text-right text-red-500">{ex.questions.withoutExplanation}</td>
-                                            <td className="px-3 py-2 text-right text-slate-700">{ex.questions.withAnswer}</td>
-                                            <td className="px-3 py-2 text-right text-amber-600">{ex.questions.withOtherMetadata}</td>
+                                      <table className="min-w-full text-sm">
+                                        <thead>
+                                          <tr className="bg-slate-100/70 text-left text-xs uppercase tracking-wide text-slate-500">
+                                            <th className="px-3 py-2 font-semibold">
+                                              <input
+                                                type="checkbox"
+                                                className="h-4 w-4 rounded border-slate-300"
+                                                checked={summary.exams.length > 0 && summary.exams.every((ex) => selectedExamIds.has(ex.exam_id))}
+                                                onChange={() => toggleAllExamsPage(summary.exams.map((ex) => ex.exam_id))}
+                                              />
+                                            </th>
+                                            <th className="px-3 py-2 font-semibold">Exam</th>
+                                            <th className="px-3 py-2 font-semibold text-right">Questions</th>
+                                            <th className="px-3 py-2 font-semibold text-right">w/ Explanation</th>
+                                            <th className="px-3 py-2 font-semibold text-right">w/o Explanation</th>
+                                            <th className="px-3 py-2 font-semibold text-right">w/ Answer</th>
+                                            <th className="px-3 py-2 font-semibold text-right">w/ Meta Data</th>
+                                            <th className="px-3 py-2 font-semibold">Actions</th>
                                           </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
+                                        </thead>
+                                        <tbody>
+                                          {summary.exams.map((ex) => (
+                                            <tr key={ex.exam_id} className="border-t border-slate-100 hover:bg-slate-50/60">
+                                              <td className="px-3 py-2">
+                                                <input
+                                                  type="checkbox"
+                                                  className="h-4 w-4 rounded border-slate-300"
+                                                  checked={selectedExamIds.has(ex.exam_id)}
+                                                  onChange={() => toggleExamSelection(ex.exam_id)}
+                                                />
+                                              </td>
+                                              <td className="px-3 py-2">
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    requestAnimationFrame(() => router.push(`/admin/exams/${ex.exam_id}/questions`))
+                                                  }
+                                                  className="flex items-center gap-1.5 text-left font-medium text-slate-800 hover:text-[#594fb6] hover:underline underline-offset-2"
+                                                >
+                                                  {safeRender(ex.exam_title)}
+                                                  <ExternalLink className="h-3 w-3 text-slate-400" />
+                                                </button>
+                                              </td>
+                                              <td className="px-3 py-2 text-right font-semibold text-slate-900">{ex.questions.total}</td>
+                                              <td className="px-3 py-2 text-right text-emerald-600">{ex.questions.withExplanation}</td>
+                                              <td className="px-3 py-2 text-right text-red-500">{ex.questions.withoutExplanation}</td>
+                                              <td className="px-3 py-2 text-right text-slate-700">{ex.questions.withAnswer}</td>
+                                              <td className="px-3 py-2 text-right text-amber-600">{ex.questions.withOtherMetadata}</td>
+                                              <td className="px-3 py-2 text-right">
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditExamDialog(ex)}>
+                                                  <Edit className="h-4 w-4" />
+                                                </Button>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
                                   ) : (
                                     <div className="px-4 py-6 text-center text-sm text-slate-500">
                                       No exams linked to this department yet.
@@ -1036,6 +1121,12 @@ export default function AdminDepartmentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <EditExamDialog 
+        exam={selectedExam} 
+        open={isEditExamOpen} 
+        onOpenChange={setIsEditExamOpen} 
+        onSaved={fetchDepartments} 
+      />
     </div>
   );
 }

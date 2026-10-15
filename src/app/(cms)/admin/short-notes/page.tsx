@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Button } from "@/components/ui/button";
@@ -15,17 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import {
-  Bookmark,
-  Plus,
-  Trash2,
-  GraduationCap,
-  BookOpen,
-  ChevronRight,
-  Layers,
-  List,
-  LayoutGrid,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Layers, List, LayoutGrid, Bookmark, Plus, Trash2, GraduationCap, BookOpen } from "lucide-react";
 import { shortNoteApi, departmentApi, courseApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -69,13 +60,68 @@ interface ShortNoteItem {
   subTopic?: { id: number; name: string };
 }
 
-const extractArray = (res: any) => {
+const extractArray = (res: any): any[] => {
   if (!res) return [];
   if (Array.isArray(res)) return res;
   if (res.data && Array.isArray(res.data)) return res.data;
   if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
   return [];
 };
+
+/**
+ * Robustly extracts pagination metadata from any API response shape:
+ *   - Flat:             { data:[...], current_page, last_page, total, per_page }
+ *   - Nested:           { data:[...], meta: { pagination: { current_page, total_pages, total } } }
+ *   - Laravel standard: { data:[...], meta: { current_page, last_page, total } }
+ *   - Plain array:      falls back to requestedPage / perPage defaults
+ */
+const parsePagination = (
+  res: any,
+  requestedPage: number,
+  perPage: number
+): { page: number; limit: number; total: number; totalPages: number } => {
+  const nested = res?.meta?.pagination;            // custom nested format
+  const laravelMeta = res?.meta;                   // Laravel standard meta
+  const flat = Array.isArray(res) ? {} : (res ?? {}); // flat root fields
+
+  const page =
+    nested?.current_page ??
+    laravelMeta?.current_page ??
+    flat?.current_page ??
+    requestedPage;
+
+  const total =
+    nested?.total ??
+    laravelMeta?.total ??
+    flat?.total ??
+    0;
+
+  const lastPage =
+    nested?.total_pages ??
+    nested?.last_page ??
+    laravelMeta?.last_page ??
+    laravelMeta?.total_pages ??
+    flat?.last_page ??
+    flat?.total_pages ??
+    (total > 0 ? Math.ceil(total / perPage) : 0);
+
+  const limit =
+    nested?.per_page ??
+    laravelMeta?.per_page ??
+    flat?.per_page ??
+    perPage;
+
+  return { page: page ?? requestedPage, limit, total: total ?? 0, totalPages: lastPage ?? 0 };
+};
+
+/**
+ * Extract the total count from any paginated API response.
+ */
+const extractTotal = (res: any): number =>
+  res?.meta?.pagination?.total ??
+  res?.meta?.total ??
+  res?.total ??
+  0;
 
 const LEVEL_OPTIONS = [
   { value: "course", label: "Course" },
@@ -107,6 +153,7 @@ export default function AdminShortNotesPage() {
   const [notes, setNotes] = useState<ShortNoteItem[]>([]);
   const [notesLoading, setNotesLoading] = useState(false);
   const [notesPagination, setNotesPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [deptPagination, setDeptPagination] = useState({ page: 1, limit: 5, total: 0, totalPages: 0 });
   const [notesSearch, setNotesSearch] = useState("");
 
   // Flat list view state
@@ -120,185 +167,61 @@ export default function AdminShortNotesPage() {
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ShortNoteItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ---------- Level 1: departments (+ note counts) ----------
-  const fetchDepartments = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [depsRes, notesRes] = await Promise.all([
-        departmentApi.getAllSimple(),
-        shortNoteApi.getPaginated({ per_page: 1 }), // cheap; but full counting needs per-dept queries
-      ]);
-      const deps = extractArray(depsRes);
-      setDepartments(deps);
+  // Keep latest notesSearch in a ref so fetchNotes callbacks always see it
+  // without needing to be recreated every time the search string changes.
+  const notesSearchRef = useRef(notesSearch);
+  useEffect(() => { notesSearchRef.current = notesSearch; }, [notesSearch]);
 
-      // Count notes per department in ONE paginated sweep over all short notes
-      const counts: Record<number, number> = {};
-      let page = 1;
-      let totalPages = 1;
-      do {
-        const res = await shortNoteApi.getPaginated({ page, per_page: 100 });
-        const rows = extractArray(res);
-        for (const r of rows) {
-          if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
-        }
-        totalPages = res?.meta?.pagination?.last_page ?? res?.last_page ?? 1;
-        page++;
-      } while (page <= totalPages && page <= 20); // hard cap for safety
-      setDeptCounts(counts);
-    } catch (err: any) {
-      console.error("Failed to fetch departments:", err);
-      setError(err?.message || "Failed to load departments. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchDepartments();
-  }, [fetchDepartments]);
-
-  // ---------- Level 2: courses of a department (+ note counts) ----------
-  const openDepartment = useCallback(
-    async (dept: Department) => {
-      setSelectedDept(dept);
-      setSelectedCourse(null);
-      setGeneralBucket(false);
-      setCourses([]);
-      setCourseCounts({});
-      setGeneralCount(0);
-      try {
-        const [res, resGeneral] = await Promise.all([
-          courseApi.getAll({ department_id: dept.id, per_page: 200 }),
-          shortNoteApi.getPaginated({ department_id: dept.id, without_course: true, per_page: 1 }),
-        ]);
-        const list = extractArray(res);
-        setCourses(list);
-        setGeneralCount(resGeneral?.meta?.pagination?.total ?? 0);
-
-        // Note counts per course: sweep this department's notes once
-        const counts: Record<number, number> = {};
-        let page = 1;
-        let totalPages = 1;
-        do {
-          const resN = await shortNoteApi.getPaginated({ department_id: dept.id, page, per_page: 100 });
-          const rows = extractArray(resN);
-          for (const r of rows) {
-            if (r.course_id) counts[r.course_id] = (counts[r.course_id] ?? 0) + 1;
-          }
-          totalPages = resN?.meta?.pagination?.last_page ?? resN?.last_page ?? 1;
-          page++;
-        } while (page <= totalPages && page <= 10);
-        setCourseCounts(counts);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to load courses");
-      }
-    },
-    []
-  );
-
-  // ---------- Level 3: notes of a course (or the general bucket) ----------
-  const fetchNotes = useCallback(
-    async (page = 1, search = notesSearch) => {
-      if (!selectedDept) return;
-      setNotesLoading(true);
-      try {
-        const res = await shortNoteApi.getPaginated({
-          course_id: selectedCourse?.id,
-          without_course: !selectedCourse,
-          department_id: selectedDept.id,
-          page,
-          per_page: 10,
-          search: search || undefined,
-        });
-        console.log("[DEBUG] Notes API response:", res);
-        setNotes(extractArray(res));
-        const p = res?.meta?.pagination ?? res;
-        setNotesPagination({
-          page: p.current_page ?? page,
-          limit: p.per_page ?? 10,
-          total: p.total ?? 0,
-          totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 10),
-        });
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to load short notes");
-      } finally {
-        setNotesLoading(false);
-      }
-    },
-    [selectedCourse, selectedDept, notesSearch]
-  );
-
-  useEffect(() => {
-    if (selectedDept && (selectedCourse || generalBucket)) fetchNotes(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCourse, generalBucket]);
-
-  // ---------- Flat list view ----------
-  const fetchFlat = useCallback(async (page = 1, search = flatSearch) => {
-    setFlatLoading(true);
-    try {
-      const res = await shortNoteApi.getPaginated({ page, per_page: 10, search: search || undefined });
-      console.log("[DEBUG] Flat Notes API response:", res);
-      setFlatNotes(extractArray(res));
-      const p = res?.meta?.pagination ?? res;
-      setFlatPagination({
-        page: p.current_page ?? page,
-        limit: p.per_page ?? 10,
-        total: p.total ?? 0,
-        totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 10),
-      });
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to load short notes");
-    } finally {
-      setFlatLoading(false);
-    }
-  }, [flatSearch]);
-
-  useEffect(() => {
-    if (viewMode === "list") fetchFlat(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode]);
-
-  // ---------- Delete ----------
-  const handleDelete = async () => {
-    if (!selectedItem) return;
-    try {
-      setIsSubmitting(true);
-      await shortNoteApi.delete(selectedItem.id);
-      toast.success("Short note deleted successfully");
-      setIsDeleteOpen(false);
-      setSelectedItem(null);
-      // Refresh whatever view we're in
-      if (viewMode === "browse" && selectedCourse) fetchNotes(notesPagination.page);
-      else if (viewMode === "browse") {
-        setSelectedCourse(null);
-        if (selectedDept) openDepartment(selectedDept);
-        else fetchDepartments();
-      } else fetchFlat(flatPagination.page);
-    } catch (error: any) {
-      if (error.status === 403) toast.error("Delete failed: You don't have permission.");
-      else if (error.status === 409) toast.error("Delete failed: Resource in use.");
-      else toast.error(error.message || "Failed to delete short note");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const flatSearchRef = useRef(flatSearch);
+  useEffect(() => { flatSearchRef.current = flatSearch; }, [flatSearch]);
 
   // ---------- Columns ----------
+  const getSelectionColumn = (data: ShortNoteItem[]) => ({
+    key: "select",
+    header: (
+      <Checkbox
+        checked={data.length > 0 && selectedIds.length === data.length}
+        onCheckedChange={(checked) => {
+          if (checked) {
+            setSelectedIds(data.map((n) => n.id));
+          } else {
+            setSelectedIds([]);
+          }
+        }}
+      />
+    ),
+    render: (item: ShortNoteItem) => (
+      <Checkbox
+        checked={selectedIds.includes(item.id)}
+        onCheckedChange={(checked) => {
+          if (checked) {
+            setSelectedIds((prev) => [...prev, item.id]);
+          } else {
+            setSelectedIds((prev) => prev.filter((id) => id !== item.id));
+          }
+        }}
+      />
+    ),
+  });
+
   const noteColumns: Column<ShortNoteItem>[] = [
+    getSelectionColumn(notes),
     {
       key: "title",
       header: "Title",
       render: (item) => (
-        <div className="flex flex-col">
+        <button
+          className="flex flex-col text-left hover:text-amber-600 transition-colors"
+          onClick={() => router.push(`/admin/short-notes/${item.id}`)}
+        >
           <span className="font-semibold text-slate-900">{safeRender(item.title)}</span>
           {item.description && (
             <span className="text-xs text-slate-500 line-clamp-1 max-w-xs">{safeRender(item.description)}</span>
           )}
-        </div>
+        </button>
       ),
     },
     {
@@ -345,8 +268,48 @@ export default function AdminShortNotesPage() {
     },
   ];
 
+  const deptColumns: Column<Department>[] = [
+    {
+      key: "name",
+      header: "Department Name",
+      render: (item) => <span className="font-semibold text-slate-900">{safeRender(item.name)}</span>,
+    },
+    {
+      key: "notes_count",
+      header: "Short Notes",
+      render: (item) => (
+        <Badge variant="secondary">
+          {(deptCounts[item.id] ?? 0)}
+        </Badge>
+      ),
+    },
+  ];
+
+  const courseColumns: Column<Course>[] = [
+    {
+      key: "code",
+      header: "Code",
+      render: (item) => <span className="font-mono text-xs text-slate-500">{safeRender(item.code || "-")}</span>,
+    },
+    {
+      key: "name",
+      header: "Course Name",
+      render: (item) => <span className="font-semibold text-slate-900">{safeRender(item.name)}</span>,
+    },
+    {
+      key: "notes_count",
+      header: "Short Notes",
+      render: (item) => (
+        <Badge variant="secondary">
+          {(courseCounts[item.id] ?? 0)}
+        </Badge>
+      ),
+    },
+  ];
+
   const flatColumns: Column<ShortNoteItem>[] = [
-    ...noteColumns.slice(0, 1),
+    getSelectionColumn(flatNotes),
+    ...noteColumns.slice(1, 2),
     {
       key: "department",
       header: "Department",
@@ -367,8 +330,187 @@ export default function AdminShortNotesPage() {
         </div>
       ),
     },
-    ...noteColumns.slice(1),
+    ...noteColumns.slice(2),
   ];
+
+  // ---------- Level 1: departments ----------
+  const fetchDepartments = useCallback(async (page = 1) => {
+    setLoading(true);
+    setError(null);
+    try {
+      // 1. Fetch departments paginated (5 per page)
+      const res = await departmentApi.getPaginated(page, 5);
+      const deps = extractArray(res);
+      setDepartments(deps);
+
+      // Pagination — handle all API response shapes
+      const pg = parsePagination(res, page, 5);
+      setDeptPagination(pg);
+
+      // 2. Count notes per department
+      const counts: Record<number, number> = {};
+      const allNotes = await shortNoteApi.getPaginated({ per_page: 1000 });
+      const allNotesArray = extractArray(allNotes);
+      for (const r of allNotesArray) {
+        if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
+      }
+      setDeptCounts(counts);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load departments");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDepartments();
+  }, [fetchDepartments]);
+
+  // ---------- Level 2: courses of a department (+ note counts) ----------
+  const openDepartment = useCallback(
+    async (dept: Department) => {
+      setSelectedDept(dept);
+      setSelectedCourse(null);
+      setGeneralBucket(false);
+      setCourses([]);
+      setCourseCounts({});
+      setGeneralCount(0);
+      try {
+        const [res, resGeneral] = await Promise.all([
+          courseApi.getAll({ department_id: dept.id, per_page: 200 }),
+          shortNoteApi.getPaginated({ department_id: dept.id, without_course: true, per_page: 1 }),
+        ]);
+        const list = extractArray(res);
+        setCourses(list);
+        // extractTotal handles nested, Laravel standard, and flat shapes
+        setGeneralCount(extractTotal(resGeneral));
+
+        // Note counts per course: sweep this department's notes once
+        const counts: Record<number, number> = {};
+        let pg = 1;
+        let totalPages = 1;
+        do {
+          const resN = await shortNoteApi.getPaginated({ department_id: dept.id, page: pg, per_page: 100 });
+          const rows = extractArray(resN);
+          for (const r of rows) {
+            if (r.course_id) counts[r.course_id] = (counts[r.course_id] ?? 0) + 1;
+          }
+          const paginationN = parsePagination(resN, pg, 100);
+          totalPages = paginationN.totalPages;
+          pg++;
+        } while (pg <= totalPages && pg <= 10);
+        setCourseCounts(counts);
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to load courses");
+      }
+    },
+    []
+  );
+
+  // ---------- Level 3: notes of a course (or the general bucket) ----------
+  // Use refs so we always read the latest values inside the callback without
+  // needing to recreate it (which would break onPageChange closure in the table).
+  const selectedDeptRef = useRef(selectedDept);
+  const selectedCourseRef = useRef(selectedCourse);
+  const generalBucketRef = useRef(generalBucket);
+  useEffect(() => { selectedDeptRef.current = selectedDept; }, [selectedDept]);
+  useEffect(() => { selectedCourseRef.current = selectedCourse; }, [selectedCourse]);
+  useEffect(() => { generalBucketRef.current = generalBucket; }, [generalBucket]);
+
+  const fetchNotes = useCallback(async (page = 1, search?: string) => {
+    const dept = selectedDeptRef.current;
+    const course = selectedCourseRef.current;
+    const searchQuery = search !== undefined ? search : notesSearchRef.current;
+    if (!dept) return;
+    setNotesLoading(true);
+    try {
+      const res = await shortNoteApi.getPaginated({
+        course_id: course?.id,
+        without_course: course ? undefined : true,
+        department_id: dept.id,
+        page,
+        per_page: 10,
+        search: searchQuery || undefined,
+      });
+      setNotes(extractArray(res));
+      setNotesPagination(parsePagination(res, page, 10));
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load short notes");
+    } finally {
+      setNotesLoading(false);
+    }
+  }, []); // stable — reads all values from refs
+
+  useEffect(() => {
+    if (selectedDept && (selectedCourse || generalBucket)) fetchNotes(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCourse, generalBucket]);
+
+  // ---------- Flat list view ----------
+  const fetchFlat = useCallback(async (page = 1, search?: string) => {
+    const searchQuery = search !== undefined ? search : flatSearchRef.current;
+    setFlatLoading(true);
+    try {
+      const res = await shortNoteApi.getPaginated({ page, per_page: 10, search: searchQuery || undefined });
+      setFlatNotes(extractArray(res));
+      setFlatPagination(parsePagination(res, page, 10));
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load short notes");
+    } finally {
+      setFlatLoading(false);
+    }
+  }, []); // stable — reads search from ref
+
+  useEffect(() => {
+    if (viewMode === "list") fetchFlat(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode]);
+
+  // ---------- Delete ----------
+  const handleDelete = async () => {
+    if (!selectedItem) return;
+    try {
+      setIsSubmitting(true);
+      await shortNoteApi.delete(selectedItem.id);
+      toast.success("Short note deleted successfully");
+      setIsDeleteOpen(false);
+      setSelectedItem(null);
+      setSelectedIds(prev => prev.filter(id => id !== selectedItem.id));
+      // Refresh whatever view we're in
+      if (viewMode === "browse" && (selectedCourseRef.current || generalBucketRef.current)) fetchNotes(notesPagination.page);
+      else if (viewMode === "browse") {
+        setSelectedCourse(null);
+        if (selectedDeptRef.current) openDepartment(selectedDeptRef.current);
+        else fetchDepartments();
+      } else fetchFlat(flatPagination.page);
+    } catch (error: any) {
+      if (error.status === 403) toast.error("Delete failed: You don't have permission.");
+      else if (error.status === 409) toast.error("Delete failed: Resource in use.");
+      else toast.error(error.message || "Failed to delete short note");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    try {
+      setIsSubmitting(true);
+      await Promise.all(selectedIds.map(id => shortNoteApi.delete(id)));
+      toast.success(`${selectedIds.length} short notes deleted successfully`);
+      setSelectedIds([]);
+      // Refresh whatever view we're in
+      if (viewMode === "browse" && (selectedCourseRef.current || generalBucketRef.current)) fetchNotes(notesPagination.page);
+      else if (viewMode === "browse") {
+        setSelectedCourse(null);
+        if (selectedDeptRef.current) openDepartment(selectedDeptRef.current);
+        else fetchDepartments();
+      } else fetchFlat(flatPagination.page);
+    } catch (error: any) {
+      toast.error(error.message || "Failed to delete short notes");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   // Departments sorted: those with notes first
   const sortedDepartments = useMemo(() => {
@@ -429,7 +571,7 @@ export default function AdminShortNotesPage() {
           <div className="flex items-center gap-1.5 text-sm flex-wrap">
             <button
               className="font-medium text-slate-500 hover:text-amber-600 transition-colors"
-              onClick={() => { setSelectedDept(null); setSelectedCourse(null); }}
+              onClick={() => { setSelectedDept(null); setSelectedCourse(null); setGeneralBucket(false); }}
             >
               Departments
             </button>
@@ -438,104 +580,45 @@ export default function AdminShortNotesPage() {
                 <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
                 <button
                   className="font-medium text-slate-500 hover:text-amber-600 transition-colors"
-                  onClick={() => setSelectedCourse(null)}
+                  onClick={() => { setSelectedCourse(null); setGeneralBucket(false); }}
                 >
                   {selectedDept.name}
                 </button>
               </>
             )}
-            {selectedDept && selectedCourse && (
+            {selectedDept && (selectedCourse || generalBucket) && (
               <>
                 <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-                <span className="font-semibold text-slate-900">{selectedCourse.name}</span>
+                <span className="font-semibold text-slate-900">
+                  {selectedCourse ? selectedCourse.name : "General (no course)"}
+                </span>
               </>
             )}
           </div>
 
           {/* LEVEL 1 — Departments */}
           {!selectedDept && (
-            loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <Card key={i} className="p-5 animate-pulse bg-slate-100 border-slate-200 h-20" />
-                ))}
-              </div>
-            ) : error ? (
-              <Card className="p-8 text-center text-slate-600">{error}</Card>
-            ) : (
-              <div className="space-y-6">
-                {departmentsWithNotes.length > 0 && (
-                  <div>
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                      With short notes
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {departmentsWithNotes.map((dept) => (
-                        <button
-                          key={dept.id}
-                          onClick={() => openDepartment(dept)}
-                          className="group text-left rounded-xl border border-slate-200 bg-white p-4 hover:border-amber-300 hover:shadow-md transition-all"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="h-10 w-10 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
-                                <GraduationCap className="h-5 w-5 text-amber-600" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-semibold text-slate-900 truncate">{dept.name}</p>
-                                <p className="text-xs text-slate-500">
-                                  {(deptCounts[dept.id] ?? 0)} short note{(deptCounts[dept.id] ?? 0) === 1 ? "" : "s"}
-                                </p>
-                              </div>
-                            </div>
-                            <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-amber-500 shrink-0" />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {departmentsWithoutNotes.length > 0 && (
-                  <div>
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                      No short notes yet
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {departmentsWithoutNotes.map((dept) => (
-                        <button
-                          key={dept.id}
-                          onClick={() => openDepartment(dept)}
-                          className="group text-left rounded-xl border border-slate-100 bg-slate-50/60 p-4 hover:border-slate-300 transition-all"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                                <GraduationCap className="h-5 w-5 text-slate-400" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-medium text-slate-600 truncate">{dept.name}</p>
-                                <p className="text-xs text-slate-400">0 short notes</p>
-                              </div>
-                            </div>
-                            <ChevronRight className="h-4 w-4 text-slate-300 shrink-0" />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
+             <AdminDataTable<Department>
+                title="Departments"
+                data={departments}
+                columns={deptColumns}
+                loading={loading}
+                error={error}
+                pagination={deptPagination}
+                onPageChange={(p) => fetchDepartments(p)}
+                onView={(item) => openDepartment(item)}
+                emptyMessage="No departments found."
+              />
           )}
 
           {/* LEVEL 2 — Courses */}
           {selectedDept && !selectedCourse && !generalBucket && (
             <div className="space-y-4">
-              {/* General bucket: notes in this department without a course */}
+              {/* General bucket button */}
               {generalCount > 0 && (
                 <button
                   onClick={() => setGeneralBucket(true)}
-                  className="group w-full text-left rounded-xl border border-amber-200 bg-amber-50/50 p-4 hover:border-amber-300 hover:shadow-md transition-all"
+                  className="group w-full text-left rounded-xl border border-amber-200 bg-amber-50/50 p-4 hover:border-amber-300 hover:shadow-md transition-all mb-4"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
@@ -554,114 +637,70 @@ export default function AdminShortNotesPage() {
                 </button>
               )}
 
-              {courses.length === 0 ? (
-                generalCount > 0 ? null : (
-                  <Card className="p-10 text-center">
-                    <BookOpen className="h-8 w-8 text-slate-300 mx-auto mb-3" />
-                    <p className="font-medium text-slate-700">No courses in this department.</p>
-                    <p className="text-sm text-slate-500 mt-1">Courses must be linked to the department before notes can be added.</p>
-                  </Card>
-                )
-              ) : (
-                <div className="space-y-6">
-                  {coursesWithNotes.length > 0 && (
-                    <div>
-                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">With short notes</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {coursesWithNotes.map((course) => (
-                          <button
-                            key={course.id}
-                            onClick={() => setSelectedCourse(course)}
-                            className="group text-left rounded-xl border border-slate-200 bg-white p-4 hover:border-amber-300 hover:shadow-md transition-all"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="h-10 w-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-                                  <BookOpen className="h-5 w-5 text-blue-600" />
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="font-semibold text-slate-900 truncate">
-                                    {course.code ? `${course.code} — ` : ""}{course.name}
-                                  </p>
-                                  <p className="text-xs text-slate-500">
-                                    {(courseCounts[course.id] ?? 0)} short note{(courseCounts[course.id] ?? 0) === 1 ? "" : "s"}
-                                  </p>
-                                </div>
-                              </div>
-                              <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-amber-500 shrink-0" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {coursesWithoutNotes.length > 0 && (
-                    <div>
-                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">No short notes yet</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {coursesWithoutNotes.map((course) => (
-                          <button
-                            key={course.id}
-                            onClick={() => setSelectedCourse(course)}
-                            className="group text-left rounded-xl border border-slate-100 bg-slate-50/60 p-4 hover:border-slate-300 transition-all"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                                  <BookOpen className="h-5 w-5 text-slate-400" />
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="font-medium text-slate-600 truncate">
-                                    {course.code ? `${course.code} — ` : ""}{course.name}
-                                  </p>
-                                  <p className="text-xs text-slate-400">0 short notes</p>
-                                </div>
-                              </div>
-                              <ChevronRight className="h-4 w-4 text-slate-300 shrink-0" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+              <AdminDataTable<Course>
+                title={`${selectedDept.name} — Courses`}
+                data={courses}
+                columns={courseColumns}
+                loading={loading}
+                onView={(item) => setSelectedCourse(item)}
+                emptyMessage="No courses in this department."
+              />
             </div>
           )}
 
           {/* LEVEL 3 — Notes of the selected course (or general bucket) */}
           {selectedDept && (selectedCourse || generalBucket) && (
-            <AdminDataTable<ShortNoteItem>
-              title={selectedCourse ? `${selectedCourse.name} — Short Notes` : "General (no course) — Short Notes"}
-              data={notes}
-              columns={noteColumns}
-              loading={notesLoading}
-              pagination={notesPagination}
-              onPageChange={(p) => fetchNotes(p)}
-              onSearch={(q) => { setNotesSearch(q); fetchNotes(1, q); }}
-              searchPlaceholder="Search notes in this course..."
-              onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
-              onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
-              emptyMessage="No short notes for this course yet."
-            />
+            <div className="space-y-4">
+              {selectedIds.length > 0 && (
+                <div className="flex justify-end">
+                  <Button variant="destructive" onClick={handleBulkDelete} disabled={isSubmitting}>
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete Selected ({selectedIds.length})
+                  </Button>
+                </div>
+              )}
+              <AdminDataTable<ShortNoteItem>
+                title={selectedCourse ? `${selectedCourse.name} — Short Notes` : "General (no course) — Short Notes"}
+                data={notes}
+                columns={noteColumns}
+                loading={notesLoading}
+                pagination={notesPagination}
+                onPageChange={(p) => fetchNotes(p)}
+                onSearch={(q) => { setNotesSearch(q); fetchNotes(1, q); }}
+                searchPlaceholder="Search notes in this course..."
+                onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
+                onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
+                emptyMessage="No short notes for this course yet."
+              />
+            </div>
           )}
         </div>
       ) : (
         /* FLAT LIST VIEW */
-        <AdminDataTable<ShortNoteItem>
-          title="All Short Notes"
-          data={flatNotes}
-          columns={flatColumns}
-          loading={flatLoading}
-          pagination={flatPagination}
-          onPageChange={(p) => fetchFlat(p)}
-          onRetry={() => fetchFlat(1)}
-          onSearch={(q) => { setFlatSearch(q); fetchFlat(1, q); }}
-          searchPlaceholder="Search title or description..."
-          onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
-          onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
-          emptyMessage="No short notes found. Create one to get started."
-        />
+        <div className="space-y-4">
+          {selectedIds.length > 0 && (
+            <div className="flex justify-end">
+              <Button variant="destructive" onClick={handleBulkDelete} disabled={isSubmitting}>
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete Selected ({selectedIds.length})
+              </Button>
+            </div>
+          )}
+          <AdminDataTable<ShortNoteItem>
+            title="All Short Notes"
+            data={flatNotes}
+            columns={flatColumns}
+            loading={flatLoading}
+            pagination={flatPagination}
+            onPageChange={(p) => fetchFlat(p)}
+            onRetry={() => fetchFlat(1)}
+            onSearch={(q) => { setFlatSearch(q); fetchFlat(1, q); }}
+            searchPlaceholder="Search title or description..."
+            onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
+            onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
+            emptyMessage="No short notes found. Create one to get started."
+          />
+        </div>
       )}
 
       {/* Delete dialog (shared) */}
