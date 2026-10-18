@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examModeApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examModeApi, examImportApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
 import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
