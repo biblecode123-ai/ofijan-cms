@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -100,7 +100,11 @@ export default function TeacherExamQuestionsViewPage() {
             
             try {
                 // Primary approach - try teacher-specific endpoint first
-                const examResult = await examApi.getQuestions(examId);
+                console.log("[Debug] Fetching questions for exam:", examId);
+                // Attempt to call the teacher-specific endpoint as defined in routes/api/legacy.php
+                const examResult = await fetchApi<any>(`/teacher/exams/${examId}/questions`);
+                console.log("[Debug] Result from /teacher/exams/questions:", examResult);
+                
                 examData = { status: "fulfilled", value: examResult };
             } catch (primaryError) {
                 console.error(`[Teacher Questions] Primary API failed:`, primaryError);
