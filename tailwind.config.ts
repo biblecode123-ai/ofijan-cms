@@ -107,13 +107,8 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-<<<<<<< HEAD
-        sans: ["var(--font-family-primary)", "'Quicksand'", "system-ui", "sans-serif"],
-        quicksand: ["var(--font-family-primary)", "'Quicksand'", "sans-serif"],
-=======
         sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
         serif: ["Playfair Display", "Georgia", "serif"],
->>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
         mono: ["var(--font-mono)", "JetBrains Mono", "monospace"],
       },
       letterSpacing: {

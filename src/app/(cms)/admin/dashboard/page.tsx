@@ -194,61 +194,6 @@ const ReconciledBadge = memo(function ReconciledBadge({
   const [showTooltip, setShowTooltip] = useState(false);
 
   return (
-<<<<<<< HEAD
-    <DashboardErrorBoundary onRetry={fetchAll}>
-      <div className="space-y-8 pb-4">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-brand/10">
-              <BarChart3 className="h-6 w-6 text-brand" />
-            </div>
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
-          </div>
-          <p className="text-slate-500 text-sm font-medium">Platform overview and real-time insights</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {lastUpdated && (
-            <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-slate-400" />
-              <span className="text-sm text-slate-600 font-medium">
-                {lastUpdated.toLocaleTimeString()}
-              </span>
-            </div>
-          )}
-          <Button 
-            variant="outline" 
-            size="sm" 
-            onClick={fetchAll} 
-            disabled={loading}
-            className="rounded-lg border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-          >
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-        </div>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {statsCards.map((stat, i) => (
-          <StatsCard
-            key={i}
-            title={stat.title}
-            value={stat.value}
-            change={stat.change}
-            icon={stat.icon}
-            gradient={stat.gradient}
-          />
-        ))}
-      </div>
-
-      {data && (
-        <ErrorBoundary fallback={<div className="h-96 bg-slate-50 rounded-xl flex items-center justify-center text-sm text-slate-400">Charts unavailable</div>}>
-          <ChartSection data={data as unknown as ChartData} />
-        </ErrorBoundary>
-=======
     <div
       className="relative inline-flex"
       onMouseEnter={() => setShowTooltip(true)}
@@ -276,11 +221,17 @@ const ReconciledBadge = memo(function ReconciledBadge({
             <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-census-ink" />
           </div>
         </div>
->>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
       )}
     </div>
   );
 });
+
+// Main dashboard content
+export function AdminDashboardPage() {
+  const { data: metrics, isLoading, error, refetch, isRefetching, dataUpdatedAt, isUsingFallback, sectionLoading, reconciledFields } = useBiDashboardWithFallback();
+
+  // ... (rest of the component)
+
 
 const StatMetricCard = memo(
   ({

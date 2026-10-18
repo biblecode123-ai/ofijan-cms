@@ -163,11 +163,7 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-<<<<<<< HEAD
-        title: "Referrals",
-=======
         title: "Blueprint Management",
->>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
         items: [
           {
             title: "Blueprints",

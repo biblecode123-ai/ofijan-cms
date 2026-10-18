@@ -72,19 +72,6 @@ export function Header({ className }: HeaderProps) {
   }, [user?.id]);
 
   useEffect(() => {
-<<<<<<< HEAD
-    if (!user) return;
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 120000); // Poll every 2 mins
-    return () => clearInterval(interval);
-  }, [user, fetchNotifications]);
-
-  // Action Handlers
-  const handleLogout = () => {
-    logout();
-    router.push("/login");
-  };
-=======
     if (user) {
       fetchNotifications();
 
@@ -98,7 +85,12 @@ export function Header({ className }: HeaderProps) {
     window.addEventListener('online', handleOnline);
     return () => window.removeEventListener('online', handleOnline);
   }, [fetchNotifications]);
->>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
+
+  // Action Handlers
+  const handleLogout = () => {
+    logout();
+    router.push("/login");
+  };
 
   const markAllRead = async () => {
     try {
