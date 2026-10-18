@@ -1,11 +1,20 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+    DialogFooter,
+} from "@/components/ui/dialog";
 import {
     Users,
     Search,
@@ -16,7 +25,8 @@ import {
     BarChart,
     UserPlus,
 } from "lucide-react";
-import { teacherApi } from "@/lib/api";
+import { ApiError, teacherApi, departmentApi } from "@/lib/api";
+import { toast } from "sonner"; // Changed import to use sonner
 
 // Types
 interface Student {
@@ -30,44 +40,92 @@ interface Student {
     enrolled_at: string;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function TeacherStudentsPage() {
     const router = useRouter();
     const [loading, setLoading] = useState(true);
     const [students, setStudents] = useState<Student[]>([]);
+    const [departments, setDepartments] = useState<any[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [filterStatus, setFilterStatus] = useState<string>("all");
+    const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+    const [savingStudent, setSavingStudent] = useState(false);
+    const [newStudent, setNewStudent] = useState({ name: "", email: "", password: "", department_id: "" });
+
+    const fetchStudents = useCallback(async () => {
+        try {
+            setLoading(true);
+
+            // Fetch students and departments
+            const [res, deptRes] = await Promise.all([
+                teacherApi.getStudents(1, 100),
+                departmentApi.getAll()
+            ]);
+
+            const list = res.data ?? res ?? [];
+            setDepartments(deptRes || []);
+
+            // Transform to Student interface
+            const transformedStudents: Student[] = (Array.isArray(list) ? list : []).map((student: any) => ({
+                id: student.id,
+                name: student.name,
+                email: student.email,
+                status: student.is_active || student.status === 'active' ? "active" : "inactive",
+                exams_taken: student.exams_count ?? 0,
+                avg_score: student.average_score ?? 0,
+                last_activity: student.updated_at || student.created_at,
+                enrolled_at: student.created_at,
+            }));
+
+            setStudents(transformedStudents);
+        } catch (err) {
+            console.error("Failed to fetch students:", err);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
-        async function fetchStudents() {
-            try {
-                setLoading(true);
-
-                // Fetch students assigned to this teacher
-                const res = await teacherApi.getStudents(1, 100);
-                const list = res.data ?? res ?? [];
-                
-                // Transform to Student interface
-                const transformedStudents: Student[] = (Array.isArray(list) ? list : []).map((student: any) => ({
-                    id: student.id,
-                    name: student.name,
-                    email: student.email,
-                    status: student.is_active || student.status === 'active' ? "active" : "inactive",
-                    exams_taken: student.exams_count ?? 0,
-                    avg_score: student.average_score ?? 0,
-                    last_activity: student.updated_at || student.created_at,
-                    enrolled_at: student.created_at,
-                }));
-
-                setStudents(transformedStudents);
-            } catch (err) {
-                console.error("Failed to fetch students:", err);
-            } finally {
-                setLoading(false);
-            }
-        }
-
         fetchStudents();
-    }, []);
+    }, [fetchStudents]);
+
+    const handleAddStudent = async () => {
+        // The backend enforces these too (email unique, password min 6) — check
+        // here so the teacher gets an instant, specific message.
+        const name = newStudent.name.trim();
+        const email = newStudent.email.trim();
+        if (!name) { toast.error("Please enter the student's name"); return; }
+        if (!EMAIL_RE.test(email)) { toast.error("Please enter a valid email address"); return; }
+        if ((newStudent.password || "").length < 6) { toast.error("Password must be at least 6 characters"); return; }
+        if (!newStudent.department_id) { toast.error("Please select a department"); return; }
+
+        try {
+            setSavingStudent(true);
+            await teacherApi.registerStudent({
+                ...newStudent,
+                name,
+                email,
+                department_id: Number(newStudent.department_id),
+            });
+            toast.success("Student account created — they can now sign in to the Online Examination System");
+            setIsAddDialogOpen(false);
+            setNewStudent({ name: "", email: "", password: "", department_id: "" });
+            await fetchStudents();
+        } catch (err) {
+            console.error("Failed to add student:", err);
+            // Prefer the backend's field-level message ("email has already been
+            // taken") over the generic 422 wrapper text.
+            const apiErrors = err instanceof ApiError ? err.errors : undefined;
+            const message =
+                apiErrors && Object.keys(apiErrors).length > 0
+                    ? Object.values(apiErrors)[0][0]
+                    : (err as Error)?.message || "Failed to add student";
+            toast.error(message);
+        } finally {
+            setSavingStudent(false);
+        }
+    };
 
     const filteredStudents = students.filter((student) => {
         const matchesSearch =
@@ -115,17 +173,64 @@ export default function TeacherStudentsPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-900">Student Management</h1>
-                    <p className="text-slate-500 mt-1">View and manage students enrolled in your exams</p>
+                    <p className="text-slate-500 mt-1">Create login accounts for your students and manage who sits your exams</p>
                 </div>
                 <div className="flex gap-2">
-                    <Button variant="outline" className="rounded-xl font-semibold gap-2">
+                    <Button variant="outline" className="rounded-xl font-semibold gap-2" onClick={() => router.push("/teacher/students/import")}>
                         <Upload className="h-4 w-4" />
                         Import Students
                     </Button>
-                    <Button className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2">
-                        <UserPlus className="h-4 w-4" />
-                        Add Student
-                    </Button>
+                    <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+                        <DialogTrigger asChild>
+                            <Button className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2">
+                                <UserPlus className="h-4 w-4" />
+                                Add Student
+                            </Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                            <DialogHeader>
+                                <DialogTitle>Add New Student</DialogTitle>
+                            </DialogHeader>
+                             <div className="space-y-4 py-4">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="student-name">Full name</Label>
+                                    <Input id="student-name" placeholder="Name" value={newStudent.name} onChange={(e) => setNewStudent({...newStudent, name: e.target.value})} />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="student-email">Email (login for the Online Examination System)</Label>
+                                    <Input id="student-email" type="email" placeholder="Email" value={newStudent.email} onChange={(e) => setNewStudent({...newStudent, email: e.target.value})} />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="student-password">Password (min 6 characters)</Label>
+                                    <Input id="student-password" type="password" placeholder="Password" value={newStudent.password} onChange={(e) => setNewStudent({...newStudent, password: e.target.value})} />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="student-department">Department</Label>
+                                    <select
+                                        id="student-department"
+                                        className="w-full p-2 border rounded-md"
+                                        value={newStudent.department_id}
+                                        onChange={(e) => setNewStudent({...newStudent, department_id: e.target.value})}
+                                    >
+                                        <option value="">Select Department</option>
+                                        {departments.map(dept => (
+                                            <option key={dept.id} value={dept.id}>{dept.name}</option>
+                                        ))}
+                                    </select>
+                                    <p className="text-xs text-slate-400">
+                                        Required — a student without a department cannot open exams.
+                                    </p>
+                                </div>
+                            </div>
+                            <DialogFooter>
+                                <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>Cancel</Button>
+                                <Button onClick={handleAddStudent} disabled={savingStudent}>
+                                    {savingStudent && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                                    Create Account
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
                 </div>
             </div>
 
@@ -313,7 +418,7 @@ export default function TeacherStudentsPage() {
                             <p className="text-xs">
                                 {searchQuery || filterStatus !== "all"
                                     ? "Try adjusting your search or filters."
-                                    : "Students will appear here once they enroll in your exams."}
+                                    : "Create an account with \"Add Student\" — students sign in to the Online Examination System with it."}
                             </p>
                         </div>
                     )}

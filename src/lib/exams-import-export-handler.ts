@@ -84,35 +84,73 @@ function normalizeQuestions(rawQuestions: any[]): CleanQuestion[] {
     .filter((q): q is CleanQuestion => q !== null);
 }
 
+/** Raw uploaded exam payload plus any config overrides sent alongside it. */
+interface UploadedPayload {
+  parsed: any;
+  config: Record<string, any>;
+}
+
 /**
- * Parses uploaded JSON from either multipart FormData (json_file / file) or raw JSON text.
+ * Parses uploaded JSON and any accompanying configuration overrides
+ * from either multipart FormData or raw JSON text.
  */
-async function parseUploadedJson(request: NextRequest): Promise<any> {
+async function parseUploadedPayload(request: NextRequest): Promise<UploadedPayload> {
   const contentType = request.headers.get("content-type") || "";
+  let config: Record<string, any> = {};
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData();
     const file = formData.get("json_file") || formData.get("file");
+
+    const rawConfig = formData.get("config");
+    if (rawConfig && typeof rawConfig === "string") {
+      try {
+        config = JSON.parse(rawConfig);
+      } catch {}
+    }
+
+    for (const key of [
+      "exam_title", "description", "category_id", "department_id",
+      "course_id", "academic_year", "total_time", "passing_percentage",
+      "is_active", "is_premium", "audience", "password", "instructions"
+    ]) {
+      const val = formData.get(key);
+      if (val !== null && val !== undefined && val !== "") {
+        config[key] = val;
+      }
+    }
+
     if (!file) {
       const keys = Array.from(formData.keys());
       throw new Error("No file uploaded (keys found: " + keys.join(", ") + "). Please select a JSON file to upload. Content-Type: " + contentType);
     }
 
+    let parsed: any;
     if (typeof (file as any).text === "function") {
       const fileText = await (file as any).text();
-      return JSON.parse(fileText);
+      parsed = JSON.parse(fileText);
     } else if (typeof file === "string") {
-      return JSON.parse(file);
+      parsed = JSON.parse(file);
     } else {
       throw new Error("Unable to read uploaded file format.");
     }
+    return { parsed, config };
   }
 
   const rawBody = await request.text();
   if (!rawBody.trim()) {
     throw new Error("Request body is empty. Please provide JSON payload. Content-Type: " + contentType);
   }
-  return JSON.parse(rawBody);
+  const parsed = JSON.parse(rawBody);
+  if (parsed?.config && typeof parsed.config === "object") {
+    config = parsed.config;
+  }
+  return { parsed, config };
+}
+
+async function parseUploadedJson(request: NextRequest): Promise<any> {
+  const payload = await parseUploadedPayload(request);
+  return payload.parsed;
 }
 
 /**
@@ -266,16 +304,21 @@ export async function handleExamCreateNew(
   backendUrl: string,
   authHeader: string | null
 ): Promise<NextResponse> {
+  const startTime = Date.now();
+  console.log('[API Create New] Starting...');
   try {
-    const parsedJson = await parseUploadedJson(request);
+    const { parsed: parsedJson, config } = await parseUploadedPayload(request);
     const examsToCreate = extractExamsList(parsedJson);
 
     if (examsToCreate.length === 0) {
+      console.log(`[API Create New] No exams found in ${Date.now() - startTime}ms`);
       return NextResponse.json(
         { ok: false, error: "No valid exam definitions found in JSON file." },
         { status: 400 }
       );
     }
+    
+    console.log(`[API Create New] Processing ${examsToCreate.length} exams...`);
 
     const baseApi = backendUrl.replace(/\/api\/?$/, "");
     const headers: HeadersInit = {
@@ -287,22 +330,131 @@ export async function handleExamCreateNew(
 
     const createdResults: any[] = [];
     let totalQuestionsCreated = 0;
+    let totalCalculatedMarks = 0;
 
     for (const examItem of examsToCreate) {
-      const examTitle = examItem.exam_title || examItem.title || "Imported Exam";
-      const examPayload = {
+      const examTitle = (config.exam_title || examItem.exam_title || examItem.title || "").trim();
+      if (!examTitle) {
+        return NextResponse.json(
+          { ok: false, error: "Exam title is required and cannot be empty." },
+          { status: 422 }
+        );
+      }
+
+      const categoryId = Number(config.category_id || examItem.category_id);
+      if (!categoryId || isNaN(categoryId) || categoryId <= 0) {
+        return NextResponse.json(
+          { ok: false, error: "Exam category is required. Please select a valid category." },
+          { status: 422 }
+        );
+      }
+
+      const rawDuration = config.total_time ?? config.duration_minutes ?? examItem.total_time ?? examItem.duration_minutes;
+      const totalTime = Number(rawDuration);
+      if (!totalTime || isNaN(totalTime) || totalTime < 1) {
+        return NextResponse.json(
+          { ok: false, error: "Allocated examination time is required and must be at least 1 minute." },
+          { status: 422 }
+        );
+      }
+
+      const departmentId = config.department_id !== undefined
+        ? (config.department_id ? Number(config.department_id) : null)
+        : (examItem.department_id ? Number(examItem.department_id) : null);
+
+      const passingPercentage = config.passing_percentage !== undefined
+        ? Math.max(0, Math.min(100, Number(config.passing_percentage) || 50))
+        : (examItem.passing_percentage !== undefined ? Number(examItem.passing_percentage) : 50);
+
+      const isActive = config.is_active !== undefined
+        ? Boolean(config.is_active)
+        : (examItem.is_active !== undefined ? Boolean(examItem.is_active) : false);
+
+      const isPremium = config.is_premium !== undefined
+        ? Boolean(config.is_premium)
+        : Boolean(examItem.is_premium || examItem.audience === "premium");
+
+      const audience = config.audience || (isPremium ? "premium" : "public");
+
+      const academicYear = (config.academic_year || examItem.academic_year || "").trim() || null;
+      const description = (config.description !== undefined ? config.description : examItem.description) || "";
+      const password = config.password || examItem.password || null;
+
+      const examPayload: any = {
         exam_title: examTitle,
-        description: examItem.description || "",
-        category_id: Number(examItem.category_id) || 1,
-        department_id: examItem.department_id ? Number(examItem.department_id) : null,
-        total_time: Number(examItem.total_time) || 60,
-        passing_percentage: Number(examItem.passing_percentage) || 50,
-        audience: examItem.audience || (examItem.is_premium ? "premium" : "public"),
-        is_active: examItem.is_active !== undefined ? Boolean(examItem.is_active) : true,
-        academic_year: examItem.academic_year || null,
+        description,
+        category_id: categoryId,
+        department_id: departmentId,
+        total_time: totalTime,
+        passing_percentage: passingPercentage,
+        audience,
+        is_active: isActive,
+        is_premium: isPremium,
+        academic_year: academicYear,
       };
 
-      // 1. Create the exam via Laravel backend
+      if (password) {
+        examPayload.password = password;
+      }
+
+      if (Array.isArray(config.instructions) && config.instructions.length > 0) {
+        examPayload.instructions = config.instructions;
+      } else if (Array.isArray(examItem.instructions) && examItem.instructions.length > 0) {
+        examPayload.instructions = examItem.instructions;
+      }
+
+      // 1. Try backend atomic create-json endpoint first (DB::transaction with rollback) with a short 3s timeout
+      try {
+        const atomicController = new AbortController();
+        const atomicTimer = setTimeout(() => atomicController.abort(), 3000);
+
+        const atomicRes = await fetch(`${baseApi}/api/v1/admin/exams/create-json`, {
+          method: "POST",
+          headers,
+          signal: atomicController.signal,
+          body: JSON.stringify({
+            exam: examItem,
+            questions: examItem.questions || examItem.exam_questions || [],
+            config: {
+              ...config,
+              exam_title: examTitle,
+              category_id: categoryId,
+              department_id: departmentId,
+              total_time: totalTime,
+              passing_percentage: passingPercentage,
+              is_active: isActive,
+              is_premium: isPremium,
+              audience,
+              academic_year: academicYear,
+              description,
+              password,
+              instructions: examPayload.instructions,
+            },
+          }),
+        });
+
+        clearTimeout(atomicTimer);
+
+        if (atomicRes.ok) {
+          const atomicData = await atomicRes.json();
+          const atomicExamId = atomicData?.exam_id || atomicData?.data?.id || atomicData?.created_exams?.[0]?.id;
+          if (atomicExamId) {
+            const qCount = atomicData?.total_questions_created ?? (examItem.questions || examItem.exam_questions || []).length;
+            createdResults.push({
+              id: atomicExamId,
+              exam_title: examTitle,
+              questions_count: qCount,
+            });
+            totalQuestionsCreated += qCount;
+            totalCalculatedMarks += (atomicData?.total_marks ?? 0);
+            continue; // Next exam in loop
+          }
+        }
+      } catch (atomicErr: any) {
+        console.warn("[API Create New] Atomic backend endpoint unavailable, falling back to sequential:", atomicErr.message);
+      }
+
+      // Fallback: Create the exam via standard Laravel API
       const examRes = await fetch(`${baseApi}/api/v1/exams`, {
         method: "POST",
         headers,
@@ -312,7 +464,7 @@ export async function handleExamCreateNew(
       if (!examRes.ok) {
         const errData = await examRes.json().catch(() => ({}));
         throw new Error(
-          errData.message || `Failed to create exam "${examTitle}" (status ${examRes.status})`
+          errData.message || errData.error || `Failed to create exam "${examTitle}" (status ${examRes.status})`
         );
       }
 
@@ -324,43 +476,52 @@ export async function handleExamCreateNew(
         throw new Error(`Backend did not return an ID for newly created exam "${examTitle}".`);
       }
 
-      // 2. Create and attach questions if present
+      // 2. Create and attach questions in concurrent batches of 5 for speed
       const rawQuestions = examItem.questions || examItem.exam_questions || [];
       const questions = normalizeQuestions(rawQuestions);
       const createdQIds: number[] = [];
+      const BATCH_SIZE = 5;
 
-      for (const q of questions) {
-        try {
-          const qPayload: any = {
-            question_text: q.question_text,
-            explanation: q.explanation || "",
-            points: q.points || 1,
-            difficulty: q.difficulty || "medium",
-            question_type: q.question_type || "multiple_choice",
-            options: q.options.map((o) => ({
-              option_text: o.option_text,
-              is_correct: o.is_correct ? 1 : 0,
-            })),
-          };
-          if (q.topic_id) qPayload.topic_id = q.topic_id;
+      for (let i = 0; i < questions.length; i += BATCH_SIZE) {
+        const batch = questions.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          batch.map(async (q) => {
+            try {
+              const qPoints = q.points || 1;
+              totalCalculatedMarks += qPoints;
 
-          const qRes = await fetch(`${baseApi}/api/v1/questions`, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(qPayload),
-          });
+              const qPayload: any = {
+                question_text: q.question_text,
+                explanation: q.explanation || "",
+                points: qPoints,
+                difficulty: q.difficulty || "medium",
+                question_type: q.question_type || "multiple_choice",
+                options: q.options.map((o) => ({
+                  option_text: o.option_text,
+                  is_correct: o.is_correct ? 1 : 0,
+                })),
+              };
+              if (q.topic_id) qPayload.topic_id = q.topic_id;
 
-          if (qRes.ok) {
-            const qData = await qRes.json().catch(() => null);
-            const createdQ = qData?.data || qData;
-            if (createdQ?.id) {
-              createdQIds.push(createdQ.id);
-              totalQuestionsCreated++;
+              const qRes = await fetch(`${baseApi}/api/v1/questions`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(qPayload),
+              });
+
+              if (qRes.ok) {
+                const qData = await qRes.json().catch(() => null);
+                const createdQ = qData?.data || qData;
+                if (createdQ?.id) {
+                  createdQIds.push(createdQ.id);
+                  totalQuestionsCreated++;
+                }
+              }
+            } catch (qErr: any) {
+              console.warn("[API Create New] Failed to create question:", qErr.message);
             }
-          }
-        } catch (qErr: any) {
-          console.warn("[API Create New] Failed to create question:", qErr.message);
-        }
+          })
+        );
       }
 
       // 3. Attach questions to the exam via batch endpoint
@@ -392,13 +553,15 @@ export async function handleExamCreateNew(
         success: true,
         message: `Successfully created ${createdResults.length} exam(s) with ${totalQuestionsCreated} question(s).`,
         created_exams: createdResults,
+        exam_id: createdResults[0]?.id || null,
         total_exams_created: createdResults.length,
         total_questions_created: totalQuestionsCreated,
+        total_marks: totalCalculatedMarks,
       },
       { status: 201 }
     );
   } catch (error: any) {
-    console.error("[API Create New] Error:", error.message);
+    console.error("[API Create New] Error in " + (Date.now() - startTime) + "ms:", error.message);
     return NextResponse.json(
       { ok: false, error: "Failed to create exam from JSON: " + error.message },
       { status: 400 }
@@ -413,7 +576,8 @@ export async function handleExamCreateNew(
 export async function handleExamApplyUpdate(
   request: NextRequest,
   backendUrl: string,
-  authHeader: string | null
+  authHeader: string | null,
+  targetExamId?: number
 ): Promise<NextResponse> {
   try {
     const parsedJson = await parseUploadedJson(request);
@@ -438,57 +602,77 @@ export async function handleExamApplyUpdate(
     let updatedQuestionsCount = 0;
 
     for (const examItem of examsToUpdate) {
-      const examId = examItem.id;
-      if (examId) {
-        const updatePayload: any = {
-          exam_title: examItem.exam_title || examItem.title,
-          description: examItem.description,
-          category_id: examItem.category_id ? Number(examItem.category_id) : undefined,
-          department_id: examItem.department_id !== undefined ? (examItem.department_id ? Number(examItem.department_id) : null) : undefined,
-          total_time: examItem.total_time ? Number(examItem.total_time) : undefined,
-          passing_percentage: examItem.passing_percentage ? Number(examItem.passing_percentage) : undefined,
-          audience: examItem.audience,
-          is_active: examItem.is_active !== undefined ? Boolean(examItem.is_active) : undefined,
-          academic_year: examItem.academic_year,
-          exam_mode: null,
-          category: null,
-          department: null,
-        };
+      // If targetExamId is provided, force it. Otherwise use ID from JSON.
+      const examId = targetExamId || examItem.id;
+      if (!examId) {
+        return NextResponse.json(
+          { ok: false, error: "Exam ID missing." },
+          { status: 400 }
+        );
+      }
+      
+      // 1. Verify exam exists
+      const getRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, { headers });
+      if (!getRes.ok) {
+        return NextResponse.json(
+          { ok: false, error: `Exam with ID ${examId} not found.` },
+          { status: 404 }
+        );
+      }
 
-        const updateRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, {
-          method: "PUT",
-          headers,
-          body: JSON.stringify(updatePayload),
-        });
+      const updatePayload: any = {
+        exam_title: examItem.exam_title || examItem.title,
+        description: examItem.description,
+        category_id: examItem.category_id ? Number(examItem.category_id) : undefined,
+        department_id: examItem.department_id !== undefined ? (examItem.department_id ? Number(examItem.department_id) : null) : undefined,
+        total_time: examItem.total_time ? Number(examItem.total_time) : undefined,
+        passing_percentage: examItem.passing_percentage ? Number(examItem.passing_percentage) : undefined,
+        audience: examItem.audience,
+        is_active: examItem.is_active !== undefined ? Boolean(examItem.is_active) : undefined,
+        academic_year: examItem.academic_year,
+        exam_mode: null,
+        category: null,
+        department: null,
+      };
 
-        if (updateRes.ok) {
-          updatedExamsCount++;
-        }
+      const updateRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(updatePayload),
+      });
 
-        // Update questions if present
-        const questions = normalizeQuestions(examItem.questions || examItem.exam_questions || []);
-        for (const q of questions) {
-          if (q.id) {
-            try {
-              const qUpdateRes = await fetch(`${baseApi}/api/v1/questions/${q.id}`, {
-                method: "PUT",
-                headers,
-                body: JSON.stringify({
-                  question_text: q.question_text,
-                  explanation: q.explanation,
-                  points: q.points,
-                  difficulty: q.difficulty,
-                  options: q.options.map((o) => ({
-                    id: o.id,
-                    option_text: o.option_text,
-                    is_correct: o.is_correct ? 1 : 0,
-                  })),
-                }),
-              });
-              if (qUpdateRes.ok) updatedQuestionsCount++;
-            } catch {
-              /* ignore individual question error */
-            }
+      if (updateRes.ok) {
+        updatedExamsCount++;
+      } else {
+        throw new Error(`Failed to update exam ${examId}`);
+      }
+
+      // Update questions if present
+      const questions = normalizeQuestions(examItem.questions || examItem.exam_questions || []);
+      for (const q of questions) {
+        if (q.id) {
+          try {
+            // Verify question exists within exam?
+            // This would require fetching all questions of the exam first.
+            // Assuming the JSON provides correct question IDs for this exam.
+            const qUpdateRes = await fetch(`${baseApi}/api/v1/questions/${q.id}`, {
+              method: "PUT",
+              headers,
+              body: JSON.stringify({
+                question_text: q.question_text,
+                explanation: q.explanation,
+                points: q.points,
+                difficulty: q.difficulty,
+                options: q.options.map((o) => ({
+                  id: o.id,
+                  option_text: o.option_text,
+                  is_correct: o.is_correct ? 1 : 0,
+                })),
+              }),
+            });
+            if (qUpdateRes.ok) updatedQuestionsCount++;
+          } catch {
+            /* ignore individual question error */
           }
         }
       }
@@ -542,3 +726,163 @@ export async function handleExamPreviewUpdate(request: NextRequest): Promise<Nex
     );
   }
 }
+
+/**
+ * POST /admin/exams/validate-json or /exams/validate-json
+ * Validates uploaded JSON before creating new exams, auditing question completeness and metadata.
+ */
+export async function handleExamValidateJson(request: NextRequest): Promise<NextResponse> {
+  try {
+    const { parsed: parsedJson } = await parseUploadedPayload(request);
+    const examsToValidate = extractExamsList(parsedJson);
+
+    if (examsToValidate.length === 0) {
+      return NextResponse.json({
+        valid: false,
+        ok: false,
+        errors: ["No valid exam definitions found in JSON file. Ensure your JSON contains an exam object or array of exams."],
+        warnings: [],
+      }, { status: 200 });
+    }
+
+    const primaryExam = examsToValidate[0] || {};
+    const detectedTitle = primaryExam.exam_title || primaryExam.title || primaryExam.name || "";
+    const detectedDesc = primaryExam.description || "";
+    const rawDuration = primaryExam.total_time ?? primaryExam.duration_minutes ?? null;
+    const detectedTotalTime = rawDuration ? Number(rawDuration) : null;
+    const detectedCategoryId = primaryExam.category_id ? Number(primaryExam.category_id) : null;
+    const detectedDepartmentId = primaryExam.department_id ? Number(primaryExam.department_id) : null;
+    const detectedPassingPercentage = primaryExam.passing_percentage !== undefined ? Number(primaryExam.passing_percentage) : 50;
+    const detectedAcademicYear = primaryExam.academic_year || null;
+    const detectedIsPremium = Boolean(primaryExam.is_premium || primaryExam.audience === "premium");
+    const detectedDatabaseId = primaryExam.database_id || primaryExam.id || null;
+    const detectedExternalId = primaryExam.external_id || null;
+    const detectedInstructions = primaryExam.instructions || [];
+
+    const detectedMetadata = {
+      exam_title: detectedTitle,
+      description: detectedDesc,
+      total_time: detectedTotalTime,
+      category_id: detectedCategoryId,
+      department_id: detectedDepartmentId,
+      passing_percentage: detectedPassingPercentage,
+      academic_year: detectedAcademicYear,
+      is_premium: detectedIsPremium,
+      audience: detectedIsPremium ? "premium" : "public",
+      instructions: detectedInstructions,
+      database_id: detectedDatabaseId,
+      external_id: detectedExternalId,
+    };
+
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    let operation = "create_new";
+
+    if (detectedDatabaseId) {
+      operation = "update_existing";
+      warnings.push(`File contains existing database ID (${detectedDatabaseId}). In 'Create New Exam' mode, a new ID will be generated to avoid overwriting.`);
+    }
+
+    const rawQuestions = primaryExam.questions || primaryExam.exam_questions || (Array.isArray(parsedJson?.questions) ? parsedJson.questions : []);
+
+    let missingExplanationCount = 0;
+    let missingCorrectAnswerCount = 0;
+    let emptyOptionsCount = 0;
+    let totalMarks = 0;
+    const auditIssues: string[] = [];
+
+    const normalizedQuestions = normalizeQuestions(rawQuestions);
+
+    if (normalizedQuestions.length === 0) {
+      errors.push("No questions found in uploaded JSON. Ensure questions are defined in a 'questions' array.");
+    } else {
+      normalizedQuestions.forEach((q, idx) => {
+        const qNum = idx + 1;
+        const qPoints = q.points || 1;
+        totalMarks += qPoints;
+
+        if (!q.question_text || !q.question_text.trim()) {
+          errors.push(`Question #${qNum}: Missing question text`);
+        }
+
+        if (!q.explanation || !q.explanation.trim()) {
+          missingExplanationCount++;
+          if (auditIssues.length < 10) {
+            auditIssues.push(`Question #${qNum}: Missing explanation`);
+          }
+        }
+
+        const opts = q.options || [];
+        if (opts.length < 2) {
+          emptyOptionsCount++;
+          if (auditIssues.length < 10) {
+            auditIssues.push(`Question #${qNum}: Has only ${opts.length} option(s) (minimum 2 recommended)`);
+          }
+        }
+
+        const correctOpts = opts.filter((o) => o.is_correct);
+        if (correctOpts.length === 0) {
+          missingCorrectAnswerCount++;
+          if (auditIssues.length < 10) {
+            auditIssues.push(`Question #${qNum}: No option is marked as correct`);
+          }
+        }
+      });
+    }
+
+    const questionsPreview = normalizedQuestions.slice(0, 5).map((q, idx) => ({
+      index: idx + 1,
+      question_text: q.question_text,
+      points: q.points || 1,
+      difficulty: q.difficulty || "medium",
+      question_type: q.question_type || "multiple_choice",
+      explanation: q.explanation || "",
+      options: q.options.map((o) => ({
+        option_text: o.option_text,
+        is_correct: o.is_correct,
+      })),
+    }));
+
+    const isValid = errors.length === 0;
+
+    return NextResponse.json({
+      valid: isValid,
+      ok: isValid,
+      success: isValid,
+      schema_version: parsedJson?.schema_version || "1.0",
+      operation,
+      errors,
+      warnings,
+      detected_metadata: detectedMetadata,
+      question_audit: {
+        total_questions: normalizedQuestions.length,
+        total_marks: totalMarks,
+        missing_explanation_count: missingExplanationCount,
+        missing_correct_answer_count: missingCorrectAnswerCount,
+        empty_options_count: emptyOptionsCount,
+        issues: auditIssues,
+      },
+      questions_preview: questionsPreview,
+      total_exams: examsToValidate.length,
+      total_questions: normalizedQuestions.length,
+      total_marks: totalMarks,
+      exams: examsToValidate.map((e, idx) => ({
+        index: idx + 1,
+        title: e.exam_title || e.title || `Exam #${idx + 1}`,
+        questions_count: Array.isArray(e.questions || e.exam_questions)
+          ? (e.questions || e.exam_questions).length
+          : 0,
+        department_id: e.department_id || null,
+        total_time: e.total_time || 60,
+      })),
+    }, { status: 200 });
+  } catch (error: any) {
+    return NextResponse.json({
+      valid: false,
+      ok: false,
+      errors: [error.message || "Failed to parse JSON file"],
+      warnings: [],
+    }, { status: 200 });
+  }
+}
+

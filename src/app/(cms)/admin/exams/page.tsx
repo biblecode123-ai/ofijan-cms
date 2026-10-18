@@ -9,6 +9,7 @@ import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
 import { QUESTION_COUNT_TAB_OPTIONS } from "@/components/charts/question-count-filter";
 import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
+import { ExamUpdateComponent } from "@/components/admin/ExamUpdateComponent";
 import { ExamsByDepartment } from "@/components/admin/exams-by-department";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
@@ -947,18 +948,8 @@ const [examStats, setExamStats] = useState<any>(null);
 
   const handleImport = () => { console.warn("handleImport called"); };
 
-  const handleCreateFromJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    
-    try {
-      await examApi.createNew(file);
-      toast.success("Exam created successfully");
-      refetch();
-    } catch (err) {
-      toast.error("Failed to create exam");
-    }
-    e.target.value = '';
+  const handleCreateFromJSON = () => {
+    router.push('/admin/exams/create-json');
   };
 
   const handleCreateExam = async (e: React.FormEvent) => {
@@ -1066,24 +1057,7 @@ const [examStats, setExamStats] = useState<any>(null);
           >
             <Download className="h-4 w-4" />
           </Button>
-          <input
-            type="file"
-            id={`upload-${e.id}`}
-            className="hidden"
-            accept=".json"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) handleUploadUpdate(e, file);
-            }}
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => document.getElementById(`upload-${e.id}`)?.click()}
-            title="Upload & Update Exam (JSON)"
-          >
-            <FileDown className="h-4 w-4" />
-          </Button>
+          <ExamUpdateComponent exam={e} onUpdate={refetch} />
         </div>
       ),
     },
@@ -1394,10 +1368,9 @@ const [examStats, setExamStats] = useState<any>(null);
           Update Existing Exams
           <input type="file" className="hidden" disabled={selectedIds.size === 0} onChange={handleImportUpdate} />
         </Label>
-        <Label className="cursor-pointer bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-800">
+        <Button onClick={handleCreateFromJSON} className="bg-slate-900 text-white">
           Create New Exam from JSON
-          <input type="file" className="hidden" onChange={handleCreateFromJSON} />
-        </Label>
+        </Button>
         <Button onClick={() => setIsCreateDialogOpen(true)}>
           <Plus className="h-4 w-4 mr-2" />
           Create New Exam
