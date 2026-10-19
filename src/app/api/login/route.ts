@@ -1,9 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
+import { getBackendBaseUrl, getBackendApiUrl } from "@/lib/backend-url";
 
 // Backend configuration (resolver ignores localhost URLs when running on Vercel
 // to prevent 502 errors from serverless functions reaching an unreachable host)
 const LARAVEL_API_URL = getBackendBaseUrl();
+
+/**
+ * Backend login endpoints, in the order the CMS tries them.
+ *
+ * 1. POST /api/login — the unversioned mirror (routes/api/legacy.php in the
+ *    Laravel backend). This is the CMS's own entry point: it authenticates
+ *    EVERY role (admin, teacher, encoder, promoter, student).
+ * 2. POST /api/v1/login — the ONLINE EXAMINATION PORTAL's endpoint. The
+ *    backend deliberately refuses privileged roles there
+ *    (Api\V1\Auth\AuthController::login answers 403 "The online examination
+ *    portal is available to student accounts only."), so it is only a
+ *    last-resort fallback for backend builds that no longer expose the
+ *    unversioned route. The exam portal itself keeps using /api/v1/login
+ *    directly and must keep refusing staff accounts.
+ */
+const LOGIN_ENDPOINTS = ["/login", "/v1/login"];
 
 // Login interface
 interface LoginCredentials {
@@ -97,19 +113,36 @@ export async function POST(request: NextRequest) {
     };
 
     // Always use production backend
-    let response: Response;
-    let backendUsed: string;
-    
-    const url = getBackendApiUrl("/v1/login");
-    console.log(`[Login API] Requesting: ${url}`);
-    
-    try {
-      response = await fetchWithTimeout(url, options, 5000);
-    } catch (fetchErr: any) {
-      console.error(`[Login API] Fetch failed to ${url}:`, fetchErr.message);
-      throw fetchErr;
+    let response: Response | null = null;
+    let backendUsed = "";
+    let lastFetchError: any = null;
+
+    for (const endpoint of LOGIN_ENDPOINTS) {
+      const url = getBackendApiUrl(endpoint);
+      console.log(`[Login API] Requesting: ${url}`);
+
+      try {
+        const res = await fetchWithTimeout(url, options, 5000);
+
+        // 404/405 means this backend build does not expose that path — try
+        // the next one. Every other status is a real answer and is final.
+        if (res.status === 404 || res.status === 405) {
+          console.warn(`[Login API] ${url} is not available (${res.status}), trying the next endpoint`);
+          continue;
+        }
+
+        response = res;
+        backendUsed = endpoint;
+        break;
+      } catch (fetchErr: any) {
+        lastFetchError = fetchErr;
+        console.error(`[Login API] Fetch failed to ${url}:`, fetchErr.message);
+      }
     }
-    backendUsed = 'primary';
+
+    if (!response) {
+      throw lastFetchError || new Error("No login endpoint answered");
+    }
 
     console.log(`[Login API] Using ${backendUsed} backend for login`);
 
@@ -181,6 +214,52 @@ export async function POST(request: NextRequest) {
     const data = await response.json();
     console.log(`[Login API] Login successful using ${backendUsed} backend for:`, email);
 
+    // Normalize the payload: the unversioned route answers with a flat body
+    // ({ user, token }) while the versioned one wraps it in { data: { ... } }.
+    // The CMS always consumes the wrapped shape, so build it here.
+    const payload = (data && typeof data.data === "object" && data.data !== null) ? data.data : data;
+    const user = payload?.user;
+    const token = payload?.token;
+
+    if (!user || !token) {
+      console.error(`[Login API] Login response is missing the user payload:`, {
+        backend: backendUsed,
+        keys: Object.keys(payload || {}),
+      });
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Login failed",
+          message: "The server did not return a valid login response. Please try again.",
+          backend: backendUsed,
+          status: 502,
+        },
+        { status: 502 }
+      );
+    }
+
+    // The backend sends must_change_password next to the user, but the CMS
+    // reads it from the user payload (see login/page.tsx and
+    // must-change-password-banner.tsx). Copy it in so the first-login
+    // password reset is enforced for staff accounts too.
+    const mustChangePassword =
+      user.must_change_password ??
+      payload?.must_change_password ??
+      data?.must_change_password ??
+      false;
+
+    const normalized = {
+      success: true,
+      message: data?.message || "Login successful",
+      data: {
+        user: { ...user, must_change_password: !!mustChangePassword },
+        token,
+        token_type: payload?.token_type || data?.token_type || "Bearer",
+        must_change_password: !!mustChangePassword,
+      },
+    };
+
     // Add security headers
     const responseHeaders = new Headers();
     responseHeaders.set("Content-Type", "application/json");
@@ -194,7 +273,7 @@ export async function POST(request: NextRequest) {
       responseHeaders.set("Set-Cookie", setCookieHeader);
     }
 
-    return NextResponse.json(data, {
+    return NextResponse.json(normalized, {
       status: 200,
       headers: responseHeaders,
     });
