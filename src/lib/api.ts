@@ -305,21 +305,28 @@ export async function fetchApi<T>(
     );
   }
 
-  // Handle HTTP errors
-  if (!response.ok) {
-    // For proxy responses, the error body may contain the original backend error
-    if (isClient && response.status === 502) {
-      try {
-        const errorBody = await response.json();
-        throw new Error(errorBody.message || errorBody.error || "Backend server is not reachable");
-      } catch (err: any) {
-        if (err instanceof SyntaxError) {
-          // Not JSON; fall through to default handling
-        } else {
-          throw err;
+    // Handle HTTP errors
+    if (!response.ok) {
+      // For proxy responses, the error body may contain the original backend error
+      if (isClient && (response.status === 502 || response.status === 404)) {
+        try {
+          const errorBody = await response.json();
+          // If it's a 404, we don't necessarily want to treat it as a critical "not reachable" error
+          // unless the backend didn't provide a helpful error message.
+          if (response.status === 404) {
+             throw new ApiError(errorBody.message || errorBody.error || `Resource not found: ${endpoint}`, { status: 404 });
+          }
+          throw new Error(errorBody.message || errorBody.error || "Backend server is not reachable");
+        } catch (err: any) {
+          if (err instanceof ApiError) throw err;
+          if (err instanceof SyntaxError) {
+            // Not JSON; fall through to default handling
+          } else {
+            throw err;
+          }
         }
       }
-    }
+
     // Parse error response
     let errorData: any = {};
     try {

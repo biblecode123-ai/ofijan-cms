@@ -1683,6 +1683,15 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       }
       // Drain the body so the connection can be reused; the content itself is discarded.
       await response.text().catch(() => "");
+      
+      // If backend returned 404, pass it through as JSON
+      if (response.status === 404) {
+        return NextResponse.json(
+          { error: "Resource not found", message: "Endpoint does not exist on backend" },
+          { status: 404 }
+        );
+      }
+      
       const responseContentType = response.headers.get("content-type") || "unknown";
       const message =
         response.status === 200
