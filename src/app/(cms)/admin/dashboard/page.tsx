@@ -226,13 +226,6 @@ const ReconciledBadge = memo(function ReconciledBadge({
   );
 });
 
-// Main dashboard content
-export function AdminDashboardPage() {
-  const { data: metrics, isLoading, error, refetch, isRefetching, dataUpdatedAt, isUsingFallback, sectionLoading, reconciledFields } = useBiDashboardWithFallback();
-
-  // ... (rest of the component)
-
-
 const StatMetricCard = memo(
   ({
     title,

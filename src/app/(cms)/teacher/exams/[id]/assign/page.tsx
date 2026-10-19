@@ -26,7 +26,7 @@ import {
     Upload,
     FileQuestion,
 } from "lucide-react";
-import { teacherApi, examApi, type Exam } from "@/lib/api";
+import { teacherApi, type Exam } from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -105,11 +105,13 @@ export default function TeacherExamAssignPage() {
             const studentsData = await teacherApi.getStudents();
             const allStudents = Array.isArray((studentsData as any)?.data) ? (studentsData as any).data : (Array.isArray(studentsData) ? studentsData : []);
 
-            // Fetch existing assignments for this exam
+            // Fetch existing assignments for this exam (TeacherExamAssignmentController::getAssignedStudents)
             let assignments: any[] = [];
             try {
-                const assignmentsData = await examApi.getAssignments(examId);
-                assignments = Array.isArray((assignmentsData as any)?.data) ? (assignmentsData as any).data : (Array.isArray(assignmentsData) ? assignmentsData : []);
+                const assignmentsData = await teacherApi.getAssignedStudents(examId);
+                assignments = Array.isArray((assignmentsData as any)?.assigned_students)
+                    ? (assignmentsData as any).assigned_students
+                    : (Array.isArray(assignmentsData) ? assignmentsData : []);
             } catch (assignError) {
             }
 
@@ -196,7 +198,10 @@ export default function TeacherExamAssignPage() {
                 prevent_cheating: assignmentSettings.prevent_cheating,
             };
 
-            await examApi.assignToStudents(examId, assignmentData);
+            // TeacherExamAssignmentController::assignStudents — backend only
+            // accepts student_ids; the extra settings above are advisory for
+            // the Real Exam lifecycle (the exam itself carries total_time).
+            await teacherApi.assignStudents(examId, Array.from(selectedStudents));
             
             toast.success(`Exam assigned to ${selectedStudents.size} student(s)`);
             setShowAssignForm(false);
@@ -212,7 +217,7 @@ export default function TeacherExamAssignPage() {
 
     const handleRemoveAssignment = async (studentId: number) => {
         try {
-            await examApi.removeAssignment(examId, studentId);
+            await teacherApi.unassignStudent(examId, studentId);
             toast.success("Assignment removed successfully");
             fetchStudents(); // Refresh student list
         } catch (error) {

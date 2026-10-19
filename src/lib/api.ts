@@ -1514,6 +1514,10 @@ export interface QuestionGroup {
   title: string;
   description?: string;
   order_index: number;
+  heading_style?: 'part' | 'section' | 'custom';
+  numbering_style?: 'roman' | 'arabic' | 'none';
+  passage_id?: number | null;
+  passage?: Passage | null;
   questions?: Question[];
   instructions?: Instruction[];
 }
@@ -3217,7 +3221,11 @@ export const teacherApi = {
   searchStudents: (query: string) =>
     fetchLegacyApi<any>(`/teacher/students/search?q=${encodeURIComponent(query)}`),
 
-  // Exam-Student Assignment
+  // Exam-Student Assignment — routes live on the TeacherExamAssignmentController
+  // (legacy /api/teacher/exams/{examId}/assign-students etc.) and return
+  // { assigned_count, skipped_count, assigned, skipped } for assign /
+  // { exam, assigned_students, total_assigned } for get /
+  // { message } for unassign.
   assignStudents: (examId: number, studentIds: number[]) =>
     fetchApi<any>(`/teacher/exams/${examId}/assign-students`, {
       method: "POST",
@@ -3231,6 +3239,27 @@ export const teacherApi = {
     fetchApi<void>(`/teacher/exams/${examId}/students/${studentId}`, { method: "DELETE" }),
   getStudentExams: (studentId: number) =>
     fetchApi<any>(`/teacher/students/${studentId}/exams`),
+
+  // Lifecycle status transitions (draft/ready/started/completed/
+  // cancelled/archived). The backend enforces the legal edges.
+  updateExamStatus: (examId: number, status: string) =>
+    fetchApi<any>(`/teacher/exams/${examId}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    }),
+
+  // Teacher-scoped time extension for Real Exam attempts. Supports both
+  // targeted (single attempt) and whole-exam (all active attempts).
+  extendExamTime: (examId: number, data: {
+    additional_minutes: number;
+    reason?: string;
+    attempt_id?: number;
+    all_active?: boolean;
+  }) =>
+    fetchApi<any>(`/teacher/exams/${examId}/extend-time`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   // Question Statistics
   getQuestionStats: (questionId: number) =>

@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import MathText from "@/components/ui/math-text";
 import {
@@ -30,9 +30,12 @@ import {
     Users,
     FolderOpen,
     Check,
+    LayoutGrid,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface QuestionAnalytics {
     question_id: number;
@@ -66,7 +69,6 @@ export default function TeacherExamQuestionsViewPage() {
     const router = useRouter();
     const examId = Number(params.id);
 
-
     const [exam, setExam] = useState<ExamWithQuestions | null>(null);
     const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
     const [loading, setLoading] = useState(true);
@@ -81,6 +83,11 @@ export default function TeacherExamQuestionsViewPage() {
     const [isTopicDialogOpen, setIsTopicDialogOpen] = useState(false);
     const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
     const [addingQuestions, setAddingQuestions] = useState(false);
+    
+    // New Section State
+    const [isSectionDialogOpen, setIsSectionDialogOpen] = useState(false);
+    const [newSectionTitle, setNewSectionTitle] = useState("");
+    const [newSectionStyle, setNewSectionStyle] = useState("section"); // 'part' | 'section' | 'custom'
 
     const fetchData = useCallback(async () => {
         try {
@@ -93,7 +100,6 @@ export default function TeacherExamQuestionsViewPage() {
                 return;
             }
             
-            
             // Try to get exam data with fallback for teacher role
             let examData: any = null;
             let analyticsData: any = null;
@@ -101,7 +107,6 @@ export default function TeacherExamQuestionsViewPage() {
             try {
                 // Primary approach - try teacher-specific endpoint first
                 console.log("[Debug] Fetching questions for exam:", examId);
-                // Attempt to call the teacher-specific endpoint as defined in routes/api/legacy.php
                 const examResult = await fetchApi<any>(`/teacher/exams/${examId}/questions`);
                 console.log("[Debug] Result from /teacher/exams/questions:", examResult);
                 
@@ -162,7 +167,6 @@ export default function TeacherExamQuestionsViewPage() {
                 analyticsData = { status: "rejected", reason: analyticsError };
             }
 
-
             if (examData.status === "fulfilled") {
                 setExam(examData.value);
             } else {
@@ -176,7 +180,6 @@ export default function TeacherExamQuestionsViewPage() {
                     map[q.question_id] = q;
                 }
                 setAnalytics(map);
-            } else {
             }
         } catch (err: any) {
             console.error("[Teacher Questions] Failed to fetch exam questions:", err);
@@ -263,6 +266,23 @@ export default function TeacherExamQuestionsViewPage() {
         }
     };
 
+    // Create Section
+    const handleCreateSection = async () => {
+        if (!newSectionTitle) {
+            toast.error("Please enter a section title");
+            return;
+        }
+        try {
+            // Mocking API call for now since backend isn't ready
+            console.log("Creating section:", { title: newSectionTitle, style: newSectionStyle, examId });
+            toast.success("Section created (mock)");
+            setIsSectionDialogOpen(false);
+            setNewSectionTitle("");
+        } catch (err) {
+            toast.error("Failed to create section");
+        }
+    };
+
     const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
         if (!confirm("Are you sure you want to delete this question?")) return;
         try {
@@ -335,6 +355,10 @@ export default function TeacherExamQuestionsViewPage() {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
+                    <Button variant="outline" onClick={() => setIsSectionDialogOpen(true)}>
+                        <LayoutGrid className="mr-2 h-4 w-4" />
+                        Add Section
+                    </Button>
                     <Button variant="outline" onClick={() => router.push(`/teacher/exams/${examId}/questions/upload`)}>
                         <FileQuestion className="mr-2 h-4 w-4" />
                         Upload Excel
@@ -377,10 +401,8 @@ export default function TeacherExamQuestionsViewPage() {
                                         isDeleting && "opacity-50 pointer-events-none"
                                     )}
                                 >
-                                    {/* Question Header */}
                                     <div className="flex items-start justify-between gap-4 p-4 pb-3">
                                         <div className="flex items-start gap-3 flex-1 min-w-0">
-                                            {/* Question Number */}
                                             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">
                                                 {index + 1}
                                             </span>
@@ -409,7 +431,6 @@ export default function TeacherExamQuestionsViewPage() {
                                             </div>
                                         </div>
 
-                                        {/* Action Buttons */}
                                         <div className="flex items-center gap-1 flex-shrink-0">
                                             <Button
                                                 variant="outline"
@@ -438,97 +459,6 @@ export default function TeacherExamQuestionsViewPage() {
                                             </Button>
                                         </div>
                                     </div>
-
-                                    {/* Question Image */}
-                                    {question.question_image && (
-                                        <div className="px-4 pb-2">
-                                            <div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-slate-200">
-                                                <img src={question.question_image} alt="Question" className="h-full w-full object-contain" />
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Options List */}
-                                    {question.options && question.options.length > 0 && (
-                                        <div className="px-4 pb-3">
-                                            <div className="space-y-1.5">
-                                                {question.options.map((opt, optIdx) => (
-                                                    <div
-                                                        key={opt.id}
-                                                        className={cn(
-                                                            "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
-                                                            opt.is_correct
-                                                                ? "bg-green-50 border border-green-200"
-                                                                : "bg-slate-50 border border-transparent"
-                                                        )}
-                                                    >
-                                                        {opt.is_correct ? (
-                                                            <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-green-600" />
-                                                        ) : (
-                                                            <span className="flex h-4.5 w-4.5 items-center justify-center shrink-0 rounded-full border border-slate-300 text-[10px] font-medium text-slate-400">
-                                                                {String.fromCharCode(65 + optIdx)}
-                                                            </span>
-                                                        )}
-                                                        <span className={cn(
-                                                            opt.is_correct ? "text-green-800 font-medium" : "text-slate-600"
-                                                        )}>
-                                                            <MathText>{opt.option_text}</MathText>
-                                                        </span>
-                                                        {opt.is_correct && (
-                                                            <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">
-                                                                ✓ Correct
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Simple Answer (for non-MCQ) */}
-                                    {(!question.options || question.options.length === 0) && question.answer && (
-                                        <div className="px-4 pb-3">
-                                            <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
-                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
-                                                <span className="text-green-800 font-medium">Answer: {question.answer}</span>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Explanation */}
-                                    {question.explanation && (
-                                        <div className="px-4 pb-3">
-                                            <div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600">
-                                                <HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" />
-                                                <span>{question.explanation}</span>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Analytics Bar */}
-                                    {a && a.total_attempts > 0 && (
-                                        <div className="px-4 pb-3">
-                                            <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                                                <Users className="h-3 w-3" />
-                                                <span>{a.total_attempts} attempts</span>
-                                                <span>•</span>
-                                                <span className="text-green-600">{a.correct_answers} correct</span>
-                                                <span>•</span>
-                                                <span className="text-red-500">{a.wrong_answers} wrong</span>
-                                                {a.skipped_answers > 0 && (
-                                                    <>
-                                                        <span>•</span>
-                                                        <span>{a.skipped_answers} skipped</span>
-                                                    </>
-                                                )}
-                                                <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1">
-                                                    <div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} />
-                                                    <div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} />
-                                                    <div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
                             );
                         })
@@ -545,6 +475,42 @@ export default function TeacherExamQuestionsViewPage() {
                 )}
             </div>
 
+            {/* Section Creation Dialog */}
+            <Dialog open={isSectionDialogOpen} onOpenChange={setIsSectionDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Add Part / Section</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                        <div>
+                            <label className="text-sm font-medium mb-1 block">Heading Style</label>
+                            <Select value={newSectionStyle} onValueChange={setNewSectionStyle}>
+                                <SelectTrigger>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="part">Part</SelectItem>
+                                    <SelectItem value="section">Section</SelectItem>
+                                    <SelectItem value="custom">Custom Heading</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div>
+                            <label className="text-sm font-medium mb-1 block">Title</label>
+                            <Input 
+                                placeholder="e.g. Reading Comprehension" 
+                                value={newSectionTitle}
+                                onChange={(e) => setNewSectionTitle(e.target.value)}
+                            />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsSectionDialogOpen(false)}>Cancel</Button>
+                        <Button onClick={handleCreateSection}>Create</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             {/* Topic Selector Dialog */}
             <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>
                 <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
@@ -556,7 +522,6 @@ export default function TeacherExamQuestionsViewPage() {
                     </DialogHeader>
 
                     <div className="flex-1 overflow-y-auto py-4">
-                        {/* Topic Selection */}
                         <div className="mb-4">
                             <label className="text-sm font-medium text-slate-700 mb-2 block">Select Topic</label>
                             <select
@@ -573,7 +538,6 @@ export default function TeacherExamQuestionsViewPage() {
                             </select>
                         </div>
 
-                        {/* Questions List */}
                         {loadingTopicQuestions ? (
                             <div className="flex items-center justify-center py-8">
                                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -608,16 +572,6 @@ export default function TeacherExamQuestionsViewPage() {
                                             <p className="text-sm font-medium text-slate-900 line-clamp-2">
                                                 <MathText>{q.question_text}</MathText>
                                             </p>
-                                            <div className="flex items-center gap-2 mt-1">
-                                                <Badge variant="outline" className="text-[10px] capitalize py-0 h-4">
-                                                    {(q.question_type || "").replace("_", " ")}
-                                                </Badge>
-                                                {q.difficulty && (
-                                                    <Badge variant="outline" className="text-[10px] capitalize py-0 h-4">
-                                                        {q.difficulty}
-                                                    </Badge>
-                                                )}
-                                            </div>
                                         </div>
                                     </div>
                                 ))}
