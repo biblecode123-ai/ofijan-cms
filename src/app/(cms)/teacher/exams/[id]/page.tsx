@@ -39,12 +39,14 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface Exam {
     id: number;
     exam_title: string;
     category_id: number;
+    department_id?: number;
     total_time: number;
     password?: string;
     is_active: boolean;
@@ -55,6 +57,10 @@ interface Exam {
         id: number;
         name: string;
         category_name: string;
+    };
+    department?: {
+        id: number;
+        name: string;
     };
     lifecycle_status?: string;
     lifecycle_changed_at?: string;
@@ -113,7 +119,8 @@ export default function TeacherExamDetailPage() {
         try {
             setLoading(true);
             const examData = await teacherApi.getExam(examId);
-            setExam(examData);
+            // The teacher endpoints answer with { exam: {...} }.
+            setExam((examData as any)?.exam ?? examData);
         } catch (err: any) {
             console.error("Failed to fetch exam:", err);
             setError(err.message || "Failed to load exam");
@@ -253,6 +260,11 @@ export default function TeacherExamDetailPage() {
                                 <Badge variant="outline" className="capitalize">
                                     {exam.category?.name || "Real Exam"}
                                 </Badge>
+                                {exam.department && (
+                                    <Badge variant="outline" className="capitalize">
+                                        {exam.department.name}
+                                    </Badge>
+                                )}
                                 {exam.lifecycle_status && (
                                     <Badge className={LIFECYCLE_TONES[exam.lifecycle_status] || "bg-slate-100 text-slate-700"}>
                                         {LIFECYCLE_LABELS[exam.lifecycle_status] || exam.lifecycle_status}
@@ -313,7 +325,7 @@ export default function TeacherExamDetailPage() {
                                 <div>
                                     <p className="text-sm text-slate-500 mb-1">Lifecycle Status</p>
                                     <div className="flex items-center gap-2">
-                                        <Badge className={LIFECYCLE_TONES[exam.lifecycle_status] || "bg-slate-100 text-slate-700"} size="lg">
+                                        <Badge className={cn(LIFECYCLE_TONES[exam.lifecycle_status] || "bg-slate-100 text-slate-700", "px-3 py-1 text-sm")}>
                                             {LIFECYCLE_LABELS[exam.lifecycle_status] || exam.lifecycle_status}
                                         </Badge>
                                         {exam.lifecycle_changed_at && (

@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
     Users,
@@ -13,7 +12,7 @@ import {
     Loader2,
     UserPlus,
     UserMinus,
-    Calendar,
+    Building2,
     Clock,
     Mail,
     CheckCircle,
@@ -36,22 +35,14 @@ interface StudentAssignment {
     name: string;
     email: string;
     phone_number?: string;
+    department_id?: number | null;
+    department?: { id: number; name: string } | null;
     assigned: boolean;
     assigned_at?: string;
     completed?: boolean;
     completed_at?: string;
     score?: number;
     status: 'not_assigned' | 'assigned' | 'in_progress' | 'completed' | 'expired';
-}
-
-interface AssignmentSettings {
-    start_date: string;
-    end_date: string;
-    time_limit: number;
-    attempts_allowed: number;
-    show_results: boolean;
-    randomize_questions: boolean;
-    prevent_cheating: boolean;
 }
 
 export default function TeacherExamAssignPage() {
@@ -65,15 +56,6 @@ export default function TeacherExamAssignPage() {
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedStudents, setSelectedStudents] = useState<Set<number>>(new Set());
     const [showAssignForm, setShowAssignForm] = useState(false);
-    const [assignmentSettings, setAssignmentSettings] = useState<AssignmentSettings>({
-        start_date: new Date().toISOString().slice(0, 16),
-        end_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
-        time_limit: 60,
-        attempts_allowed: 1,
-        show_results: true,
-        randomize_questions: false,
-        prevent_cheating: true,
-    });
     const [assigning, setAssigning] = useState(false);
 
     useEffect(() => {
@@ -90,7 +72,8 @@ export default function TeacherExamAssignPage() {
     const fetchExamData = async () => {
         try {
             const examData = await teacherApi.getExam(examId);
-            setExam(examData);
+            // The teacher endpoints answer with { exam: {...} }.
+            setExam((examData as any)?.exam ?? examData);
         } catch (error) {
             console.error("Failed to fetch exam:", error);
             toast.error("Failed to load exam details");
@@ -141,6 +124,8 @@ export default function TeacherExamAssignPage() {
                     name: student.name,
                     email: student.email,
                     phone_number: student.phone_number,
+                    department_id: student.department_id ?? null,
+                    department: student.department ?? null,
                     assigned: !!assignment,
                     assigned_at: assignment?.assigned_at,
                     completed: !!assignment?.completed_at,
@@ -170,10 +155,10 @@ export default function TeacherExamAssignPage() {
     };
 
     const toggleAllStudents = () => {
-        if (selectedStudents.size === filteredStudents.length) {
+        if (selectedStudents.size === eligibleStudents.length) {
             setSelectedStudents(new Set());
         } else {
-            setSelectedStudents(new Set(filteredStudents.map(s => s.id)));
+            setSelectedStudents(new Set(eligibleStudents.map(s => s.id)));
         }
     };
 
@@ -186,24 +171,30 @@ export default function TeacherExamAssignPage() {
         try {
             setAssigning(true);
 
-            const assignmentData = {
-                exam_id: examId,
-                student_ids: Array.from(selectedStudents),
-                start_date: assignmentSettings.start_date,
-                end_date: assignmentSettings.end_date,
-                time_limit: assignmentSettings.time_limit,
-                attempts_allowed: assignmentSettings.attempts_allowed,
-                show_results: assignmentSettings.show_results,
-                randomize_questions: assignmentSettings.randomize_questions,
-                prevent_cheating: assignmentSettings.prevent_cheating,
-            };
+            // TeacherExamAssignmentController::assignStudents — the backend
+            // validates the students (must be on the teacher's list and in the
+            // exam's department) and reports what it skipped.
+            const result: any = await teacherApi.assignStudents(
+                examId,
+                Array.from(selectedStudents)
+            );
 
-            // TeacherExamAssignmentController::assignStudents — backend only
-            // accepts student_ids; the extra settings above are advisory for
-            // the Real Exam lifecycle (the exam itself carries total_time).
-            await teacherApi.assignStudents(examId, Array.from(selectedStudents));
-            
-            toast.success(`Exam assigned to ${selectedStudents.size} student(s)`);
+            const assigned = result?.assigned_count ?? result?.assigned?.length ?? 0;
+            const skipped = result?.skipped ?? [];
+
+            if (skipped.length > 0) {
+                const reasons = Array.from(
+                    new Set(
+                        skipped.map((item: any) => item?.reason).filter(Boolean)
+                    )
+                ).join(", ");
+                toast.warning(
+                    `Assigned to ${assigned} student(s). ${skipped.length} skipped: ${reasons}.`
+                );
+            } else {
+                toast.success(`Exam assigned to ${assigned} student(s)`);
+            }
+
             setShowAssignForm(false);
             setSelectedStudents(new Set());
             fetchStudents(); // Refresh student list
@@ -247,6 +238,23 @@ export default function TeacherExamAssignPage() {
         student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         student.email.toLowerCase().includes(searchQuery.toLowerCase())
     );
+
+    /**
+     * A department-scoped exam may only be assigned to the students of that
+     * department. The same department name exists once per exam category, so
+     * the name is compared next to the id.
+     */
+    const examDepartment = (exam as any)?.department as { id: number; name: string } | undefined;
+    const isEligible = (student: StudentAssignment) => {
+        if (!examDepartment) return true;
+        if (!student.department) return true;
+        return (
+            student.department.id === examDepartment.id ||
+            student.department.name === examDepartment.name
+        );
+    };
+
+    const eligibleStudents = filteredStudents.filter(isEligible);
 
     if (loading) {
         return (
@@ -314,6 +322,12 @@ export default function TeacherExamAssignPage() {
                             <Clock className="h-4 w-4" />
                             <span>{exam.total_time || 0} minutes</span>
                         </div>
+                        {examDepartment && (
+                            <div className="flex items-center gap-1">
+                                <Building2 className="h-4 w-4" />
+                                <span>{examDepartment.name}</span>
+                            </div>
+                        )}
                         <div className="flex items-center gap-1">
                             <Users className="h-4 w-4" />
                             <span>{students.filter(s => s.assigned).length} assigned</span>
@@ -331,89 +345,75 @@ export default function TeacherExamAssignPage() {
                 <Card className="border-0 shadow-sm rounded-2xl">
                     <CardHeader>
                         <CardTitle className="text-lg font-bold text-slate-900">
-                            Assignment Settings
+                            Assign Students
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <Label htmlFor="start_date">Start Date & Time *</Label>
-                                <Input
-                                    id="start_date"
-                                    type="datetime-local"
-                                    value={assignmentSettings.start_date}
-                                    onChange={(e) => setAssignmentSettings(prev => ({ ...prev, start_date: e.target.value }))}
-                                    className="mt-1"
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="end_date">End Date & Time *</Label>
-                                <Input
-                                    id="end_date"
-                                    type="datetime-local"
-                                    value={assignmentSettings.end_date}
-                                    onChange={(e) => setAssignmentSettings(prev => ({ ...prev, end_date: e.target.value }))}
-                                    className="mt-1"
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="time_limit">Time Limit (minutes) *</Label>
-                                <Input
-                                    id="time_limit"
-                                    type="number"
-                                    min="1"
-                                    value={assignmentSettings.time_limit}
-                                    onChange={(e) => setAssignmentSettings(prev => ({ ...prev, time_limit: parseInt(e.target.value) || 1 }))}
-                                    className="mt-1"
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="attempts_allowed">Attempts Allowed *</Label>
-                                <Input
-                                    id="attempts_allowed"
-                                    type="number"
-                                    min="1"
-                                    value={assignmentSettings.attempts_allowed}
-                                    onChange={(e) => setAssignmentSettings(prev => ({ ...prev, attempts_allowed: parseInt(e.target.value) || 1 }))}
-                                    className="mt-1"
-                                />
-                            </div>
-                        </div>
-
-
-
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="flex items-center space-x-2">
-                                <input
-                                    type="checkbox"
-                                    id="show_results"
-                                    checked={assignmentSettings.show_results}
-                                    onChange={(e) => setAssignmentSettings(prev => ({ ...prev, show_results: e.target.checked }))}
-                                    className="rounded"
-                                />
-                                <Label htmlFor="show_results" className="text-sm">Show Results After Completion</Label>
+                            <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    Selected students
+                                </p>
+                                <p className="mt-1 text-lg font-bold text-slate-900">
+                                    {selectedStudents.size}
+                                </p>
                             </div>
-                            <div className="flex items-center space-x-2">
-                                <input
-                                    type="checkbox"
-                                    id="randomize_questions"
-                                    checked={assignmentSettings.randomize_questions}
-                                    onChange={(e) => setAssignmentSettings(prev => ({ ...prev, randomize_questions: e.target.checked }))}
-                                    className="rounded"
-                                />
-                                <Label htmlFor="randomize_questions" className="text-sm">Randomize Questions</Label>
+                            <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    Already assigned
+                                </p>
+                                <p className="mt-1 text-lg font-bold text-slate-900">
+                                    {students.filter((s) => s.assigned).length}
+                                </p>
                             </div>
-                            <div className="flex items-center space-x-2">
-                                <input
-                                    type="checkbox"
-                                    id="prevent_cheating"
-                                    checked={assignmentSettings.prevent_cheating}
-                                    onChange={(e) => setAssignmentSettings(prev => ({ ...prev, prevent_cheating: e.target.checked }))}
-                                    className="rounded"
-                                />
-                                <Label htmlFor="prevent_cheating" className="text-sm">Prevent Cheating</Label>
+                            <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    Exam duration
+                                </p>
+                                <p className="mt-1 text-lg font-bold text-slate-900">
+                                    {exam.total_time || 0} min
+                                </p>
                             </div>
                         </div>
+
+                        <p className="text-sm text-slate-500">
+                            The exam duration, password and availability are the ones saved
+                            on the exam itself. Assigned students receive the exam in
+                            their catalogue and can open it once you move it to the
+                            <span className="font-semibold text-slate-700"> Started</span>{" "}
+                            status.
+                        </p>
+
+                        {selectedStudents.size > 0 ? (
+                            <ul className="flex flex-wrap gap-2">
+                                {Array.from(selectedStudents).map((id) => {
+                                    const student = students.find((s) => s.id === id);
+                                    if (!student) return null;
+                                    return (
+                                        <li key={id}>
+                                            <Badge
+                                                variant="secondary"
+                                                className="flex items-center gap-1 rounded-full pl-3"
+                                            >
+                                                {student.name}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleStudentSelection(id)}
+                                                    className="rounded-full p-0.5 hover:bg-slate-200"
+                                                    aria-label={`Remove ${student.name}`}
+                                                >
+                                                    <XCircle className="h-3.5 w-3.5" />
+                                                </button>
+                                            </Badge>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        ) : (
+                            <p className="text-sm text-amber-600">
+                                Select at least one student from the list below.
+                            </p>
+                        )}
 
                         <div className="flex justify-end gap-2 pt-4">
                             <Button variant="outline" onClick={() => setShowAssignForm(false)}>
@@ -441,7 +441,7 @@ export default function TeacherExamAssignPage() {
                 <CardHeader className="bg-white border-b border-slate-50">
                     <div className="flex items-center justify-between">
                         <CardTitle className="text-lg font-bold text-slate-900">
-                            Students ({filteredStudents.length})
+                            Students ({eligibleStudents.length})
                         </CardTitle>
                         <div className="flex items-center gap-2">
                             <div className="relative">
@@ -459,12 +459,12 @@ export default function TeacherExamAssignPage() {
                                 onClick={toggleAllStudents}
                                 className="flex items-center gap-2"
                             >
-                                {selectedStudents.size === filteredStudents.length ? (
+                                {selectedStudents.size === eligibleStudents.length ? (
                                     <XCircle className="h-4 w-4" />
                                 ) : (
                                     <CheckCircle className="h-4 w-4" />
                                 )}
-                                {selectedStudents.size === filteredStudents.length ? 'Deselect All' : 'Select All'}
+                                {selectedStudents.size === eligibleStudents.length ? 'Deselect All' : 'Select All'}
                             </Button>
                         </div>
                     </div>
@@ -478,13 +478,14 @@ export default function TeacherExamAssignPage() {
                                         <th className="py-4 px-6 text-left">
                                             <input
                                                 type="checkbox"
-                                                checked={selectedStudents.size === filteredStudents.length && filteredStudents.length > 0}
+                                                checked={selectedStudents.size === eligibleStudents.length && eligibleStudents.length > 0}
                                                 onChange={toggleAllStudents}
                                                 className="rounded"
                                             />
                                         </th>
                                         <th className="py-4 px-6 text-left">Student</th>
                                         <th className="py-4 px-6 text-left">Email</th>
+                                        <th className="py-4 px-6 text-left">Department</th>
                                         <th className="py-4 px-6 text-left">Phone</th>
                                         <th className="py-4 px-6 text-left">Status</th>
                                         <th className="py-4 px-6 text-left">Assigned</th>
@@ -501,7 +502,7 @@ export default function TeacherExamAssignPage() {
                                                     type="checkbox"
                                                     checked={selectedStudents.has(student.id)}
                                                     onChange={() => toggleStudentSelection(student.id)}
-                                                    disabled={student.assigned}
+                                                    disabled={student.assigned || !isEligible(student)}
                                                     className="rounded"
                                                 />
                                             </td>
@@ -520,6 +521,11 @@ export default function TeacherExamAssignPage() {
                                                     <Mail className="h-3 w-3" />
                                                     <span>{student.email}</span>
                                                 </div>
+                                            </td>
+                                            <td className="py-4 px-6 text-slate-600">
+                                                {student.department?.name || (
+                                                    <span className="text-amber-600 text-xs">No department</span>
+                                                )}
                                             </td>
                                             <td className="py-4 px-6 text-slate-600">
                                                 {student.phone_number || '-'}
@@ -589,6 +595,17 @@ export default function TeacherExamAssignPage() {
                     )}
                 </CardContent>
             </Card>
+
+            {/* Next step of the teacher workflow: the questions of the exam. */}
+            <div className="flex justify-end">
+                <Button
+                    onClick={() => router.push(`/teacher/exams/${examId}/questions`)}
+                    className="flex items-center gap-2"
+                >
+                    Continue to the questions
+                    <FileQuestion className="h-4 w-4" />
+                </Button>
+            </div>
         </div>
     );
 }

@@ -49,6 +49,7 @@ interface Exam {
     exam_attempts_count: number;
     created_at: string;
     category?: { id: number; name: string; slug: string };
+    department?: { id: number; name: string };
 }
 
 export default function TeacherExamsPage() {
@@ -264,6 +265,7 @@ export default function TeacherExamsPage() {
                                     <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
                                         <th className="py-4 px-6 text-left">Exam Title</th>
                                         <th className="py-4 px-6 text-left">Category</th>
+                                        <th className="py-4 px-6 text-left">Department</th>
                                         <th className="py-4 px-6 text-left">Status</th>
                                         <th className="py-4 px-6 text-right">Questions</th>
                                         <th className="py-4 px-6 text-right">Duration</th>
@@ -284,6 +286,9 @@ export default function TeacherExamsPage() {
                                             </td>
                                             <td className="py-4 px-6 text-slate-500">
                                                 {exam.category?.name ?? "-"}
+                                            </td>
+                                            <td className="py-4 px-6 text-slate-500">
+                                                {exam.department?.name ?? "-"}
                                             </td>
                                             <td className="py-4 px-6">
                                                 {exam.is_active ? (

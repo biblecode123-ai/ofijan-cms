@@ -1,12 +1,21 @@
-"use client";
+﻿"use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, examStructureApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import MathText from "@/components/ui/math-text";
+import ExamStructureBuilder, { type NewQuestionDraft } from "@/components/exams/exam-structure-builder";
+import {
+    createEmptyStructure,
+    fromStructurePayload,
+    toStructurePayload,
+    type ExamStructure,
+    type MediaReference,
+    type StructureQuestion,
+} from "@/lib/exam-structure";
 import {
     Dialog,
     DialogContent,
@@ -31,6 +40,7 @@ import {
     FolderOpen,
     Check,
     LayoutGrid,
+    Save,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -84,10 +94,14 @@ export default function TeacherExamQuestionsViewPage() {
     const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
     const [addingQuestions, setAddingQuestions] = useState(false);
     
-    // New Section State
-    const [isSectionDialogOpen, setIsSectionDialogOpen] = useState(false);
-    const [newSectionTitle, setNewSectionTitle] = useState("");
-    const [newSectionStyle, setNewSectionStyle] = useState("section"); // 'part' | 'section' | 'custom'
+    // Exam structure: general instructions, parts/sections with their shared
+    // material and the questions grouped under them.
+    const [structure, setStructure] = useState<ExamStructure>(createEmptyStructure());
+    const [structureLoading, setStructureLoading] = useState(false);
+    const [structureLocked, setStructureLocked] = useState(false);
+    const [structureLockReason, setStructureLockReason] = useState<string | null>(null);
+    const [structureDirty, setStructureDirty] = useState(false);
+    const [savingStructure, setSavingStructure] = useState(false);
 
     const fetchData = useCallback(async () => {
         try {
@@ -193,6 +207,81 @@ export default function TeacherExamQuestionsViewPage() {
         if (examId) fetchData();
     }, [examId, fetchData]);
 
+    // Load the saved exam structure (general instructions, parts/sections and
+    // the questions grouped under them).
+    const loadStructure = useCallback(async () => {
+        try {
+            setStructureLoading(true);
+            const res = await examStructureApi.get(examId);
+            setStructure(fromStructurePayload(res));
+            setStructureLocked(res?.editable === false);
+            setStructureLockReason(res?.lock_reason ?? null);
+            setStructureDirty(false);
+        } catch (err) {
+            console.error("[Teacher Questions] Failed to load the exam structure:", err);
+            toast.error("Could not load the exam structure");
+        } finally {
+            setStructureLoading(false);
+        }
+    }, [examId]);
+
+    useEffect(() => {
+        if (examId) loadStructure();
+    }, [examId, loadStructure]);
+
+    /** The exam questions as the structure builder needs them. */
+    const structureQuestions: StructureQuestion[] = useMemo(() => {
+        const list = (exam?.exam_questions || (exam as any)?.examQuestions || []) as ExamQuestionReference[];
+        return (list || [])
+            .filter(Boolean)
+            .map((eq: any) => ({
+                id: Number(eq?.question_id || eq?.question?.id || 0),
+                question_text: eq?.question?.question_text || "",
+                question_type: eq?.question?.question_type,
+                points: eq?.question?.points,
+            }))
+            .filter((question) => question.id > 0);
+    }, [exam]);
+
+    /** Create a question inside the exam and return it to the builder. */
+    const handleCreateStructureQuestion = async (
+        draft: NewQuestionDraft
+    ): Promise<StructureQuestion[]> => {
+        const created = await teacherApi.addQuestionsToExam(examId, { questions: [draft] });
+        const list = created?.questions ?? created?.data?.questions ?? [];
+        const mapped: StructureQuestion[] = (Array.isArray(list) ? list : []).map((question: any) => ({
+            id: Number(question.id),
+            question_text: question.question_text || "",
+            question_type: question.question_type,
+            points: question.points,
+        }));
+
+        await fetchData();
+
+        return mapped;
+    };
+
+    /** Upload a shared file (diagram, image, chart) for a part or section. */
+    const handleUploadStructureMedia = async (file: File): Promise<MediaReference> => {
+        const res = await examStructureApi.uploadMedia(examId, file);
+        return (res?.data ?? res) as MediaReference;
+    };
+
+    /** Persist the whole structure (instructions, parts/sections, questions). */
+    const handleSaveStructure = async () => {
+        try {
+            setSavingStructure(true);
+            await examStructureApi.save(examId, toStructurePayload(structure));
+            setStructureDirty(false);
+            toast.success("Exam structure saved");
+        } catch (err: any) {
+            console.error("Failed to save the exam structure:", err);
+            toast.error(err?.message || "Failed to save the exam structure");
+        } finally {
+            setSavingStructure(false);
+        }
+    };
+
     // Fetch topics for the selector
     const fetchTopics = async () => {
         try {
@@ -263,23 +352,6 @@ export default function TeacherExamQuestionsViewPage() {
             toast.error(err.message || "Failed to add questions to exam");
         } finally {
             setAddingQuestions(false);
-        }
-    };
-
-    // Create Section
-    const handleCreateSection = async () => {
-        if (!newSectionTitle) {
-            toast.error("Please enter a section title");
-            return;
-        }
-        try {
-            // Mocking API call for now since backend isn't ready
-            console.log("Creating section:", { title: newSectionTitle, style: newSectionStyle, examId });
-            toast.success("Section created (mock)");
-            setIsSectionDialogOpen(false);
-            setNewSectionTitle("");
-        } catch (err) {
-            toast.error("Failed to create section");
         }
     };
 
@@ -355,9 +427,16 @@ export default function TeacherExamQuestionsViewPage() {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button variant="outline" onClick={() => setIsSectionDialogOpen(true)}>
+                    <Button
+                        variant="outline"
+                        onClick={() =>
+                            document
+                                .getElementById("exam-structure")
+                                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                        }
+                    >
                         <LayoutGrid className="mr-2 h-4 w-4" />
-                        Add Section
+                        Parts &amp; Sections
                     </Button>
                     <Button variant="outline" onClick={() => router.push(`/teacher/exams/${examId}/questions/upload`)}>
                         <FileQuestion className="mr-2 h-4 w-4" />
@@ -375,6 +454,66 @@ export default function TeacherExamQuestionsViewPage() {
                     <Badge variant="secondary">{questions.length} Questions</Badge>
                 </div>
             </div>
+
+            {/* Exam structure: general instructions, parts/sections with their
+                shared material and the questions grouped under them. */}
+            <Card id="exam-structure" className="border border-slate-200 shadow-sm overflow-hidden">
+                <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                                <LayoutGrid className="h-5 w-5" />
+                            </div>
+                            <div>
+                                <CardTitle className="text-lg font-bold text-slate-900">
+                                    Parts &amp; Sections
+                                </CardTitle>
+                                <CardDescription className="text-slate-500 text-sm">
+                                    Group the questions, add shared instructions and passages
+                                </CardDescription>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            {structureDirty && (
+                                <span className="text-xs font-medium text-amber-600">
+                                    Unsaved changes
+                                </span>
+                            )}
+                            <Button
+                                onClick={handleSaveStructure}
+                                disabled={savingStructure || structureLocked || structureLoading}
+                                className="rounded-xl"
+                            >
+                                {savingStructure ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Save className="mr-2 h-4 w-4" />
+                                )}
+                                Save Structure
+                            </Button>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="p-6 space-y-4">
+                    <ExamStructureBuilder
+                        value={structure}
+                        onChange={(next) => {
+                            setStructure(next);
+                            setStructureDirty(true);
+                        }}
+                        questions={structureQuestions}
+                        onCreateQuestion={handleCreateStructureQuestion}
+                        onUploadMedia={handleUploadStructureMedia}
+                        disabled={structureLoading || structureLocked || savingStructure}
+                    />
+                    {structureLocked ? (
+                        <p className="text-sm text-amber-600">
+                            {structureLockReason ||
+                                "This exam already has attempts â€” its content and structure are locked."}
+                        </p>
+                    ) : null}
+                </CardContent>
+            </Card>
 
             {/* Question List */}
             <div className="space-y-4">
@@ -475,41 +614,6 @@ export default function TeacherExamQuestionsViewPage() {
                 )}
             </div>
 
-            {/* Section Creation Dialog */}
-            <Dialog open={isSectionDialogOpen} onOpenChange={setIsSectionDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Add Part / Section</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                        <div>
-                            <label className="text-sm font-medium mb-1 block">Heading Style</label>
-                            <Select value={newSectionStyle} onValueChange={setNewSectionStyle}>
-                                <SelectTrigger>
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="part">Part</SelectItem>
-                                    <SelectItem value="section">Section</SelectItem>
-                                    <SelectItem value="custom">Custom Heading</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div>
-                            <label className="text-sm font-medium mb-1 block">Title</label>
-                            <Input 
-                                placeholder="e.g. Reading Comprehension" 
-                                value={newSectionTitle}
-                                onChange={(e) => setNewSectionTitle(e.target.value)}
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsSectionDialogOpen(false)}>Cancel</Button>
-                        <Button onClick={handleCreateSection}>Create</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
 
             {/* Topic Selector Dialog */}
             <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>

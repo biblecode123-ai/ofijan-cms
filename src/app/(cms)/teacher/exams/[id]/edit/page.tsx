@@ -41,12 +41,10 @@ export default function TeacherEditExamPage() {
     }
 
     return (
-        <div className="p-8">
-            <ExamEditor 
-                role="teacher"
-                initialData={exam}
-                isEditing={true}
-            />
-        </div>
+        <ExamEditor
+            role="teacher"
+            initialData={exam}
+            isEditing={true}
+        />
     );
 }

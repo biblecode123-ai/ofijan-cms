@@ -3294,6 +3294,50 @@ export const teacherApi = {
   },
 } as const;
 
+// ============ EXAM STRUCTURE (instructions, parts/sections, shared material) ============
+
+export interface ExamStructureApiSection {
+  id?: number;
+  heading_style: "part" | "section" | "custom";
+  numbering_style: "roman" | "arabic" | "none";
+  title: string;
+  instructions?: string;
+  shared_material_type: "none" | "scenario" | "passage" | "table" | "diagram" | "other";
+  shared_material_content?: string;
+  media_references?: any[];
+  question_ids?: number[];
+}
+
+export interface ExamStructureApiPayload {
+  instructions?: string;
+  sections: ExamStructureApiSection[];
+  independent_question_ids: number[];
+}
+
+export const examStructureApi = {
+  /** The saved structure of an exam (general instructions, sections, questions). */
+  get: (examId: number) => fetchApi<any>(`/teacher/exams/${examId}/structure`),
+
+  /** Save the whole structure in one transactional backend call. */
+  save: (examId: number, data: ExamStructureApiPayload) =>
+    fetchApi<any>(`/teacher/exams/${examId}/structure`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  /** Upload a shared file (diagram, image, chart) for a part or section. */
+  uploadMedia: async (examId: number, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    return fetchApi<any>(`/teacher/exams/${examId}/sections/media`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+} as const;
+
+
 // Secure Exam API for students
 export const secureExamApi = {
   startSecureExam: (examId: number, password?: string) =>

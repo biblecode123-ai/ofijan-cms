@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, examStructureApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,12 +52,23 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { examModeApi, type ExamMode } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import ExamStructureBuilder, {
+  type NewQuestionDraft,
+} from "@/components/exams/exam-structure-builder";
+import {
+  createEmptyStructure,
+  fromStructurePayload,
+  toStructurePayload,
+  type ExamStructure,
+  type MediaReference,
+  type StructureQuestion,
+} from "@/lib/exam-structure";
 
 interface ExamFormData {
   exam_title: string;
   description?: string;
   category_id: number;
-  department_id?: number;
+  department_ids?: number[];
   password?: string;
   total_time: number;
   question_mode?: "text" | "image";
@@ -96,6 +107,41 @@ interface ExamEditorProps {
   isEditing?: boolean;
 }
 
+/**
+ * Whether a category is the Exit Exam category.
+ */
+function isExitExamCategoryMeta(category?: ExamCategory | null): boolean {
+  if (!category) return false;
+
+  const name = (category.name || category.category_name || "").toLowerCase().trim();
+  const slug = ((category as any).slug || "").toLowerCase().trim();
+
+  return (
+    slug === "exit-exam" ||
+    slug === "exitexam" ||
+    name === "exit exam"
+  );
+}
+
+/**
+ * Whether a category is the Real Exam category. The backend uses the same
+ * three signals (flag, slug, name) so the CMS and the API always agree.
+ */
+function isRealExamCategoryMeta(category?: ExamCategory | null): boolean {
+  if (!category) return false;
+
+  const name = (category.name || category.category_name || "").toLowerCase().trim();
+  const slug = ((category as any).slug || "").toLowerCase().trim();
+
+  return (
+    (category as any).is_real_exam === true ||
+    (category as any).is_real_exam === 1 ||
+    slug === "real-exam" ||
+    slug === "realexam" ||
+    name === "real exam"
+  );
+}
+
 export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -105,7 +151,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     exam_title: initialData?.exam_title || "",
     description: initialData?.description || "",
     category_id: initialData?.category_id || 0,
-    department_id: initialData?.department_id || 0,
+    department_ids: initialData?.department_ids || [],
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
     question_mode: initialData?.question_mode || "text",
@@ -152,6 +198,14 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
 
+  // Exam structure (general instructions, parts/sections, shared material and
+  // the question associations) — teacher exams only.
+  const [structure, setStructure] = useState<ExamStructure>(createEmptyStructure());
+  const [structureQuestions, setStructureQuestions] = useState<StructureQuestion[]>([]);
+  const [structureLoading, setStructureLoading] = useState(false);
+  const [structureLocked, setStructureLocked] = useState(false);
+  const [structureLockReason, setStructureLockReason] = useState<string | null>(null);
+
   // Leagues for Quiz availability (only fetched when a Quiz category is picked)
   const [leagues, setLeagues] = useState<League[]>([]);
   const [loadingLeagues, setLoadingLeagues] = useState(false);
@@ -183,7 +237,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           .getAll()
           .then((modes) => setExamModes(Array.isArray(modes) ? modes : ((modes as any)?.data ?? [])))
           .catch(() => setExamModes([]));
-        const categoriesData = await categoryApi.getAll();
+        // Teachers read the catalogue from the teacher-scoped endpoint (it is
+        // the only one they are allowed to call) and may only create Real
+        // Exam category exams.
+        const categoriesData =
+          role === "teacher" ? await teacherApi.getCategories() : await categoryApi.getAll();
         let allCategories: ExamCategory[] = [];
         if (Array.isArray(categoriesData)) {
           allCategories = categoriesData;
@@ -191,7 +249,15 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           allCategories = (categoriesData as any).categories ?? (categoriesData as any).data ?? [];
         }
         setCategories(allCategories || []);
-      } catch (err) {
+
+        // A teacher creates Real Exam exams only, so the single Real Exam
+        // category is preselected for them.
+        if (role === "teacher" && allCategories.length > 0) {
+          const real = allCategories.find(isRealExamCategoryMeta);
+          if (real) {
+            setFormData((prev) => ({ ...prev, category_id: real.id }));
+          }
+        }      } catch (err) {
         console.error("Failed to fetch categories:", err);
         toast.error("Failed to load categories");
       } finally {
@@ -199,7 +265,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       }
     };
     fetchCategories();
-  }, []);
+  }, [role]);
 
   // Fetch departments when category changes
   useEffect(() => {
@@ -231,9 +297,19 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
             console.error("[Exam Editor] Department fetch failed:", err.message);
           }
         }
-        const filtered = departmentsData.filter((d: Department) =>
-          d.exam_category_id && Number(d.exam_category_id) === Number(formData.category_id)
-        );
+        const exitExamCategory = categories.find(isExitExamCategoryMeta);
+        const exitExamId = exitExamCategory?.id;
+
+        const filtered = departmentsData.filter((d: Department) => {
+          if (!d.exam_category_id) return false;
+          const categoryId = Number(d.exam_category_id);
+          const isMatch = categoryId === Number(formData.category_id);
+          
+          if (isRealExamCategoryMeta(selectedCategory) && exitExamId) {
+             return isMatch || categoryId === Number(exitExamId);
+          }
+          return isMatch;
+        });
         setAllDepartments(filtered);
       } catch (err: any) {
         console.error("[Exam Editor] Unexpected error fetching departments:", err.message);
@@ -246,19 +322,103 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   }, [formData.category_id]);
 
   useEffect(() => {
-    if (formData.department_id && allDepartments.length > 0 && formData.category_id) {
-      const stillValid = allDepartments.some((d) => d.id === formData.department_id);
-      if (!stillValid) {
-        setFormData((prev) => ({ ...prev, department_id: 0 }));
+    if (formData.department_ids && formData.department_ids.length > 0 && allDepartments.length > 0 && formData.category_id) {
+      const validIds = formData.department_ids.filter((id) => allDepartments.some((d) => d.id === id));
+      if (validIds.length !== formData.department_ids.length) {
+        setFormData((prev) => ({ ...prev, department_ids: validIds }));
       }
     }
   }, [allDepartments, formData.category_id]);
+
+  // Load the saved exam structure (general instructions, parts/sections and
+  // their questions) for teacher exams.
+  useEffect(() => {
+    if (role !== "teacher" || !isEditing || !initialData?.id) return;
+
+    let cancelled = false;
+
+    const loadStructure = async () => {
+      try {
+        setStructureLoading(true);
+
+        const [structureRes, examRes] = await Promise.all([
+          examStructureApi.get(initialData.id),
+          teacherApi.getExam(initialData.id).catch(() => null),
+        ]);
+
+        if (cancelled) return;
+
+        setStructure(fromStructurePayload(structureRes));
+        setStructureLocked(structureRes?.editable === false);
+        setStructureLockReason(structureRes?.lock_reason ?? null);
+
+        const exam = examRes?.exam ?? examRes;
+        const questions = Array.isArray(exam?.questions) ? exam.questions : [];
+
+        setStructureQuestions(
+          questions.map((question: any) => ({
+            id: Number(question.id),
+            question_text: question.question_text || "",
+            question_type: question.question_type,
+            points: question.points,
+          }))
+        );
+      } catch (err: any) {
+        console.error("[ExamEditor] Failed to load the exam structure:", err);
+        toast.error("Could not load the exam structure");
+      } finally {
+        if (!cancelled) setStructureLoading(false);
+      }
+    };
+
+    loadStructure();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [role, isEditing, initialData?.id]);
+
+  /** Create a question inside the exam and add it to the question pool. */
+  const handleCreateStructureQuestion = async (
+    draft: NewQuestionDraft
+  ): Promise<StructureQuestion[]> => {
+    if (!initialData?.id) return [];
+
+    const created = await teacherApi.addQuestionsToExam(initialData.id, {
+      questions: [draft],
+    });
+
+    const list = created?.questions ?? created?.data?.questions ?? [];
+    const mapped: StructureQuestion[] = (Array.isArray(list) ? list : []).map(
+      (question: any) => ({
+        id: Number(question.id),
+        question_text: question.question_text || "",
+        question_type: question.question_type,
+        points: question.points,
+      })
+    );
+
+    setStructureQuestions((current) => [...current, ...mapped]);
+
+    return mapped;
+  };
+
+  /** Upload a shared file (diagram, image, chart) for a part or section. */
+  const handleUploadStructureMedia = async (file: File): Promise<MediaReference> => {
+    if (!initialData?.id) {
+      throw new Error("Save the exam before uploading shared files.");
+    }
+
+    const res = await examStructureApi.uploadMedia(initialData.id, file);
+
+    return (res?.data ?? res) as MediaReference;
+  };
 
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
     setFormData((prev) => {
       const next = { ...prev, [field]: value };
         if (field === "category_id") {
-        next.department_id = 0;
+        next.department_ids = [];
         next.allowed_modes = [];
       }
       return next;
@@ -270,11 +430,40 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     [categories, formData.category_id]
   );
 
-  const isRealExamCategory = (categoryId: number) => {
-    const cat = categories.find((c: ExamCategory) => c.id === categoryId);
-    if (!cat) return false;
-    const name = cat.name || cat.category_name || "";
-    return name.toLowerCase() === "real exam";
+  const isRealExamCategory = (categoryId: number) =>
+    isRealExamCategoryMeta(categories.find((c: ExamCategory) => c.id === categoryId));
+
+  /**
+   * Teachers only ever see the Real Exam category — the same rule the
+   * backend enforces on POST/PUT /teacher/exams.
+   */
+  const visibleCategories = useMemo(
+    () =>
+      role === "teacher" ? categories.filter(isRealExamCategoryMeta) : categories,
+    [role, categories]
+  );
+
+  // A controlled Radix select fires onValueChange("") when its items are not
+  // mounted yet (the dropdown is closed). That empty value must not clear the
+  // selection the form was initialised with.
+  const handleCategoryChange = (val: string) => {
+    if (!val) return;
+    setSubmitError((prev) =>
+      prev?.fields?.includes("category_id")
+        ? { ...prev, fields: prev.fields.filter((f) => f !== "category_id") }
+        : prev
+    );
+    handleInputChange("category_id", Number(val));
+  };
+
+  const handleDepartmentChange = (id: number) => {
+    setFormData((prev) => {
+      const currentIds = prev.department_ids || [];
+      const newIds = currentIds.includes(id)
+        ? currentIds.filter((dId) => dId !== id)
+        : [...currentIds, id];
+      return { ...prev, department_ids: newIds };
+    });
   };
 
   // A category is a Quiz when its slug is 'quiz' (or its name contains 'quiz').
@@ -416,6 +605,16 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       toast.error("Password is required for Real Exam category.");
       return;
     }
+    // Teacher exams are always scoped to one department.
+    if (role === "teacher" && (!formData.department_ids || formData.department_ids.length === 0)) {
+      toast.error("Please select the department this exam belongs to.");
+      setSubmitError({
+        title: "Department is required",
+        message: "Teacher exams are published to a single department. Pick the department this exam belongs to.",
+        fields: ["department_ids"],
+      });
+      return;
+    }
 
     try {
       setLoading(true);
@@ -429,11 +628,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           }))
         : [];
 
-      const examData = {
+      const examData: Record<string, any> = {
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: Number(formData.category_id),
-        department_id: formData.department_id && formData.department_id > 0 ? Number(formData.department_id) : undefined,
+        department_ids: formData.department_ids && formData.department_ids.length > 0 ? formData.department_ids : undefined,
         password: formData.password || undefined,
         total_time: formData.total_time,
         question_mode: formData.question_mode,
@@ -452,6 +651,32 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
 
+      // Real Exam protection settings. Admins/encoders save them through the
+      // dedicated settings endpoint; a teacher saves them on their own exam
+      // through the teacher exam endpoint.
+      const realExamSettingsPayload = {
+        attempt_limit: Math.max(1, Number(formData.attempt_limit) || 1),
+        violation_threshold: Math.max(1, Number(formData.violation_threshold) || 10),
+        auto_submit_on_threshold: !!formData.auto_submit_on_threshold,
+        randomize_questions: !!formData.randomize_questions,
+        randomize_options: !!formData.randomize_options,
+        fullscreen_required: !!formData.fullscreen_required,
+        tab_switch_detection: !!formData.tab_switch_detection,
+        copy_paste_detection: !!formData.copy_paste_detection,
+        right_click_detection: !!formData.right_click_detection,
+        multiple_tab_detection: !!formData.multiple_tab_detection,
+        network_disconnect_policy: formData.network_disconnect_policy || "resume",
+        result_visibility: formData.result_visibility || "score_only",
+        escalation_warn_at: Math.max(1, Number(formData.escalation_warn_at) || 3),
+        escalation_lock_at: Math.max(2, Number(formData.escalation_lock_at) || 5),
+        watermark_enabled: !!formData.watermark_enabled,
+        watermark_text: (formData.watermark_text || "").trim() || "OFIJAN PROTECTED EXAM",
+      };
+
+      if (role === "teacher") {
+        examData.real_exam_settings = realExamSettingsPayload;
+      }
+
       let res;
       if (isEditing && initialData?.id) {
         if (role === "teacher") res = await teacherApi.updateExam(initialData.id, examData);
@@ -465,29 +690,15 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         toast.success(`Exam created successfully! ${questions.length > 0 ? `(${questions.length} questions added)` : ""}`);
       }
 
-      const targetExamId = isEditing ? initialData?.id : res?.id;
+      // The teacher endpoints answer with { exam: {...} } — the admin ones
+      // return the exam itself.
+      const createdId = res?.exam?.id ?? res?.id;
+      const targetExamId = isEditing ? initialData?.id : createdId;
       if (targetExamId && (role === "admin" || role === "encoder")) {
         try {
           await examApi.saveExamSettings(targetExamId, {
             shuffle_questions: !!formData.shuffle_questions,
-            real_exam_settings: {
-              attempt_limit: Math.max(1, Number(formData.attempt_limit) || 1),
-              violation_threshold: Math.max(1, Number(formData.violation_threshold) || 10),
-              auto_submit_on_threshold: !!formData.auto_submit_on_threshold,
-              randomize_questions: !!formData.randomize_questions,
-              randomize_options: !!formData.randomize_options,
-              fullscreen_required: !!formData.fullscreen_required,
-              tab_switch_detection: !!formData.tab_switch_detection,
-              copy_paste_detection: !!formData.copy_paste_detection,
-              right_click_detection: !!formData.right_click_detection,
-              multiple_tab_detection: !!formData.multiple_tab_detection,
-              network_disconnect_policy: formData.network_disconnect_policy || "resume",
-              result_visibility: formData.result_visibility || "score_only",
-              escalation_warn_at: Math.max(1, Number(formData.escalation_warn_at) || 3),
-              escalation_lock_at: Math.max(2, Number(formData.escalation_lock_at) || 5),
-              watermark_enabled: !!formData.watermark_enabled,
-              watermark_text: (formData.watermark_text || "").trim() || "OFIJAN PROTECTED EXAM",
-            },
+            real_exam_settings: realExamSettingsPayload,
           });
         } catch (settingsErr) {
           console.error("Failed to save exam settings", settingsErr);
@@ -495,13 +706,28 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         }
       }
 
-      if (res?.id) {
+      // The exam structure (instructions, parts/sections, shared material and
+      // the question order) is saved in one transactional backend call.
+      if (role === "teacher" && targetExamId && !structureLocked) {
+        try {
+          await examStructureApi.save(targetExamId, toStructurePayload(structure));
+        } catch (structureErr: any) {
+          console.error("Failed to save the exam structure:", structureErr);
+          toast.warning("Exam saved, but the structure could not be saved.");
+        }
+      }
+
+      if (targetExamId) {
         if (role === "encoder") router.push(`${basePath}/exams`);
-        else router.push(`${basePath}/exams/${res.id}/questions`);
+        else if (role === "teacher" && !isEditing) {
+          // Two-stage teacher workflow: the exam exists now, so the teacher
+          // assigns their students before adding the questions.
+          toast.success("Exam created — assign your students next.");
+          router.push(`${basePath}/exams/${targetExamId}/assign`);
+        } else router.push(`${basePath}/exams/${targetExamId}/questions`);
       } else {
         router.push(`${basePath}/exams`);
-      }
-    } catch (err: any) {
+      }    } catch (err: any) {
       const described = describeSubmitError(err);
       setSubmitError(described);
       toast.error(`${described.title}: ${described.message}`);
@@ -542,7 +768,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
             </div>
           </div>
           <div className="flex items-center gap-3">
-            {!isEditing && (
+            {!isEditing && role !== "teacher" && (
               <Button
                 variant="outline"
                 onClick={handleOpenTopicDialog}
@@ -595,8 +821,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               {formData.category_id ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
               Category
             </span>
-            <span className={cn("flex items-center gap-1", formData.department_id && formData.department_id > 0 && "text-emerald-600 font-semibold")}>
-              {formData.department_id && formData.department_id > 0 ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
+            <span className={cn("flex items-center gap-1", formData.department_ids && formData.department_ids.length > 0 && "text-emerald-600 font-semibold")}>
+              {formData.department_ids && formData.department_ids.length > 0 ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
               Department
             </span>
             <span className={cn("flex items-center gap-1", formData.total_time > 0 && "text-emerald-600 font-semibold")}>
@@ -609,36 +835,44 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         {/* Premium/Free Toggle */}
         <div className={cn(
           "rounded-2xl border p-5 flex items-center justify-between gap-4 transition-all",
-          formData.is_premium
-            ? "bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200"
-            : "bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200"
+          role === "teacher"
+            ? "bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200"
+            : formData.is_premium
+              ? "bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200"
+              : "bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200"
         )}>
           <div className="flex items-center gap-4">
             <div className={cn(
               "p-3 rounded-xl",
-              formData.is_premium ? "bg-amber-100 text-amber-600" : "bg-emerald-100 text-emerald-600"
+              role === "teacher" || !formData.is_premium ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"
             )}>
-              {formData.is_premium ? <Crown className="h-6 w-6" /> : <Zap className="h-6 w-6" />}
+              {role === "teacher" || !formData.is_premium ? <Zap className="h-6 w-6" /> : <Crown className="h-6 w-6" />}
             </div>
             <div>
-              <p className={cn("font-bold text-lg", formData.is_premium ? "text-amber-700" : "text-emerald-700")}>
-                {formData.is_premium ? "Premium Exam" : "Free Exam"}
+              <p className={cn("font-bold text-lg", role === "teacher" || !formData.is_premium ? "text-emerald-700" : "text-amber-700")}>
+                {role === "teacher" ? "Free Exam" : formData.is_premium ? "Premium Exam" : "Free Exam"}
               </p>
-              <p className={cn("text-sm", formData.is_premium ? "text-amber-600/70" : "text-emerald-600/70")}>
-                {formData.is_premium ? "Requires paid subscription to access" : "Accessible to all students for free"}
+              <p className={cn("text-sm", role === "teacher" || !formData.is_premium ? "text-emerald-600/70" : "text-amber-600/70")}>
+                {role === "teacher"
+                  ? "Teacher exams are always free — they appear in your students' catalogue"
+                  : formData.is_premium
+                    ? "Requires paid subscription to access"
+                    : "Accessible to all students for free"}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <span className={cn("text-sm font-semibold", !formData.is_premium ? "text-emerald-600" : "text-slate-400")}>Free</span>
-            <Switch
-              id="is_premium"
-              checked={!!formData.is_premium}
-              onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
-              className="data-[state=checked]:bg-amber-500"
-            />
-            <span className={cn("text-sm font-semibold", formData.is_premium ? "text-amber-600" : "text-slate-400")}>Premium</span>
-          </div>
+          {role !== "teacher" && (
+            <div className="flex items-center gap-3">
+              <span className={cn("text-sm font-semibold", !formData.is_premium ? "text-emerald-600" : "text-slate-400")}>Free</span>
+              <Switch
+                id="is_premium"
+                checked={!!formData.is_premium}
+                onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
+                className="data-[state=checked]:bg-amber-500"
+              />
+              <span className={cn("text-sm font-semibold", formData.is_premium ? "text-amber-600" : "text-slate-400")}>Premium</span>
+            </div>
+          )}
         </div>
 
         <form id="exam-editor-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-5 gap-8">
@@ -727,12 +961,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     </Label>
                     <Select
                       value={formData.category_id ? String(formData.category_id) : ""}
-                      onValueChange={(val) => {
-                        setSubmitError((prev) =>
-                          prev?.fields?.includes("category_id") ? { ...prev, fields: prev.fields.filter((f) => f !== "category_id") } : prev
-                        );
-                        handleInputChange("category_id", Number(val));
-                      }}
+                      onValueChange={handleCategoryChange}
                     >
                       <SelectTrigger
                         className={cn(
@@ -743,7 +972,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                         <SelectValue placeholder={loadingCategories ? "Loading..." : "Select category"} />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl">
-                        {categories.map((cat: ExamCategory) => (
+                        {visibleCategories.map((cat: ExamCategory) => (
                           <SelectItem key={cat.id} value={String(cat.id)}>
                             {cat.name || cat.category_name}
                           </SelectItem>
@@ -760,46 +989,51 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
                   {/* Department */}
                   <div className="space-y-2">
-                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                        <GraduationCap className="h-4 w-4 text-indigo-500" />
-                        Department
-                      </Label>
-                    <Select
-                      value={formData.department_id ? String(formData.department_id) : ""}
-                      onValueChange={(val) => handleInputChange("department_id", Number(val))}
-                      disabled={!formData.category_id || loadingDepartments}
-                    >
-                      <SelectTrigger className="h-12 border-slate-200 focus:border-indigo-400">
-                        <SelectValue
-                          placeholder={
-                            !formData.category_id
-                              ? "Select category first"
-                              : loadingDepartments
-                                ? "Loading..."
-                                : "Select department"
-                          }
-                        />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl">
-                        {allDepartments.length === 0 && !loadingDepartments && formData.category_id ? (
-                          <SelectItem value="none" disabled>
-                            No departments for this category
-                          </SelectItem>
+                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                      <GraduationCap className="h-4 w-4 text-indigo-500" />
+                      Department
+                      {role === "teacher" ? (
+                        <span className="text-red-400">*</span>
+                      ) : null}
+                    </Label>
+                    <div className="relative">
+                      <div className="flex flex-wrap gap-2 p-2 border rounded-md min-h-[48px] bg-white border-slate-200">
+                        {allDepartments.length === 0 && formData.category_id ? (
+                            <span className="text-sm text-slate-500">No departments available</span>
                         ) : (
-                          allDepartments.map((dept: Department) => (
-                            <SelectItem key={dept.id} value={String(dept.id)}>
-                              {dept.name}
-                            </SelectItem>
-                          ))
+                          allDepartments.map((dept: Department) => {
+                            const isSelected = formData.department_ids?.includes(dept.id);
+                            return (
+                              <button
+                                key={dept.id}
+                                type="button"
+                                onClick={() => handleDepartmentChange(dept.id)}
+                                className={cn(
+                                  "px-2 py-1 rounded text-xs font-medium border",
+                                  isSelected
+                                    ? "bg-indigo-600 text-white border-indigo-700"
+                                    : "bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-100"
+                                )}
+                              >
+                                {dept.name}
+                              </button>
+                            );
+                          })
                         )}
-                      </SelectContent>
-                    </Select>
+                      </div>
+                    </div>
                     {!formData.category_id && (
                       <p className="text-xs text-amber-600 flex items-center gap-1">
                         <AlertCircle className="h-3 w-3" />
                         Select category first
                       </p>
                     )}
+                    {role === "teacher" && formData.category_id && allDepartments.length > 0 ? (
+                      <p className="text-xs text-slate-400 flex items-center gap-1">
+                        <Info className="h-3 w-3" />
+                        Select the department(s) this exam belongs to.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -855,6 +1089,52 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 </div>
               </CardContent>
             </Card>
+
+            {/* Exam structure: general instructions, parts/sections, questions.
+                Teacher exams carry the same structure as the create page, so
+                both workflows stay in sync. */}
+            {role === "teacher" ? (
+              <Card className="border border-slate-200 shadow-sm overflow-hidden">
+                <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                      <BookOpen className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-lg font-bold text-slate-900">
+                        Exam Structure
+                      </CardTitle>
+                      <CardDescription className="text-slate-500 text-sm">
+                        General instructions, parts and sections with their shared material
+                      </CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-6 space-y-4">
+                  {!initialData?.id ? (
+                    <p className="text-sm text-slate-500 flex items-start gap-2">
+                      <Info className="h-4 w-4 mt-0.5 shrink-0 text-indigo-500" />
+                      Write the instructions and the parts now — save the exam to
+                      attach questions to them.
+                    </p>
+                  ) : null}
+                  <ExamStructureBuilder
+                    value={structure}
+                    onChange={setStructure}
+                    questions={structureQuestions}
+                    onCreateQuestion={initialData?.id ? handleCreateStructureQuestion : undefined}
+                    onUploadMedia={initialData?.id ? handleUploadStructureMedia : undefined}
+                    disabled={loading || structureLoading || structureLocked}
+                  />
+                  {structureLocked ? (
+                    <p className="text-sm text-amber-600">
+                      {structureLockReason ||
+                        "This exam already has attempts — its content and structure are locked."}
+                    </p>
+                  ) : null}
+                </CardContent>
+              </Card>
+            ) : null}
 
             {/* Live Preview */}
             <Card className="border border-slate-200 shadow-sm overflow-hidden">
