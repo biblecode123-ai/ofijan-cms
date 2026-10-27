@@ -271,10 +271,12 @@ export async function fetchApi<T>(
         endpoint.includes('apply-update') ||
         endpoint.includes('create-json') ||
         endpoint.includes('/batch') ||
-        endpoint.includes('/ai')
+        endpoint.includes('/ai') ||
+        endpoint.includes('/admin/users') // Added to increase timeout for user listing
           ? 120000
-          : 25000
+          : 60000 // Increased default from 25000 to 60000
       );
+      console.log(`[API] Fetching ${endpoint} with timeout ${timeout}ms`);
       response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, timeout);
       backendUsed = 'proxy';
     } else {
@@ -1336,7 +1338,19 @@ export const departmentApi = {
       try {
         return await fetchApi<void>(ep, { method: "DELETE" });
       } catch (err) {
-        lastError = err;
+        // Fallback: try POST with _method=DELETE if DELETE is not allowed (405)
+        if ((err as any)?.status === 405) {
+          try {
+            return await fetchApi<void>(ep, { 
+              method: "POST", 
+              body: JSON.stringify({ _method: "DELETE" }) 
+            });
+          } catch (postErr) {
+            lastError = postErr;
+          }
+        } else {
+          lastError = err;
+        }
       }
     }
     throw endpointsFailedError("All department deletion endpoints failed", lastError);

@@ -186,8 +186,14 @@ export function buildDepartmentQuestionSummaries(
 
   for (const exam of exams ?? []) {
     const deptId = resolveExamDepartmentId(exam);
-    if (deptId == null || Number.isNaN(deptId)) continue;
-    if (!deptIds.has(deptId)) continue;
+    if (deptId == null || Number.isNaN(deptId)) {
+      console.warn(`[Stats] Exam ${exam.id} has no valid department_id`);
+      continue;
+    }
+    if (!deptIds.has(deptId)) {
+      console.warn(`[Stats] Exam ${exam.id} points to non-existent department ${deptId}`);
+      continue;
+    }
 
     const stats = questionsByExam[exam.id] ?? summarizeQuestions([]);
     if (!summary[deptId]) {

@@ -66,7 +66,9 @@ import {
   RotateCcw,
   BadgeCheck,
   BadgeX,
-  Send
+  Send,
+  Calendar,
+  Activity
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -79,6 +81,7 @@ interface UserStats {
   total: number;
   byRole: Record<string, number>;
   premium: number;
+  growth?: { month: string; users: number }[];
 }
 
 // Memoized user row component
@@ -273,9 +276,10 @@ export default function AdminUsersPage() {
     email: "",
     password: "",
     password_confirmation: "",
-    role: "encoder" as UserRole,
-    must_change_password: true,
-  });    const generatePassword = (): string => {
+      role: "encoder" as UserRole,
+      user_type: "encoder" as UserRole,
+      must_change_password: true,
+    });    const generatePassword = (): string => {
       const length = 14;
       const charset = {
         upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -320,6 +324,8 @@ export default function AdminUsersPage() {
         q: debouncedSearch,
         role: roleParam !== "all" ? roleParam : undefined,
       });
+
+      console.log("[Users] API Response:", response);
 
       const responseData = response?.data || response;
       const userList = Array.isArray(responseData)
@@ -368,6 +374,7 @@ export default function AdminUsersPage() {
           total: statsData.total || 0,
           byRole: statsData.byRole || {},
           premium: statsData.premium || 0,
+          growth: statsData.growth || [],
         });
       }
     } catch (err: any) {
@@ -375,7 +382,7 @@ export default function AdminUsersPage() {
       // Enhanced error handling for stats endpoint
       if (err.status === 500 || err.status === 502) {
         // Use fallback empty stats to prevent page crash
-        setStats({ total: 0, byRole: {}, premium: 0 });
+        setStats({ total: 0, byRole: {}, premium: 0, growth: [] });
       }
     }
   }, []);
@@ -440,7 +447,7 @@ export default function AdminUsersPage() {
       setIsCreateDialogOpen(false);
       setNewUser({
         name: "", email: "", password: "", password_confirmation: "",
-        role: "encoder", must_change_password: true,
+        role: "encoder", user_type: "encoder", must_change_password: true,
       });
       fetchUsers();
       fetchStats();
@@ -487,13 +494,26 @@ export default function AdminUsersPage() {
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4">
         {[
           { label: "Total Users", value: stats.total, icon: Users, color: "text-[#57534E]", bg: "bg-stone-100/60" },
           { label: "Students", value: stats.byRole?.student || 0, icon: GraduationCap, color: "text-blue-600", bg: "bg-blue-50" },
           { label: "Teachers", value: stats.byRole?.teacher || 0, icon: Shield, color: "text-purple-600", bg: "bg-purple-50" },
-          { label: "Encoders", value: stats.byRole?.encoder || 0, icon: FileKey, color: "text-violet-600", bg: "bg-violet-50" },
           { label: "Premium", value: stats.premium, icon: Crown, color: "text-amber-600", bg: "bg-amber-50" },
+          { 
+            label: "This Month", 
+            value: stats.growth?.slice(-1)[0]?.users || 0, 
+            icon: Calendar, 
+            color: "text-emerald-600", 
+            bg: "bg-emerald-50" 
+          },
+          { 
+            label: "Last 3 Months", 
+            value: stats.growth?.slice(-3).reduce((acc, curr) => acc + curr.users, 0) || 0, 
+            icon: Activity, 
+            color: "text-indigo-600", 
+            bg: "bg-indigo-50" 
+          },
         ].map((stat, i) => (
           <div key={i} className="bg-white border border-stone-200/70 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
             <div className={cn("p-2 rounded-lg shrink-0", stat.bg)}>
