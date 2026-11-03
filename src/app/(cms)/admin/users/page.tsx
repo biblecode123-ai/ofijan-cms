@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo, memo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef, memo } from "react";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
@@ -272,6 +272,8 @@ export default function AdminUsersPage() {
   const [registeredPeriod, setRegisteredPeriod] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  // Ignore responses from older filter/page requests that finish out of order.
+  const usersRequestId = useRef(0);
 
   // Create user dialog
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -317,6 +319,7 @@ export default function AdminUsersPage() {
   );
 
   const fetchUsers = useCallback(async () => {
+    const requestId = ++usersRequestId.current;
     setIsFetching(true);
     if (users.length === 0) setIsLoading(true);
 
@@ -331,6 +334,7 @@ export default function AdminUsersPage() {
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
       });
+      if (requestId !== usersRequestId.current) return;
 
       // Laravel paginated ResourceCollections return { data: [], meta: { ... } }.
       // Keep the paginator metadata intact and use it as the sole source of truth
@@ -382,6 +386,7 @@ export default function AdminUsersPage() {
       setServerFrom(fromValue == null ? null : Number(fromValue));
       setServerTo(toValue == null ? null : Number(toValue));
     } catch (err: any) {
+      if (requestId !== usersRequestId.current) return;
       console.error("[Users] Fetch error:", err);
       // Enhanced error handling with specific messages
       if (err.status === 401) {
@@ -400,8 +405,10 @@ export default function AdminUsersPage() {
         toast.error(err?.message || "Failed to load users. Please try again.");
       }
     } finally {
-      setIsLoading(false);
-      setIsFetching(false);
+      if (requestId === usersRequestId.current) {
+        setIsLoading(false);
+        setIsFetching(false);
+      }
     }
   }, [currentPage, pageSize, debouncedSearch, filters, registeredPeriod, dateFrom, dateTo]);
 
