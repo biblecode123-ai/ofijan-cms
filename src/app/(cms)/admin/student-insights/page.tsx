@@ -13,11 +13,22 @@ type InsightRow = {
   id: number | null; name: string; answered_questions: number; correct_answers: number;
   attempts: number; students: number; success_rate: number; failure_rate: number;
 };
+type QuestionDifficulty = {
+  question_id: number;
+  question_text: string;
+  question_type: string | null;
+  total_students: number;
+  correct_students: number;
+  incorrect_students: number;
+  total_responses: number;
+  difficulty_rate: number;
+};
 type Insights = {
   period: { date_from: string | null; date_to: string | null };
   summary: { participating_students: number; attempts_with_answers: number; answered_questions: number;
     correct_answers: number; overall_success_rate: number; courses_with_activity: number };
   difficulty: { courses: InsightRow[]; chapters: InsightRow[]; topics: InsightRow[] };
+  difficult_questions: QuestionDifficulty[];
   practice_score_trend: Array<{ week_start: string; quizzes: number; students: number; average_score: number }>;
   public_highlights: Array<{ level: string; name: string; students: number; answered_questions: number; success_rate: number; failure_rate: number }>;
   methodology: { attempt_scope: string; answer_scope: string; minimum_group_size: number; public_data: string; practice_trend: string };
@@ -174,6 +185,57 @@ export default function StudentInsightsPage() {
             </div>) : <p className="py-8 text-center text-sm text-slate-400">Not enough answer data yet.</p>}
           </CardContent>
         </Card>)}
+      </section>
+
+      <section>
+        <Card className="border-slate-200 shadow-sm">
+          <CardHeader>
+            <CardTitle>Most difficult questions</CardTitle>
+            <CardDescription>
+              Ranked using the latest completed answer from each student per question. Difficulty is the percentage of students who answered incorrectly; only questions with at least five student responses are shown.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {data?.difficult_questions?.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400">
+                      <th className="py-3 pr-4">Question</th>
+                      <th className="py-3 pr-4">Correct</th>
+                      <th className="py-3 pr-4">Incorrect</th>
+                      <th className="py-3 pr-4">Students</th>
+                      <th className="py-3 pr-4">Difficulty</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.difficult_questions.map((question) => (
+                      <tr key={question.question_id} className="border-b last:border-0 align-top">
+                        <td className="max-w-xl py-3 pr-4">
+                          <p className="line-clamp-3 font-medium text-slate-800">{question.question_text}</p>
+                          <p className="mt-1 text-xs text-slate-400">Question #{question.question_id} · {question.question_type || "Unknown type"} · {number(question.total_responses)} recorded responses</p>
+                        </td>
+                        <td className="py-3 pr-4 font-medium text-emerald-700">{number(question.correct_students)}</td>
+                        <td className="py-3 pr-4 font-medium text-rose-600">{number(question.incorrect_students)}</td>
+                        <td className="py-3 pr-4">{number(question.total_students)}</td>
+                        <td className="py-3 pr-4">
+                          <div className="min-w-28">
+                            <span className="font-semibold text-rose-600">{percent(question.difficulty_rate)}</span>
+                            <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                              <div className="h-full rounded-full bg-rose-500" style={{ width: Math.min(100, Math.max(0, question.difficulty_rate)) + "%" }} />
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="py-8 text-center text-sm text-slate-500">No questions have enough graded student responses yet. At least five students must answer a question before it is ranked.</p>
+            )}
+          </CardContent>
+        </Card>
       </section>
 
       <section>
