@@ -237,6 +237,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "All Requests", href: "/admin/payments", icon: List },
               { title: "Revenue Overview", href: "/admin/revenue", icon: BarChart },
+              { title: "Premium Access Audit", href: "/admin/premium-audit", icon: ShieldAlert },
             ],
           },
         ],
