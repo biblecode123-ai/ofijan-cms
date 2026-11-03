@@ -6,7 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Activity, BookOpen, CheckCircle2, Download, RefreshCw, Target, Users } from "lucide-react";
+import { toast } from "sonner";
+import { Activity, BookOpen, CheckCircle2, Copy, Download, RefreshCw, Target, Users } from "lucide-react";
 
 type InsightRow = {
   id: number | null; name: string; answered_questions: number; correct_answers: number;
@@ -45,6 +46,7 @@ export default function StudentInsightsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [copying, setCopying] = useState(false);
 
   const load = useCallback(async (dateFrom: string, dateTo: string) => {
     setRefreshing(true); setError("");
@@ -72,6 +74,40 @@ export default function StudentInsightsPage() {
   ], [data]);
 
   const resetRange = () => { setFrom(""); setTo(""); load("", ""); };
+
+  const copyPublicReport = async () => {
+    if (!data?.public_highlights?.length) return;
+    setCopying(true);
+    try {
+      const period = data.period.date_from || data.period.date_to
+        ? (data.period.date_from || "Beginning") + " to " + (data.period.date_to || "Today")
+        : "All available time";
+      const highlights = data.public_highlights.map((row, index) =>
+        (index + 1) + ". " + row.level + ": " + row.name + " — " +
+        row.success_rate.toFixed(1) + "% answer success from " +
+        row.students.toLocaleString() + " students (" +
+        row.answered_questions.toLocaleString() + " answers)"
+      ).join("\\n");
+      const report = [
+        "OFIJAN STUDENT INSIGHTS",
+        "Period: " + period,
+        "Participating students: " + data.summary.participating_students.toLocaleString(),
+        "Answers analyzed: " + data.summary.answered_questions.toLocaleString(),
+        "Overall answer success: " + data.summary.overall_success_rate.toFixed(1) + "%",
+        "",
+        "Learning insights:",
+        highlights,
+        "",
+        "These are aggregated observations from OFIJAN platform activity, not a representative survey of all Ethiopian students."
+      ].join("\\n");
+      await navigator.clipboard.writeText(report);
+      toast.success("Aggregated marketing report copied.");
+    } catch {
+      toast.error("Could not copy the report. Check browser clipboard permissions.");
+    } finally {
+      setCopying(false);
+    }
+  };
 
   if (loading) return <div className="mx-auto max-w-7xl space-y-5 p-6"><div className="h-8 w-64 animate-pulse rounded bg-slate-100" /><div className="grid gap-4 md:grid-cols-4">{[1,2,3,4].map((n) => <div key={n} className="h-28 animate-pulse rounded-xl bg-slate-100" />)}</div><div className="h-96 animate-pulse rounded-xl bg-slate-100" /></div>;
 
@@ -122,7 +158,7 @@ export default function StudentInsightsPage() {
         <Card className="border-violet-200 shadow-sm">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div><CardTitle className="flex items-center gap-2"><Activity className="h-5 w-5 text-[#594fb6]" />Marketing-ready public insights</CardTitle><CardDescription>Only aggregated areas with at least {data?.methodology.minimum_group_size ?? 10} participating students are included.</CardDescription></div>
-            <Button variant="outline" onClick={() => downloadCsv(data?.public_highlights ?? [])} disabled={!data?.public_highlights?.length}><Download className="mr-2 h-4 w-4" />Export public CSV</Button>
+            <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={copyPublicReport} disabled={!data?.public_highlights?.length || copying}><Copy className="mr-2 h-4 w-4" />{copying ? "Copying..." : "Copy social report"}</Button><Button variant="outline" onClick={() => downloadCsv(data?.public_highlights ?? [])} disabled={!data?.public_highlights?.length}><Download className="mr-2 h-4 w-4" />Export public CSV</Button></div>
           </CardHeader>
           <CardContent>
             {data?.public_highlights?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm">
