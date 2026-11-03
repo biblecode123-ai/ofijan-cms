@@ -27,7 +27,7 @@ function downloadCsv(rows: Insights["public_highlights"]) {
   if (!rows.length) return;
   const headers = ["Level", "Area", "Students", "Answered questions", "Success rate (%)", "Failure rate (%)"];
   const values = rows.map((row) => [
-    '"' + row.name.replace(/"/g, '""') + '"', row.students, row.answered_questions, row.success_rate, row.failure_rate,
+    row.level, '"' + row.name.replace(/"/g, '""') + '"', row.students, row.answered_questions, row.success_rate, row.failure_rate,
   ].join(","));
   const blob = new Blob([[headers.join(","), ...values].join("\n")], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
