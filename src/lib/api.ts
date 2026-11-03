@@ -1389,6 +1389,8 @@ export const questionApi = {
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
   create: (data: Partial<Question>) =>
     fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),
+  checkDuplicates: (data: { exam_id: number; question_text: string; exclude_question_id?: number }) =>
+    fetchApi<any>("/questions/duplicate-check", { method: "POST", body: JSON.stringify(data) }),
   createMultiple: (data: { questions: any[] }) =>
     fetchApi<any>("/questions/multiple", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Question>) =>
