@@ -65,6 +65,11 @@ export const adminSidebarConfig: SidebarConfig = [
             title: "Student Insights",
             href: "/admin/student-insights",
             icon: Activity,
+            children: [
+              { title: "Learning Outcomes", href: "/admin/student-insights", icon: Activity },
+              { title: "Study Analytics", href: "/admin/study-analytics", icon: BookMarked },
+              { title: "Question Analytics", href: "/admin/questions/analytics", icon: FileQuestion },
+            ],
           },
         ],
       },
