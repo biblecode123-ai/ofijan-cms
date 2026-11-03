@@ -14,10 +14,10 @@ type InsightRow = {
 };
 type Insights = {
   period: { date_from: string | null; date_to: string | null };
-  summary: { participating_students: number; completed_attempts: number; answered_questions: number;
+  summary: { participating_students: number; attempts_with_answers: number; answered_questions: number;
     correct_answers: number; overall_success_rate: number; courses_with_activity: number };
   difficulty: { courses: InsightRow[]; chapters: InsightRow[]; topics: InsightRow[] };
-  public_highlights: Array<{ name: string; students: number; answered_questions: number; success_rate: number; failure_rate: number }>;
+  public_highlights: Array<{ level: string; name: string; students: number; answered_questions: number; success_rate: number; failure_rate: number }>;
   methodology: { attempt_scope: string; answer_scope: string; minimum_group_size: number; public_data: string };
 };
 const number = (value?: number) => (value ?? 0).toLocaleString();
@@ -99,7 +99,7 @@ export default function StudentInsightsPage() {
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: "Participating students", value: number(data?.summary.participating_students), icon: Users },
-          { label: "Completed attempts", value: number(data?.summary.completed_attempts), icon: CheckCircle2 },
+          { label: "Attempts with answers", value: number(data?.summary.attempts_with_answers), icon: CheckCircle2 },
           { label: "Answered questions", value: number(data?.summary.answered_questions), icon: BookOpen },
           { label: "Overall answer success", value: percent(data?.summary.overall_success_rate), icon: Target },
         ].map((item) => <Card key={item.label} className="border-slate-200 shadow-sm"><CardContent className="flex items-center justify-between p-5"><div><p className="text-xs font-medium text-slate-500">{item.label}</p><p className="mt-1 text-2xl font-bold text-slate-900">{item.value}</p></div><div className="rounded-xl bg-violet-50 p-3 text-[#594fb6]"><item.icon className="h-5 w-5" /></div></CardContent></Card>)}
@@ -126,8 +126,8 @@ export default function StudentInsightsPage() {
           </CardHeader>
           <CardContent>
             {data?.public_highlights?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm">
-              <thead><tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400"><th className="py-3 pr-4">Learning area</th><th className="py-3 pr-4">Students</th><th className="py-3 pr-4">Answers</th><th className="py-3 pr-4">Success</th><th className="py-3">Incorrect</th></tr></thead>
-              <tbody>{data.public_highlights.map((row, i) => <tr key={row.name + "-" + i} className="border-b last:border-0"><td className="py-3 pr-4 font-medium text-slate-800">{row.name}</td><td className="py-3 pr-4">{number(row.students)}</td><td className="py-3 pr-4">{number(row.answered_questions)}</td><td className="py-3 pr-4 font-semibold text-emerald-700">{percent(row.success_rate)}</td><td className="py-3 font-semibold text-rose-600">{percent(row.failure_rate)}</td></tr>)}</tbody>
+              <thead><tr className="border-b text-left text-xs uppercase tracking-wide text-slate-400"><th className="py-3 pr-4">Level</th><th className="py-3 pr-4">Learning area</th><th className="py-3 pr-4">Students</th><th className="py-3 pr-4">Answers</th><th className="py-3 pr-4">Success</th><th className="py-3">Incorrect</th></tr></thead>
+              <tbody>{data.public_highlights.map((row, i) => <tr key={row.name + "-" + i} className="border-b last:border-0"><td className="py-3 pr-4 text-slate-500">{row.level}</td><td className="py-3 pr-4 font-medium text-slate-800">{row.name}</td><td className="py-3 pr-4">{number(row.students)}</td><td className="py-3 pr-4">{number(row.answered_questions)}</td><td className="py-3 pr-4 font-semibold text-emerald-700">{percent(row.success_rate)}</td><td className="py-3 font-semibold text-rose-600">{percent(row.failure_rate)}</td></tr>)}</tbody>
             </table></div> : <p className="py-8 text-center text-sm text-slate-500">No public highlights meet the minimum sample-size threshold for this period. This protects students from being represented by very small groups.</p>}
           </CardContent>
         </Card>
