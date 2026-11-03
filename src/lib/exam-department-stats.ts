@@ -135,11 +135,37 @@ export function summarizeQuestions(questions: any[]): QuestionStats {
   return s;
 }
 
-// Resolve which department an exam belongs to, tolerating the different field
-// shapes the API may return.
+// Resolve which department an exam belongs to, tolerating the different
+// relationship shapes returned by the API. In particular, some endpoints
+// serialize the exam -> department pivot/relationship instead of exposing a
+// top-level department_id. Do not coerce missing/empty values to 0.
 export function resolveExamDepartmentId(exam: any): number | null {
-  const id = exam?.department_id ?? exam?.department?.id ?? exam?.dept_id;
-  return id == null ? null : Number(id);
+  const relation = Array.isArray(exam?.department)
+    ? exam.department[0]
+    : exam?.department;
+
+  const candidates = [
+    exam?.department_id,
+    exam?.dept_id,
+    exam?.departmentId,
+    relation?.id,
+    relation?.department_id,
+    relation?.pivot?.department_id,
+    exam?.department_pivot?.department_id,
+    exam?.pivot?.department_id,
+    exam?.exam_department?.department_id,
+    exam?.departments?.[0]?.id,
+    exam?.departments?.[0]?.department_id,
+    exam?.department_ids?.[0],
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate === null || candidate === undefined || candidate === "") continue;
+    const id = Number(candidate);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+  }
+
+  return null;
 }
 
 // Group the global questions list by exam so departments/exams pages can
