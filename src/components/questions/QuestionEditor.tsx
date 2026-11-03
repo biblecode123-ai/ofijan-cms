@@ -867,6 +867,41 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         setSaving(false);
     };
 
+    const confirmNoNearDuplicates = async (text: string): Promise<boolean> => {
+        if (!examId || !text.trim()) return true;
+
+        try {
+            const response = await questionApi.checkDuplicates({
+                exam_id: examId,
+                question_text: text,
+                ...(isEditMode && questionId ? { exclude_question_id: questionId } : {}),
+            });
+            const result = response?.data || response;
+            const exact = result?.exact_duplicates || [];
+            const possible = result?.possible_duplicates || [];
+
+            if (exact.length > 0) {
+                toast.error(`An identical question already exists in this department (Question #${exact[0].question_id}).`);
+                return false;
+            }
+
+            if (possible.length > 0) {
+                const summary = possible.slice(0, 5).map((item: any) =>
+                    `#${item.question_id} — ${item.similarity}% similar`
+                ).join("\\n");
+                return window.confirm(
+                    `We found possible similar questions in this department:\\n\\n${summary}\\n\\nDo you still want to save this question?`
+                );
+            }
+
+            return true;
+        } catch (error) {
+            console.error("[QuestionEditor] Duplicate check failed:", error);
+            toast.error("Could not verify duplicate questions. Please retry before saving.");
+            return false;
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent, addAnother: boolean = false) => {
         e.preventDefault();
         if (!validateForm()) return;
@@ -945,6 +980,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     questionData.question_image = imagePreview;
                 }
                 
+
+                if (!(await confirmNoNearDuplicates(questionText))) {
+                    setSaving(false);
+                    return;
+                }
 
                 let savedQuestion;
                 if (isEditMode && questionId) {
