@@ -260,6 +260,9 @@ export default function AdminUsersPage() {
   const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  // These range values come directly from Laravel's paginator metadata.
+  const [serverFrom, setServerFrom] = useState<number | null>(null);
+  const [serverTo, setServerTo] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filters, setFilters] = useState({
@@ -329,22 +332,55 @@ export default function AdminUsersPage() {
         date_to: dateTo || undefined,
       });
 
-      const responseData = response?.data ?? response;
-      const userList = Array.isArray(responseData)
-        ? responseData
-        : Array.isArray(responseData?.data)
-        ? responseData.data
-        : (responseData?.users || []);
-      const meta = response?.meta?.pagination || response?.meta || responseData?.meta?.pagination || responseData?.meta || responseData?.pagination || response?.pagination || {};
+      // Laravel paginated ResourceCollections return { data: [], meta: { ... } }.
+      // Keep the paginator metadata intact and use it as the sole source of truth
+      // for page number, page size, range, total and last page.
+      const meta =
+        response?.meta?.pagination ??
+        response?.meta ??
+        response?.pagination ??
+        response?.data?.meta?.pagination ??
+        response?.data?.meta ??
+        response?.data?.pagination ??
+        {};
 
-      const totalValue = responseData?.total ?? response?.total ?? meta.total;
-      const total = Number.isFinite(Number(totalValue)) ? Number(totalValue) : userList.length;
-      const lastPageValue = responseData?.last_page ?? response?.last_page ?? meta.last_page ?? meta.total_pages;
-      const lastPage = Math.max(1, Number(lastPageValue) || Math.ceil(total / pageSize) || 1);
+      const userList: User[] = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.data?.data)
+        ? response.data.data
+        : Array.isArray(response?.users)
+        ? response.users
+        : Array.isArray(response)
+        ? response
+        : [];
+
+      const toPositiveInteger = (value: unknown, fallback: number) => {
+        const parsed = Number(value);
+        return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+      };
+      const totalValue = meta.total ?? response?.total ?? response?.data?.total;
+      const total = totalValue != null && Number.isFinite(Number(totalValue))
+        ? Math.max(0, Number(totalValue))
+        : userList.length;
+      const serverPageSize = toPositiveInteger(meta.per_page ?? response?.per_page, pageSize);
+      const lastPage = toPositiveInteger(
+        meta.last_page ?? response?.last_page ?? meta.total_pages,
+        Math.max(1, Math.ceil(total / serverPageSize))
+      );
+      const serverPage = Math.min(
+        toPositiveInteger(meta.current_page ?? response?.current_page, currentPage),
+        lastPage
+      );
+      const fromValue = meta.from ?? response?.from;
+      const toValue = meta.to ?? response?.to;
 
       setUsers(userList);
+      setCurrentPage(serverPage);
+      setPageSize(serverPageSize);
       setTotalItems(total);
       setTotalPages(lastPage);
+      setServerFrom(fromValue == null ? null : Number(fromValue));
+      setServerTo(toValue == null ? null : Number(toValue));
     } catch (err: any) {
       console.error("[Users] Fetch error:", err);
       // Enhanced error handling with specific messages
@@ -760,6 +796,8 @@ export default function AdminUsersPage() {
               totalPages={totalPages}
               totalItems={totalItems}
               pageSize={pageSize}
+              startItem={serverFrom}
+              endItem={serverTo}
               onPageChange={setCurrentPage}
               className="justify-center sm:justify-between"
             />
