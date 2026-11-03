@@ -25,7 +25,7 @@ const percent = (value?: number) => (value ?? 0).toFixed(1) + "%";
 
 function downloadCsv(rows: Insights["public_highlights"]) {
   if (!rows.length) return;
-  const headers = ["Area", "Students", "Answered questions", "Success rate (%)", "Failure rate (%)"];
+  const headers = ["Level", "Area", "Students", "Answered questions", "Success rate (%)", "Failure rate (%)"];
   const values = rows.map((row) => [
     '"' + row.name.replace(/"/g, '""') + '"', row.students, row.answered_questions, row.success_rate, row.failure_rate,
   ].join(","));
@@ -46,7 +46,7 @@ export default function StudentInsightsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async (dateFrom = from, dateTo = to) => {
+  const load = useCallback(async (dateFrom: string, dateTo: string) => {
     setRefreshing(true); setError("");
     try {
       const params = new URLSearchParams();
@@ -61,9 +61,9 @@ export default function StudentInsightsPage() {
     } catch (e: any) {
       setError(e?.message || "Failed to load student insights. Check backend connection and admin permissions.");
     } finally { setLoading(false); setRefreshing(false); }
-  }, [from, to]);
+  }, []);
 
-  useEffect(() => { load("", ""); /* Load all-time view once on entry. */ }, []);
+  useEffect(() => { load("", ""); /* Load all-time view once on entry. */ }, [load]);
 
   const sections = useMemo(() => [
     { title: "Most challenging courses", rows: data?.difficulty.courses ?? [] },
@@ -83,7 +83,7 @@ export default function StudentInsightsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">Student Insights & Exam Intelligence</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">Understand student performance, identify difficult curriculum areas and prepare evidence-based educational reports.</p>
         </div>
-        <Button variant="outline" onClick={() => load()} disabled={refreshing}><RefreshCw className={"mr-2 h-4 w-4 " + (refreshing ? "animate-spin" : "")} />Refresh</Button>
+        <Button variant="outline" onClick={() => load(from, to)} disabled={refreshing}><RefreshCw className={"mr-2 h-4 w-4 " + (refreshing ? "animate-spin" : "")} />Refresh</Button>
       </header>
 
       <section className="flex flex-col gap-3 rounded-xl border bg-white p-4 md:flex-row md:items-end">
