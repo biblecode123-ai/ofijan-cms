@@ -18,8 +18,9 @@ type Insights = {
   summary: { participating_students: number; attempts_with_answers: number; answered_questions: number;
     correct_answers: number; overall_success_rate: number; courses_with_activity: number };
   difficulty: { courses: InsightRow[]; chapters: InsightRow[]; topics: InsightRow[] };
+  practice_score_trend: Array<{ week_start: string; quizzes: number; students: number; average_score: number }>;
   public_highlights: Array<{ level: string; name: string; students: number; answered_questions: number; success_rate: number; failure_rate: number }>;
-  methodology: { attempt_scope: string; answer_scope: string; minimum_group_size: number; public_data: string };
+  methodology: { attempt_scope: string; answer_scope: string; minimum_group_size: number; public_data: string; practice_trend: string };
 };
 const number = (value?: number) => (value ?? 0).toLocaleString();
 const percent = (value?: number) => (value ?? 0).toFixed(1) + "%";
@@ -141,6 +142,27 @@ export default function StudentInsightsPage() {
         ].map((item) => <Card key={item.label} className="border-slate-200 shadow-sm"><CardContent className="flex items-center justify-between p-5"><div><p className="text-xs font-medium text-slate-500">{item.label}</p><p className="mt-1 text-2xl font-bold text-slate-900">{item.value}</p></div><div className="rounded-xl bg-violet-50 p-3 text-[#594fb6]"><item.icon className="h-5 w-5" /></div></CardContent></Card>)}
       </section>
 
+      <section>
+        <Card className="border-slate-200 shadow-sm">
+          <CardHeader>
+            <CardTitle>Weekly practice score trend</CardTitle>
+            <CardDescription>Average completed study-quiz scores across participating students. This is a descriptive platform trend, not proof that practice alone caused improvement.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {data?.practice_score_trend?.length ? data.practice_score_trend.map((week) => (
+              <div key={week.week_start} className="grid grid-cols-[92px_1fr_72px] items-center gap-3">
+                <span className="text-xs text-slate-500">{new Date(week.week_start + "T00:00:00").toLocaleDateString()}</span>
+                <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-full rounded-full bg-[#594fb6]" style={{ width: Math.min(100, Math.max(0, week.average_score)) + "%" }} />
+                </div>
+                <span className="text-right text-xs font-semibold text-slate-700">{percent(week.average_score)}</span>
+                <span className="col-span-3 -mt-2 text-[11px] text-slate-400">{number(week.quizzes)} completed quizzes · {number(week.students)} students</span>
+              </div>
+            )) : <p className="py-6 text-center text-sm text-slate-400">No completed study quizzes in this period.</p>}
+          </CardContent>
+        </Card>
+      </section>
+
       <section className="grid gap-5 lg:grid-cols-3">
         {sections.map((section) => <Card key={section.title} className="border-slate-200 shadow-sm">
           <CardHeader><CardTitle className="text-base">{section.title}</CardTitle><CardDescription>Lowest answer success rate first; at least five responses.</CardDescription></CardHeader>
@@ -171,7 +193,7 @@ export default function StudentInsightsPage() {
 
       <section className="rounded-xl border bg-slate-50 p-4 text-xs leading-6 text-slate-500">
         <h2 className="mb-1 font-semibold text-slate-700">How to interpret these numbers</h2>
-        <p>{data?.methodology.attempt_scope} {data?.methodology.answer_scope}</p>
+        <p>{data?.methodology.attempt_scope} {data?.methodology.answer_scope} {data?.methodology.practice_trend}</p>
         <p>These are platform observations, not a representative survey of all Ethiopian students and not proof that OFIJAN alone caused score improvements. Public exports contain aggregated data only.</p>
       </section>
     </main>
