@@ -59,6 +59,20 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Student Intelligence",
+        items: [
+          {
+            title: "Student Insights",
+            href: "/admin/student-insights",
+            icon: Activity,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "User Management",
         items: [
           {
