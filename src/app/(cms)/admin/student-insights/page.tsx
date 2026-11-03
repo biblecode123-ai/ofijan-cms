@@ -87,7 +87,7 @@ export default function StudentInsightsPage() {
         row.success_rate.toFixed(1) + "% answer success from " +
         row.students.toLocaleString() + " students (" +
         row.answered_questions.toLocaleString() + " answers)"
-      ).join("\\n");
+      ).join("\n");
       const report = [
         "OFIJAN STUDENT INSIGHTS",
         "Period: " + period,
@@ -99,7 +99,7 @@ export default function StudentInsightsPage() {
         highlights,
         "",
         "These are aggregated observations from OFIJAN platform activity, not a representative survey of all Ethiopian students."
-      ].join("\\n");
+      ].join("\n");
       await navigator.clipboard.writeText(report);
       toast.success("Aggregated marketing report copied.");
     } catch {
