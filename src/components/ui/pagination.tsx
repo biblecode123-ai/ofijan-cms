@@ -11,6 +11,8 @@ interface PaginationProps {
   onPageChange: (page: number) => void;
   totalItems?: number;
   pageSize?: number;
+  startItem?: number | null;
+  endItem?: number | null;
   showInfo?: boolean;
   className?: string;
 }
@@ -21,6 +23,8 @@ export function Pagination({
   onPageChange,
   totalItems,
   pageSize = 10,
+  startItem,
+  endItem,
   showInfo = true,
   className,
 }: PaginationProps) {
@@ -64,15 +68,17 @@ export function Pagination({
     return pages;
   };
 
-  const startItem = (currentPage - 1) * pageSize + 1;
-  const endItem = Math.min(currentPage * pageSize, totalItems || 0);
+  const calculatedStartItem = (currentPage - 1) * pageSize + 1;
+  const calculatedEndItem = Math.min(currentPage * pageSize, totalItems || 0);
+  const displayStartItem = startItem ?? (totalItems ? calculatedStartItem : 0);
+  const displayEndItem = endItem ?? calculatedEndItem;
 
   return (
     <div className={cn("flex items-center justify-between gap-4", className)}>
       {showInfo && totalItems !== undefined && (
         <p className="text-sm text-slate-500">
-          Showing <span className="font-medium">{startItem}</span> to{" "}
-          <span className="font-medium">{endItem}</span> of{" "}
+          Showing <span className="font-medium">{displayStartItem}</span> to{" "}
+          <span className="font-medium">{displayEndItem}</span> of{" "}
           <span className="font-medium">{totalItems}</span> results
         </p>
       )}
