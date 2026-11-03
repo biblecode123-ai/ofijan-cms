@@ -264,8 +264,20 @@ export async function fetchApi<T>(
 
   try {
     if (isClient) {
-      // Client-side: use proxy
-      response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, 10000);
+      // Client-side: use proxy with adaptive timeout
+      const timeout = (options as any)?.timeout || (
+        endpoint.includes('/import') ||
+        endpoint.includes('create-new') ||
+        endpoint.includes('apply-update') ||
+        endpoint.includes('create-json') ||
+        endpoint.includes('/batch') ||
+        endpoint.includes('/ai') ||
+        endpoint.includes('/admin/users') // Added to increase timeout for user listing
+          ? 120000
+          : 60000 // Increased default from 25000 to 60000
+      );
+      console.log(`[API] Fetching ${endpoint} with timeout ${timeout}ms`);
+      response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, timeout);
       backendUsed = 'proxy';
     } else {
       // Server-side: use direct URL with fallback logic
@@ -282,7 +294,9 @@ export async function fetchApi<T>(
   } catch (networkError: any) {
     console.error(`[API] Network error for ${endpoint}:`, networkError);
 
-    if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
+    // Only retry idempotent requests (GET/HEAD). Do not auto-retry mutations (POST/PUT/DELETE) on timeout
+    const isIdempotent = !options.method || options.method.toUpperCase() === 'GET' || options.method.toUpperCase() === 'HEAD';
+    if (isIdempotent && retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
       await delay(RETRY_DELAY * (retryCount + 1));
       return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
     }
@@ -293,21 +307,28 @@ export async function fetchApi<T>(
     );
   }
 
-  // Handle HTTP errors
-  if (!response.ok) {
-    // For proxy responses, the error body may contain the original backend error
-    if (isClient && response.status === 502) {
-      try {
-        const errorBody = await response.json();
-        throw new Error(errorBody.message || errorBody.error || "Backend server is not reachable");
-      } catch (err: any) {
-        if (err instanceof SyntaxError) {
-          // Not JSON; fall through to default handling
-        } else {
-          throw err;
+    // Handle HTTP errors
+    if (!response.ok) {
+      // For proxy responses, the error body may contain the original backend error
+      if (isClient && (response.status === 502 || response.status === 404)) {
+        try {
+          const errorBody = await response.json();
+          // If it's a 404, we don't necessarily want to treat it as a critical "not reachable" error
+          // unless the backend didn't provide a helpful error message.
+          if (response.status === 404) {
+             throw new ApiError(errorBody.message || errorBody.error || `Resource not found: ${endpoint}`, { status: 404 });
+          }
+          throw new Error(errorBody.message || errorBody.error || "Backend server is not reachable");
+        } catch (err: any) {
+          if (err instanceof ApiError) throw err;
+          if (err instanceof SyntaxError) {
+            // Not JSON; fall through to default handling
+          } else {
+            throw err;
+          }
         }
       }
-    }
+
     // Parse error response
     let errorData: any = {};
     try {
@@ -464,7 +485,10 @@ export async function fetchApi<T>(
     // In both cases we must preserve the wrapper so the caller gets pagination meta.
     const hasFlatPagination = typeof data.current_page !== 'undefined';
     const hasNestedPagination = !!(data.meta?.pagination?.current_page);
-    if (Array.isArray(data.data) && (hasFlatPagination || hasNestedPagination)) {
+    // Laravel ResourceCollection pagination uses meta.current_page / meta.last_page.
+    const hasResourcePagination = typeof data.meta?.current_page !== 'undefined'
+      && typeof data.meta?.last_page !== 'undefined';
+    if (Array.isArray(data.data) && (hasFlatPagination || hasNestedPagination || hasResourcePagination)) {
       return data as T;
     }
     // Otherwise return just the data property
@@ -656,19 +680,77 @@ export interface AuthResponse {
   refresh_token?: string;
 }
 
+export interface ExamConfigData {
+  exam_title: string;
+  description?: string;
+  category_id: number;
+  department_id?: number | null;
+  total_time: number;
+  passing_percentage?: number;
+  is_active?: boolean;
+  is_premium?: boolean;
+  audience?: "public" | "premium" | "department";
+  academic_year?: string | null;
+  password?: string | null;
+  instructions?: string[] | string;
+  [key: string]: any;
+}
+
 export const examImportApi = {
   export: (params: { exam_ids?: number[], department_id?: number }) => {
     const query = new URLSearchParams();
     if (params.exam_ids) params.exam_ids.forEach(id => query.append('exam_ids[]', id.toString()));
     if (params.department_id) query.append('department_id', params.department_id.toString());
-    return fetchApi<any>(`/exams/export?${query.toString()}`, { cache: 'no-store' });
+    return fetchApi<any>(`/admin/exams/export?${query.toString()}`, { cache: 'no-store' });
   },
+  // Legacy JSON import (POST /exams/import) — still used by /admin/exams/import.
   import: (data: any) => {
     return fetchApi<any>('/exams/import', {
       method: 'POST',
       body: JSON.stringify(data),
     });
-  }
+  },
+  createNew: (file: File, config?: Partial<ExamConfigData> | Record<string, any>) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    if (config) {
+      formData.append('config', JSON.stringify(config));
+      for (const [key, value] of Object.entries(config)) {
+        if (value !== undefined && value !== null) {
+          formData.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+        }
+      }
+    }
+    return fetchApi<any>('/admin/exams/create-new', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  validateNew: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/validate-json', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  previewUpdate: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/preview-update', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  applyUpdate: (file: File, examId?: number) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    const url = examId ? `/admin/exams/apply-update?exam_id=${examId}` : '/admin/exams/apply-update';
+    return fetchApi<any>(url, {
+      method: 'POST',
+      body: formData,
+    });
+  },
 };
 
 export const authApi = {
@@ -875,23 +957,20 @@ export interface User {
 }
 
 export const userApi = {
-  getAll: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
+  getAll: (params?: {
+    page?: number; limit?: number; role?: string; q?: string;
+    plan?: "all" | "free" | "premium" | "tutorial";
+    registered_period?: string; date_from?: string; date_to?: string;
+  }) => {
     const searchParams = new URLSearchParams();
-    if (params?.page) searchParams.append("page", params.page.toString());
-    if (params?.limit) {
-      searchParams.append("per_page", params.limit.toString());
-      searchParams.append("limit", params.limit.toString());
-    }
-    if (params?.role && params.role !== "all" && params.role !== "premium") {
-      searchParams.append("role", params.role);
-    }
-    if (params?.role === "premium") {
-      searchParams.append("is_premium", "1");
-    }
-    if (params?.q) {
-      searchParams.append("q", params.q);
-      searchParams.append("search", params.q);
-    }
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("per_page", String(params.limit));
+    if (params?.role && params.role !== "all") searchParams.set("role", params.role);
+    if (params?.plan && params.plan !== "all") searchParams.set("plan", params.plan);
+    if (params?.q?.trim()) searchParams.set("search", params.q.trim());
+    if (params?.registered_period) searchParams.set("registered_period", params.registered_period);
+    if (params?.date_from) searchParams.set("date_from", params.date_from);
+    if (params?.date_to) searchParams.set("date_to", params.date_to);
     const query = searchParams.toString();
     return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`).catch(() =>
       fetchApi<any>(`/users${query ? `?${query}` : ""}`)
@@ -1259,7 +1338,19 @@ export const departmentApi = {
       try {
         return await fetchApi<void>(ep, { method: "DELETE" });
       } catch (err) {
-        lastError = err;
+        // Fallback: try POST with _method=DELETE if DELETE is not allowed (405)
+        if ((err as any)?.status === 405) {
+          try {
+            return await fetchApi<void>(ep, { 
+              method: "POST", 
+              body: JSON.stringify({ _method: "DELETE" }) 
+            });
+          } catch (postErr) {
+            lastError = postErr;
+          }
+        } else {
+          lastError = err;
+        }
       }
     }
     throw endpointsFailedError("All department deletion endpoints failed", lastError);
@@ -1397,6 +1488,9 @@ export interface ExamCategory {
   name?: string;
   category_name?: string;
   slug?: string;
+  // Only returned by newer backends (/teacher/categories); the public
+  // /exam-categories catalogue omits it, so callers must fall back to slug/name.
+  is_real_exam?: boolean | number;
   description?: string;
   is_active?: boolean; // Backend doesn't support this, but keep for compatibility
   created_at: string;
@@ -1434,6 +1528,10 @@ export interface QuestionGroup {
   title: string;
   description?: string;
   order_index: number;
+  heading_style?: 'part' | 'section' | 'custom';
+  numbering_style?: 'roman' | 'arabic' | 'none';
+  passage_id?: number | null;
+  passage?: Passage | null;
   questions?: Question[];
   instructions?: Instruction[];
 }
@@ -1948,7 +2046,16 @@ export interface ExamStartResponse {
 
 export const examApi = {
   // ============ BASIC CRUD ============
-  getAll: () => fetchApi<Exam[]>("/exams"),
+  // Backend caps per_page at 100 (ExamController::index), so limit/per_page
+  // above that are clamped rather than silently ignored.
+  getAll: (params?: { page?: number; per_page?: number; limit?: number }) => {
+    const perPage = params?.per_page ?? params?.limit;
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (perPage) query.set("per_page", String(Math.min(Math.max(perPage, 1), 100)));
+    const qs = query.toString();
+    return fetchApi<Exam[]>(`/exams${qs ? `?${qs}` : ""}`);
+  },
   getAllNoPagination: async (includeInactive: boolean = true): Promise<Exam[]> => {
     try {
       // Use the dedicated fetchAllPages helper to get ALL records across all pages
@@ -2005,10 +2112,23 @@ export const examApi = {
     formData.append('json_file', file);
     return fetchApi<any>('/admin/exams/apply-update', { method: 'POST', body: formData });
   },
-  createNew: (file: File) => {
+  createNew: (file: File, config?: Partial<ExamConfigData> | Record<string, any>) => {
     const formData = new FormData();
     formData.append('json_file', file);
+    if (config) {
+      formData.append('config', JSON.stringify(config));
+      for (const [key, value] of Object.entries(config)) {
+        if (value !== undefined && value !== null) {
+          formData.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+        }
+      }
+    }
     return fetchApi<any>('/admin/exams/create-new', { method: 'POST', body: formData });
+  },
+  validateNew: (file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    return fetchApi<any>('/admin/exams/validate-json', { method: 'POST', body: formData });
   },
 
   // ============ QUERY & FILTER ============
@@ -3028,6 +3148,45 @@ export const encoderApi = {
 
 // ============ TEACHER DASHBOARD ============
 
+// Fetch helper for legacy API routes (prefixed with /api instead of /api/v1)
+async function fetchLegacyApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers: HeadersInit = {
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`/api${endpoint}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    let errorData: any = {};
+    try {
+      errorData = await response.json();
+    } catch {
+      errorData = { message: response.statusText };
+    }
+    // ApiError (not plain Error) so callers can show the backend's field-level
+    // validation messages — e.g. "email has already been taken" on student
+    // registration instead of the generic 422 wrapper text.
+    throw new ApiError(errorData.message || errorData.error || `Request failed (${response.status})`, {
+      status: response.status,
+      errors: errorData.errors,
+    });
+  }
+
+  const data = await response.json();
+  if (data && data.data !== undefined) {
+    return data.data as T;
+  }
+  return data as T;
+}
+
 export const teacherApi = {
   // Dashboard
   getDashboard: () => fetchApi<any>("/teacher/dashboard"),
@@ -3054,16 +3213,16 @@ export const teacherApi = {
 
   // Student Management
   getStudents: (page = 1, perPage = 15) =>
-    fetchApi<any>(`/teacher/students?page=${page}&per_page=${perPage}`),
-  registerStudent: (data: { name: string; email: string; password?: string; phone_number?: string }) =>
-    fetchApi<any>("/teacher/students", { method: "POST", body: JSON.stringify(data) }),
+    fetchLegacyApi<any>(`/teacher/students?page=${page}&per_page=${perPage}`),
+  registerStudent: (data: { name: string; email: string; password?: string; phone_number?: string; department_id?: number }) =>
+    fetchLegacyApi<any>("/teacher/students", { method: "POST", body: JSON.stringify(data) }),
   importStudents: (data: { students: any[] }) =>
-    fetchApi<any>("/teacher/students/import", { method: "POST", body: JSON.stringify(data) }),
+    fetchLegacyApi<any>("/teacher/students/import", { method: "POST", body: JSON.stringify(data) }),
   importStudentsCsv: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);
     const token = getToken();
-    return fetch(`${API_URL}/teacher/students/import`, {
+    return fetch(`/api/teacher/students/import`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -3072,11 +3231,15 @@ export const teacherApi = {
     }).then((res) => res.json());
   },
   removeStudent: (studentId: number) =>
-    fetchApi<void>(`/teacher/students/${studentId}`, { method: "DELETE" }),
+    fetchLegacyApi<void>(`/teacher/students/${studentId}`, { method: "DELETE" }),
   searchStudents: (query: string) =>
-    fetchApi<any>(`/teacher/students/search?q=${encodeURIComponent(query)}`),
+    fetchLegacyApi<any>(`/teacher/students/search?q=${encodeURIComponent(query)}`),
 
-  // Exam-Student Assignment
+  // Exam-Student Assignment — routes live on the TeacherExamAssignmentController
+  // (legacy /api/teacher/exams/{examId}/assign-students etc.) and return
+  // { assigned_count, skipped_count, assigned, skipped } for assign /
+  // { exam, assigned_students, total_assigned } for get /
+  // { message } for unassign.
   assignStudents: (examId: number, studentIds: number[]) =>
     fetchApi<any>(`/teacher/exams/${examId}/assign-students`, {
       method: "POST",
@@ -3090,6 +3253,27 @@ export const teacherApi = {
     fetchApi<void>(`/teacher/exams/${examId}/students/${studentId}`, { method: "DELETE" }),
   getStudentExams: (studentId: number) =>
     fetchApi<any>(`/teacher/students/${studentId}/exams`),
+
+  // Lifecycle status transitions (draft/ready/started/completed/
+  // cancelled/archived). The backend enforces the legal edges.
+  updateExamStatus: (examId: number, status: string) =>
+    fetchApi<any>(`/teacher/exams/${examId}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    }),
+
+  // Teacher-scoped time extension for Real Exam attempts. Supports both
+  // targeted (single attempt) and whole-exam (all active attempts).
+  extendExamTime: (examId: number, data: {
+    additional_minutes: number;
+    reason?: string;
+    attempt_id?: number;
+    all_active?: boolean;
+  }) =>
+    fetchApi<any>(`/teacher/exams/${examId}/extend-time`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   // Question Statistics
   getQuestionStats: (questionId: number) =>
@@ -3123,6 +3307,50 @@ export const teacherApi = {
     return fetchApi<any>(url);
   },
 } as const;
+
+// ============ EXAM STRUCTURE (instructions, parts/sections, shared material) ============
+
+export interface ExamStructureApiSection {
+  id?: number;
+  heading_style: "part" | "section" | "custom";
+  numbering_style: "roman" | "arabic" | "none";
+  title: string;
+  instructions?: string;
+  shared_material_type: "none" | "scenario" | "passage" | "table" | "diagram" | "other";
+  shared_material_content?: string;
+  media_references?: any[];
+  question_ids?: number[];
+}
+
+export interface ExamStructureApiPayload {
+  instructions?: string;
+  sections: ExamStructureApiSection[];
+  independent_question_ids: number[];
+}
+
+export const examStructureApi = {
+  /** The saved structure of an exam (general instructions, sections, questions). */
+  get: (examId: number) => fetchApi<any>(`/teacher/exams/${examId}/structure`),
+
+  /** Save the whole structure in one transactional backend call. */
+  save: (examId: number, data: ExamStructureApiPayload) =>
+    fetchApi<any>(`/teacher/exams/${examId}/structure`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  /** Upload a shared file (diagram, image, chart) for a part or section. */
+  uploadMedia: async (examId: number, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    return fetchApi<any>(`/teacher/exams/${examId}/sections/media`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+} as const;
+
 
 // Secure Exam API for students
 export const secureExamApi = {

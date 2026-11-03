@@ -151,12 +151,12 @@ export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, Qu
     // expose the exam as an eager-loaded relation (`exam` array or object)
     // rather than an `exam_id` column. Resolve both shapes before giving up.
     let examId = Number(q?.exam_id);
-    if (!examId || Number.isNaN(examId)) {
+    if (q?.exam_id == null || Number.isNaN(examId)) {
       const rel = q?.exam;
       const relExam = Array.isArray(rel) ? rel[0] : rel;
       examId = Number(relExam?.id);
     }
-    if (!examId || Number.isNaN(examId)) {
+    if (examId == null || Number.isNaN(examId)) {
         // Maybe log a few samples of questions that don't have exam_id?
         continue;
     }
@@ -186,8 +186,14 @@ export function buildDepartmentQuestionSummaries(
 
   for (const exam of exams ?? []) {
     const deptId = resolveExamDepartmentId(exam);
-    if (deptId == null || Number.isNaN(deptId)) continue;
-    if (!deptIds.has(deptId)) continue;
+    if (deptId == null || Number.isNaN(deptId)) {
+      console.warn(`[Stats] Exam ${exam.id} has no valid department_id`);
+      continue;
+    }
+    if (!deptIds.has(deptId)) {
+      console.warn(`[Stats] Exam ${exam.id} points to non-existent department ${deptId}`);
+      continue;
+    }
 
     const stats = questionsByExam[exam.id] ?? summarizeQuestions([]);
     if (!summary[deptId]) {

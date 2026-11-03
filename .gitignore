@@ -68,6 +68,9 @@ nul
 
 token.txt
 .freebuff/
+.admin-token-cache.json
+.telegram-settings-cache.json
+
 
 # Local tooling state (Freebuff desktop)
 .freebuff/

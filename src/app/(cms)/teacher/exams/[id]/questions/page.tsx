@@ -1,12 +1,21 @@
-"use client";
+﻿"use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, examStructureApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import MathText from "@/components/ui/math-text";
+import ExamStructureBuilder, { type NewQuestionDraft } from "@/components/exams/exam-structure-builder";
+import {
+    createEmptyStructure,
+    fromStructurePayload,
+    toStructurePayload,
+    type ExamStructure,
+    type MediaReference,
+    type StructureQuestion,
+} from "@/lib/exam-structure";
 import {
     Dialog,
     DialogContent,
@@ -30,9 +39,13 @@ import {
     Users,
     FolderOpen,
     Check,
+    LayoutGrid,
+    Save,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface QuestionAnalytics {
     question_id: number;
@@ -66,7 +79,6 @@ export default function TeacherExamQuestionsViewPage() {
     const router = useRouter();
     const examId = Number(params.id);
 
-
     const [exam, setExam] = useState<ExamWithQuestions | null>(null);
     const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
     const [loading, setLoading] = useState(true);
@@ -81,6 +93,15 @@ export default function TeacherExamQuestionsViewPage() {
     const [isTopicDialogOpen, setIsTopicDialogOpen] = useState(false);
     const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
     const [addingQuestions, setAddingQuestions] = useState(false);
+    
+    // Exam structure: general instructions, parts/sections with their shared
+    // material and the questions grouped under them.
+    const [structure, setStructure] = useState<ExamStructure>(createEmptyStructure());
+    const [structureLoading, setStructureLoading] = useState(false);
+    const [structureLocked, setStructureLocked] = useState(false);
+    const [structureLockReason, setStructureLockReason] = useState<string | null>(null);
+    const [structureDirty, setStructureDirty] = useState(false);
+    const [savingStructure, setSavingStructure] = useState(false);
 
     const fetchData = useCallback(async () => {
         try {
@@ -93,14 +114,16 @@ export default function TeacherExamQuestionsViewPage() {
                 return;
             }
             
-            
             // Try to get exam data with fallback for teacher role
             let examData: any = null;
             let analyticsData: any = null;
             
             try {
                 // Primary approach - try teacher-specific endpoint first
-                const examResult = await examApi.getQuestions(examId);
+                console.log("[Debug] Fetching questions for exam:", examId);
+                const examResult = await fetchApi<any>(`/teacher/exams/${examId}/questions`);
+                console.log("[Debug] Result from /teacher/exams/questions:", examResult);
+                
                 examData = { status: "fulfilled", value: examResult };
             } catch (primaryError) {
                 console.error(`[Teacher Questions] Primary API failed:`, primaryError);
@@ -158,7 +181,6 @@ export default function TeacherExamQuestionsViewPage() {
                 analyticsData = { status: "rejected", reason: analyticsError };
             }
 
-
             if (examData.status === "fulfilled") {
                 setExam(examData.value);
             } else {
@@ -172,7 +194,6 @@ export default function TeacherExamQuestionsViewPage() {
                     map[q.question_id] = q;
                 }
                 setAnalytics(map);
-            } else {
             }
         } catch (err: any) {
             console.error("[Teacher Questions] Failed to fetch exam questions:", err);
@@ -185,6 +206,81 @@ export default function TeacherExamQuestionsViewPage() {
     useEffect(() => {
         if (examId) fetchData();
     }, [examId, fetchData]);
+
+    // Load the saved exam structure (general instructions, parts/sections and
+    // the questions grouped under them).
+    const loadStructure = useCallback(async () => {
+        try {
+            setStructureLoading(true);
+            const res = await examStructureApi.get(examId);
+            setStructure(fromStructurePayload(res));
+            setStructureLocked(res?.editable === false);
+            setStructureLockReason(res?.lock_reason ?? null);
+            setStructureDirty(false);
+        } catch (err) {
+            console.error("[Teacher Questions] Failed to load the exam structure:", err);
+            toast.error("Could not load the exam structure");
+        } finally {
+            setStructureLoading(false);
+        }
+    }, [examId]);
+
+    useEffect(() => {
+        if (examId) loadStructure();
+    }, [examId, loadStructure]);
+
+    /** The exam questions as the structure builder needs them. */
+    const structureQuestions: StructureQuestion[] = useMemo(() => {
+        const list = (exam?.exam_questions || (exam as any)?.examQuestions || []) as ExamQuestionReference[];
+        return (list || [])
+            .filter(Boolean)
+            .map((eq: any) => ({
+                id: Number(eq?.question_id || eq?.question?.id || 0),
+                question_text: eq?.question?.question_text || "",
+                question_type: eq?.question?.question_type,
+                points: eq?.question?.points,
+            }))
+            .filter((question) => question.id > 0);
+    }, [exam]);
+
+    /** Create a question inside the exam and return it to the builder. */
+    const handleCreateStructureQuestion = async (
+        draft: NewQuestionDraft
+    ): Promise<StructureQuestion[]> => {
+        const created = await teacherApi.addQuestionsToExam(examId, { questions: [draft] });
+        const list = created?.questions ?? created?.data?.questions ?? [];
+        const mapped: StructureQuestion[] = (Array.isArray(list) ? list : []).map((question: any) => ({
+            id: Number(question.id),
+            question_text: question.question_text || "",
+            question_type: question.question_type,
+            points: question.points,
+        }));
+
+        await fetchData();
+
+        return mapped;
+    };
+
+    /** Upload a shared file (diagram, image, chart) for a part or section. */
+    const handleUploadStructureMedia = async (file: File): Promise<MediaReference> => {
+        const res = await examStructureApi.uploadMedia(examId, file);
+        return (res?.data ?? res) as MediaReference;
+    };
+
+    /** Persist the whole structure (instructions, parts/sections, questions). */
+    const handleSaveStructure = async () => {
+        try {
+            setSavingStructure(true);
+            await examStructureApi.save(examId, toStructurePayload(structure));
+            setStructureDirty(false);
+            toast.success("Exam structure saved");
+        } catch (err: any) {
+            console.error("Failed to save the exam structure:", err);
+            toast.error(err?.message || "Failed to save the exam structure");
+        } finally {
+            setSavingStructure(false);
+        }
+    };
 
     // Fetch topics for the selector
     const fetchTopics = async () => {
@@ -331,6 +427,17 @@ export default function TeacherExamQuestionsViewPage() {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
+                    <Button
+                        variant="outline"
+                        onClick={() =>
+                            document
+                                .getElementById("exam-structure")
+                                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                        }
+                    >
+                        <LayoutGrid className="mr-2 h-4 w-4" />
+                        Parts &amp; Sections
+                    </Button>
                     <Button variant="outline" onClick={() => router.push(`/teacher/exams/${examId}/questions/upload`)}>
                         <FileQuestion className="mr-2 h-4 w-4" />
                         Upload Excel
@@ -347,6 +454,66 @@ export default function TeacherExamQuestionsViewPage() {
                     <Badge variant="secondary">{questions.length} Questions</Badge>
                 </div>
             </div>
+
+            {/* Exam structure: general instructions, parts/sections with their
+                shared material and the questions grouped under them. */}
+            <Card id="exam-structure" className="border border-slate-200 shadow-sm overflow-hidden">
+                <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                                <LayoutGrid className="h-5 w-5" />
+                            </div>
+                            <div>
+                                <CardTitle className="text-lg font-bold text-slate-900">
+                                    Parts &amp; Sections
+                                </CardTitle>
+                                <CardDescription className="text-slate-500 text-sm">
+                                    Group the questions, add shared instructions and passages
+                                </CardDescription>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            {structureDirty && (
+                                <span className="text-xs font-medium text-amber-600">
+                                    Unsaved changes
+                                </span>
+                            )}
+                            <Button
+                                onClick={handleSaveStructure}
+                                disabled={savingStructure || structureLocked || structureLoading}
+                                className="rounded-xl"
+                            >
+                                {savingStructure ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Save className="mr-2 h-4 w-4" />
+                                )}
+                                Save Structure
+                            </Button>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="p-6 space-y-4">
+                    <ExamStructureBuilder
+                        value={structure}
+                        onChange={(next) => {
+                            setStructure(next);
+                            setStructureDirty(true);
+                        }}
+                        questions={structureQuestions}
+                        onCreateQuestion={handleCreateStructureQuestion}
+                        onUploadMedia={handleUploadStructureMedia}
+                        disabled={structureLoading || structureLocked || savingStructure}
+                    />
+                    {structureLocked ? (
+                        <p className="text-sm text-amber-600">
+                            {structureLockReason ||
+                                "This exam already has attempts â€” its content and structure are locked."}
+                        </p>
+                    ) : null}
+                </CardContent>
+            </Card>
 
             {/* Question List */}
             <div className="space-y-4">
@@ -373,10 +540,8 @@ export default function TeacherExamQuestionsViewPage() {
                                         isDeleting && "opacity-50 pointer-events-none"
                                     )}
                                 >
-                                    {/* Question Header */}
                                     <div className="flex items-start justify-between gap-4 p-4 pb-3">
                                         <div className="flex items-start gap-3 flex-1 min-w-0">
-                                            {/* Question Number */}
                                             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">
                                                 {index + 1}
                                             </span>
@@ -405,7 +570,6 @@ export default function TeacherExamQuestionsViewPage() {
                                             </div>
                                         </div>
 
-                                        {/* Action Buttons */}
                                         <div className="flex items-center gap-1 flex-shrink-0">
                                             <Button
                                                 variant="outline"
@@ -434,97 +598,6 @@ export default function TeacherExamQuestionsViewPage() {
                                             </Button>
                                         </div>
                                     </div>
-
-                                    {/* Question Image */}
-                                    {question.question_image && (
-                                        <div className="px-4 pb-2">
-                                            <div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-slate-200">
-                                                <img src={question.question_image} alt="Question" className="h-full w-full object-contain" />
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Options List */}
-                                    {question.options && question.options.length > 0 && (
-                                        <div className="px-4 pb-3">
-                                            <div className="space-y-1.5">
-                                                {question.options.map((opt, optIdx) => (
-                                                    <div
-                                                        key={opt.id}
-                                                        className={cn(
-                                                            "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
-                                                            opt.is_correct
-                                                                ? "bg-green-50 border border-green-200"
-                                                                : "bg-slate-50 border border-transparent"
-                                                        )}
-                                                    >
-                                                        {opt.is_correct ? (
-                                                            <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-green-600" />
-                                                        ) : (
-                                                            <span className="flex h-4.5 w-4.5 items-center justify-center shrink-0 rounded-full border border-slate-300 text-[10px] font-medium text-slate-400">
-                                                                {String.fromCharCode(65 + optIdx)}
-                                                            </span>
-                                                        )}
-                                                        <span className={cn(
-                                                            opt.is_correct ? "text-green-800 font-medium" : "text-slate-600"
-                                                        )}>
-                                                            <MathText>{opt.option_text}</MathText>
-                                                        </span>
-                                                        {opt.is_correct && (
-                                                            <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">
-                                                                ✓ Correct
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Simple Answer (for non-MCQ) */}
-                                    {(!question.options || question.options.length === 0) && question.answer && (
-                                        <div className="px-4 pb-3">
-                                            <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
-                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
-                                                <span className="text-green-800 font-medium">Answer: {question.answer}</span>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Explanation */}
-                                    {question.explanation && (
-                                        <div className="px-4 pb-3">
-                                            <div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600">
-                                                <HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" />
-                                                <span>{question.explanation}</span>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Analytics Bar */}
-                                    {a && a.total_attempts > 0 && (
-                                        <div className="px-4 pb-3">
-                                            <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                                                <Users className="h-3 w-3" />
-                                                <span>{a.total_attempts} attempts</span>
-                                                <span>•</span>
-                                                <span className="text-green-600">{a.correct_answers} correct</span>
-                                                <span>•</span>
-                                                <span className="text-red-500">{a.wrong_answers} wrong</span>
-                                                {a.skipped_answers > 0 && (
-                                                    <>
-                                                        <span>•</span>
-                                                        <span>{a.skipped_answers} skipped</span>
-                                                    </>
-                                                )}
-                                                <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1">
-                                                    <div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} />
-                                                    <div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} />
-                                                    <div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
                             );
                         })
@@ -541,6 +614,7 @@ export default function TeacherExamQuestionsViewPage() {
                 )}
             </div>
 
+
             {/* Topic Selector Dialog */}
             <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>
                 <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
@@ -552,7 +626,6 @@ export default function TeacherExamQuestionsViewPage() {
                     </DialogHeader>
 
                     <div className="flex-1 overflow-y-auto py-4">
-                        {/* Topic Selection */}
                         <div className="mb-4">
                             <label className="text-sm font-medium text-slate-700 mb-2 block">Select Topic</label>
                             <select
@@ -569,7 +642,6 @@ export default function TeacherExamQuestionsViewPage() {
                             </select>
                         </div>
 
-                        {/* Questions List */}
                         {loadingTopicQuestions ? (
                             <div className="flex items-center justify-center py-8">
                                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -604,16 +676,6 @@ export default function TeacherExamQuestionsViewPage() {
                                             <p className="text-sm font-medium text-slate-900 line-clamp-2">
                                                 <MathText>{q.question_text}</MathText>
                                             </p>
-                                            <div className="flex items-center gap-2 mt-1">
-                                                <Badge variant="outline" className="text-[10px] capitalize py-0 h-4">
-                                                    {(q.question_type || "").replace("_", " ")}
-                                                </Badge>
-                                                {q.difficulty && (
-                                                    <Badge variant="outline" className="text-[10px] capitalize py-0 h-4">
-                                                        {q.difficulty}
-                                                    </Badge>
-                                                )}
-                                            </div>
                                         </div>
                                     </div>
                                 ))}

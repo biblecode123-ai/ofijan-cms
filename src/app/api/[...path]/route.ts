@@ -9,6 +9,7 @@ import { sendTelegramPost } from "@/lib/telegram-sender";
 import {
   handleExamExport,
   handleExamCreateNew,
+  handleExamValidateJson,
   handleExamPreviewUpdate,
   handleExamApplyUpdate,
 } from "@/lib/exams-import-export-handler";
@@ -1413,8 +1414,28 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
   if (
     request.method === "POST" &&
+    (normalizedPath === "/admin/exams/validate-json" ||
+      normalizedPath === "/exams/validate-json" ||
+      normalizedPath === "/admin/exams/test" ||
+      normalizedPath === "/exams/test" ||
+      fullPath === "/admin/exams/validate-json" ||
+      fullPath === "/exams/validate-json" ||
+      fullPath === "/admin/exams/test" ||
+      fullPath === "/exams/test")
+  ) {
+    return handleExamValidateJson(request);
+  }
+
+  if (
+    request.method === "POST" &&
     (normalizedPath === "/admin/exams/create-new" ||
-      fullPath === "/admin/exams/create-new")
+      normalizedPath === "/exams/create-new" ||
+      normalizedPath === "/admin/exams/create-json" ||
+      normalizedPath === "/exams/create-json" ||
+      fullPath === "/admin/exams/create-new" ||
+      fullPath === "/exams/create-new" ||
+      fullPath === "/admin/exams/create-json" ||
+      fullPath === "/exams/create-json")
   ) {
     return handleExamCreateNew(request, backendUrl, authHeader);
   }
@@ -1422,7 +1443,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   if (
     request.method === "POST" &&
     (normalizedPath === "/admin/exams/preview-update" ||
-      fullPath === "/admin/exams/preview-update")
+      normalizedPath === "/exams/preview-update" ||
+      fullPath === "/admin/exams/preview-update" ||
+      fullPath === "/exams/preview-update")
   ) {
     return handleExamPreviewUpdate(request);
   }
@@ -1430,11 +1453,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   if (
     request.method === "POST" &&
     (normalizedPath === "/admin/exams/apply-update" ||
+      normalizedPath === "/exams/apply-update" ||
+      normalizedPath === "/admin/exams/import" ||
       normalizedPath === "/exams/import" ||
       fullPath === "/admin/exams/apply-update" ||
+      fullPath === "/exams/apply-update" ||
+      fullPath === "/admin/exams/import" ||
       fullPath === "/exams/import")
   ) {
-    return handleExamApplyUpdate(request, backendUrl, authHeader);
+    const searchParams = request.nextUrl.searchParams;
+    const targetExamId = searchParams.get("exam_id") ? Number(searchParams.get("exam_id")) : undefined;
+    return handleExamApplyUpdate(request, backendUrl, authHeader, targetExamId);
   }
 
   // Forward to appropriate backend - endpoints are under /api
@@ -1654,6 +1683,15 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       }
       // Drain the body so the connection can be reused; the content itself is discarded.
       await response.text().catch(() => "");
+      
+      // If backend returned 404, pass it through as JSON
+      if (response.status === 404) {
+        return NextResponse.json(
+          { error: "Resource not found", message: "Endpoint does not exist on backend" },
+          { status: 404 }
+        );
+      }
+      
       const responseContentType = response.headers.get("content-type") || "unknown";
       const message =
         response.status === 200

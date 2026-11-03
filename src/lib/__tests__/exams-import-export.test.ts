@@ -242,8 +242,15 @@ describe("Exams Import/Export API Endpoints", () => {
 
     it("applies updates to existing exams", async () => {
       fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-        if (url.includes("/api/v1/exams/10861") && init?.method === "PUT") {
-          return createMockResponse(200, { success: true });
+        if (url.includes("/api/v1/exams/10861")) {
+          const method = (init?.method || "GET").toUpperCase();
+          // handleExamApplyUpdate verifies the exam exists (GET) before PUTting it.
+          if (method === "GET") {
+            return createMockResponse(200, { data: { id: 10861, exam_title: "Software Engineering Model Exit Exam" } });
+          }
+          if (method === "PUT") {
+            return createMockResponse(200, { success: true });
+          }
         }
         return createMockResponse(404, { message: "Not found" });
       });

@@ -47,12 +47,8 @@ export default function LoginPage() {
         return;
       }
 
-      const userRole = user?.role;
-      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
-        userRole === "encoder" ? "/encoder/dashboard" :
-        userRole === "teacher" ? "/teacher/dashboard" :
-        userRole === "student" ? "/student/dashboard" :
-        userRole === "promoter" ? "/promoter/dashboard" : "/admin/dashboard";
+      const userRole = getRobustRoleSlug(user);
+      const redirectPath = getRedirectPath(userRole);
       console.log("[Login] Redirecting to:", redirectPath);
       // Use client-side navigation — a full `window.location.href` reload here
       // races with the redirect effect below (both fire on the same tick after
@@ -206,13 +202,8 @@ export default function LoginPage() {
       
       // Redirect based on role (client-side navigation — no full page reload,
       // so it can't race the redirect effect and cause a fast refresh flicker)
-      const userRole = user?.role;
-      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
-                         userRole === "encoder" ? "/encoder/dashboard" : 
-                         userRole === "teacher" ? "/teacher/dashboard" : 
-                         userRole === "student" ? "/student/dashboard" : 
-                         userRole === "promoter" ? "/promoter/dashboard" : "/";
-      
+      const redirectPath = getRedirectPath(getRobustRoleSlug(user));
+
       router.replace(redirectPath);
     } catch (error: any) {
       console.error("Login error:", error);

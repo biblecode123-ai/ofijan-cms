@@ -323,7 +323,6 @@ export function ChartContent({ data }: { data: ChartData }) {
         </Card>
       </div>
 
-<<<<<<< HEAD
       {/* Row 5: Recent Activity */}
       <div className="grid grid-cols-1">
         <Card className="border border-slate-200 bg-white shadow-sm hover:shadow-md transition-all duration-300">
@@ -340,7 +339,6 @@ export function ChartContent({ data }: { data: ChartData }) {
               ) : (
                 data.recentActivity.map((activity) => (
                   <div key={activity.id} className="flex items-center gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-slate-300 transition-all duration-200">
-                    <div className="flex-shrink-0">{getStatusIcon(activity.status)}</div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-900 truncate">
                         <span className="font-semibold">{safeRender(activity.user)}</span>{" "}
@@ -355,8 +353,6 @@ export function ChartContent({ data }: { data: ChartData }) {
           </CardContent>
         </Card>
       </div>
-=======
->>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
     </>
   );
 }

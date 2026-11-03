@@ -66,7 +66,9 @@ import {
   RotateCcw,
   BadgeCheck,
   BadgeX,
-  Send
+  Send,
+  Calendar,
+  Activity
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -79,6 +81,7 @@ interface UserStats {
   total: number;
   byRole: Record<string, number>;
   premium: number;
+  growth?: { month: string; users: number }[];
 }
 
 // Memoized user row component
@@ -263,6 +266,9 @@ export default function AdminUsersPage() {
     role: "all",
     plan: "all"
   });
+  const [registeredPeriod, setRegisteredPeriod] = useState("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Create user dialog
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -273,9 +279,10 @@ export default function AdminUsersPage() {
     email: "",
     password: "",
     password_confirmation: "",
-    role: "encoder" as UserRole,
-    must_change_password: true,
-  });    const generatePassword = (): string => {
+      role: "encoder" as UserRole,
+      user_type: "encoder" as UserRole,
+      must_change_password: true,
+    });    const generatePassword = (): string => {
       const length = 14;
       const charset = {
         upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -311,26 +318,29 @@ export default function AdminUsersPage() {
     if (users.length === 0) setIsLoading(true);
 
     try {
-      let roleParam = filters.role;
-      if (filters.plan === "premium") roleParam = "premium";
-
       const response = await userApi.getAll({
         page: currentPage,
         limit: pageSize,
         q: debouncedSearch,
-        role: roleParam !== "all" ? roleParam : undefined,
+        role: filters.role !== "all" ? filters.role : undefined,
+        plan: filters.plan as "all" | "free" | "premium" | "tutorial",
+        registered_period: registeredPeriod !== "all" && !dateFrom && !dateTo ? registeredPeriod : undefined,
+        date_from: dateFrom || undefined,
+        date_to: dateTo || undefined,
       });
 
-      const responseData = response?.data || response;
+      const responseData = response?.data ?? response;
       const userList = Array.isArray(responseData)
         ? responseData
         : Array.isArray(responseData?.data)
         ? responseData.data
         : (responseData?.users || []);
-      const meta = responseData?.meta || response?.meta || responseData?.pagination || response?.pagination || {};
+      const meta = response?.meta?.pagination || response?.meta || responseData?.meta?.pagination || responseData?.meta || responseData?.pagination || response?.pagination || {};
 
-      const total = responseData?.total || response?.total || meta.total || userList.length;
-      const lastPage = responseData?.last_page || response?.last_page || meta.last_page || Math.ceil(total / pageSize) || 1;
+      const totalValue = responseData?.total ?? response?.total ?? meta.total;
+      const total = Number.isFinite(Number(totalValue)) ? Number(totalValue) : userList.length;
+      const lastPageValue = responseData?.last_page ?? response?.last_page ?? meta.last_page ?? meta.total_pages;
+      const lastPage = Math.max(1, Number(lastPageValue) || Math.ceil(total / pageSize) || 1);
 
       setUsers(userList);
       setTotalItems(total);
@@ -357,7 +367,7 @@ export default function AdminUsersPage() {
       setIsLoading(false);
       setIsFetching(false);
     }
-  }, [currentPage, pageSize, debouncedSearch, filters]);
+  }, [currentPage, pageSize, debouncedSearch, filters, registeredPeriod, dateFrom, dateTo]);
 
   const fetchStats = useCallback(async () => {
     try {
@@ -368,6 +378,7 @@ export default function AdminUsersPage() {
           total: statsData.total || 0,
           byRole: statsData.byRole || {},
           premium: statsData.premium || 0,
+          growth: statsData.growth || [],
         });
       }
     } catch (err: any) {
@@ -375,7 +386,7 @@ export default function AdminUsersPage() {
       // Enhanced error handling for stats endpoint
       if (err.status === 500 || err.status === 502) {
         // Use fallback empty stats to prevent page crash
-        setStats({ total: 0, byRole: {}, premium: 0 });
+        setStats({ total: 0, byRole: {}, premium: 0, growth: [] });
       }
     }
   }, []);
@@ -440,7 +451,7 @@ export default function AdminUsersPage() {
       setIsCreateDialogOpen(false);
       setNewUser({
         name: "", email: "", password: "", password_confirmation: "",
-        role: "encoder", must_change_password: true,
+        role: "encoder", user_type: "encoder", must_change_password: true,
       });
       fetchUsers();
       fetchStats();
@@ -487,13 +498,26 @@ export default function AdminUsersPage() {
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4">
         {[
           { label: "Total Users", value: stats.total, icon: Users, color: "text-[#57534E]", bg: "bg-stone-100/60" },
           { label: "Students", value: stats.byRole?.student || 0, icon: GraduationCap, color: "text-blue-600", bg: "bg-blue-50" },
           { label: "Teachers", value: stats.byRole?.teacher || 0, icon: Shield, color: "text-purple-600", bg: "bg-purple-50" },
-          { label: "Encoders", value: stats.byRole?.encoder || 0, icon: FileKey, color: "text-violet-600", bg: "bg-violet-50" },
           { label: "Premium", value: stats.premium, icon: Crown, color: "text-amber-600", bg: "bg-amber-50" },
+          { 
+            label: "This Month", 
+            value: stats.growth?.slice(-1)[0]?.users || 0, 
+            icon: Calendar, 
+            color: "text-emerald-600", 
+            bg: "bg-emerald-50" 
+          },
+          { 
+            label: "Last 3 Months", 
+            value: stats.growth?.slice(-3).reduce((acc, curr) => acc + curr.users, 0) || 0, 
+            icon: Activity, 
+            color: "text-indigo-600", 
+            bg: "bg-indigo-50" 
+          },
         ].map((stat, i) => (
           <div key={i} className="bg-white border border-stone-200/70 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
             <div className={cn("p-2 rounded-lg shrink-0", stat.bg)}>
@@ -568,6 +592,32 @@ export default function AdminUsersPage() {
               </SelectContent>
             </Select>
 
+            <Select
+              value={registeredPeriod}
+              onValueChange={(value) => {
+                setRegisteredPeriod(value);
+                setDateFrom("");
+                setDateTo("");
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[160px] border-stone-200/70 bg-stone-100/60 rounded-lg text-xs font-medium">
+                <Calendar className="mr-2 h-3.5 w-3.5 text-[#A8A29E]" />
+                <SelectValue placeholder="Registration date" />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-stone-200">
+                <SelectItem value="all">Any registration date</SelectItem>
+                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
+                <SelectItem value="this_week">This week</SelectItem>
+                <SelectItem value="last_7_days">Last 7 days</SelectItem>
+                <SelectItem value="this_month">This month</SelectItem>
+                <SelectItem value="last_month">Last month</SelectItem>
+                <SelectItem value="this_year">This year</SelectItem>
+                <SelectItem value="last_year">Last year</SelectItem>
+              </SelectContent>
+            </Select>
+
             <div className="h-6 w-px bg-stone-200/60 mx-1 hidden md:block" />
 
             <PageSizeSelector 
@@ -578,6 +628,25 @@ export default function AdminUsersPage() {
               }} 
             />
           </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-stone-200/70 bg-white p-3">
+          <div className="text-xs font-semibold text-[#57534E] self-center mr-1">Custom registration range</div>
+          <div className="space-y-1">
+            <Label htmlFor="users-date-from" className="text-[11px] text-[#78716C]">From</Label>
+            <Input id="users-date-from" type="date" value={dateFrom} onChange={(e) => {
+              setDateFrom(e.target.value); setRegisteredPeriod("all"); setCurrentPage(1);
+            }} className="h-9 w-[155px]" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="users-date-to" className="text-[11px] text-[#78716C]">To</Label>
+            <Input id="users-date-to" type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => {
+              setDateTo(e.target.value); setRegisteredPeriod("all"); setCurrentPage(1);
+            }} className="h-9 w-[155px]" />
+          </div>
+          {(dateFrom || dateTo || registeredPeriod !== "all") && <Button variant="ghost" size="sm" onClick={() => {
+            setDateFrom(""); setDateTo(""); setRegisteredPeriod("all"); setCurrentPage(1);
+          }}>Clear date filter</Button>}
         </div>
 
         {/* Quick Filter Chips */}
@@ -656,8 +725,12 @@ export default function AdminUsersPage() {
                         className="h-8 rounded-lg text-xs"
                         onClick={() => {
                           setFilters({ role: "all", plan: "all" });
+                          setRegisteredPeriod("all");
+                          setDateFrom("");
+                          setDateTo("");
                           setSearchQuery("");
                           setDebouncedSearch("");
+                          setCurrentPage(1);
                         }}
                       >
                         Reset filters

@@ -190,32 +190,12 @@ export default function AdminDepartmentsPage() {
       setExamCategories([]);
     }
 
-      // Departments table — slower crawl, loaded independently. Exams and the
-      // question corpus are fetched in parallel so the detail panels can compute
-      // per-department question metadata (explanation / answer / topic / etc.).
-      try {
-        const [depsResult, examsResult, questionsResult] = await Promise.allSettled([
-          departmentApi.getAll(),
-          examApi.getAllNoPagination(),
-          questionApi.getAllNoPagination(),
-        ]);
-
-
-      if (depsResult.status === "fulfilled") {
-        const deps = extractArray(depsResult.value);
-        setDepartments(deps);
-      } else {
-        setDepartments([]);
-        const detail = depsResult.reason?.message || "Please check your connection or try again.";
-        setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
-      }
-
-      setExams(examsResult.status === "fulfilled" ? extractArray(examsResult.value) : []);
-      setQuestions(questionsResult.status === "fulfilled" && Array.isArray(questionsResult.value) ? questionsResult.value : []);
-      if (examsResult.status === "rejected") console.error("[Departments] Failed to fetch exams:", examsResult.reason);
-      if (questionsResult.status === "rejected") console.error("[Departments] Failed to fetch questions:", questionsResult.reason);
+    // Departments table — loaded independently to keep UI fast.
+    try {
+      const depsResult = await departmentApi.getAll();
+      const deps = extractArray(depsResult);
+      setDepartments(deps);
     } catch (err: any) {
-      console.error("[Departments] Failed to fetch departments:", err);
       setDepartments([]);
       const detail = err?.message || "Please check your connection or try again.";
       setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
@@ -223,6 +203,25 @@ export default function AdminDepartmentsPage() {
       setLoading(false);
     }
   };
+
+  // Background-load the full corpus to populate department statistics.
+  useEffect(() => {
+    if (departments.length > 0) {
+      const fetchCorpus = async () => {
+        try {
+          const [examsResult, questionsResult] = await Promise.allSettled([
+            examApi.getAllNoPagination(),
+            questionApi.getAllNoPagination(),
+          ]);
+          setExams(examsResult.status === "fulfilled" ? extractArray(examsResult.value) : []);
+          setQuestions(questionsResult.status === "fulfilled" && Array.isArray(questionsResult.value) ? questionsResult.value : []);
+        } catch (err) {
+          console.error("[Departments] Failed to background-load corpus:", err);
+        }
+      };
+      fetchCorpus();
+    }
+  }, [departments.length]);
 
   const fetchDepartments = async () => {
     try {
@@ -253,6 +252,8 @@ export default function AdminDepartmentsPage() {
     () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
     [departments, exams, questionsByExam]
   );
+
+  const useCorpus = useMemo(() => exams.length > 0, [exams]);
 
   const filteredDepartments = useMemo(() => {
     let filtered = [...departments];
@@ -285,8 +286,13 @@ export default function AdminDepartmentsPage() {
       const summaryA = departmentSummaries[a.id];
       const summaryB = departmentSummaries[b.id];
       
-      const countA = (summaryA?.exams_count || 0) + (summaryA?.total_questions || 0);
-      const countB = (summaryB?.exams_count || 0) + (summaryB?.total_questions || 0);
+      // Use the corpus-derived total questions if available, otherwise the raw item count.
+      const countA = useCorpus 
+        ? (summaryA?.total_questions ?? 0) 
+        : (a.questions_count ?? a.question_count ?? a.total_questions ?? a.exam_questions_count ?? 0);
+      const countB = useCorpus 
+        ? (summaryB?.total_questions ?? 0) 
+        : (b.questions_count ?? b.question_count ?? b.total_questions ?? b.exam_questions_count ?? 0);
       
       return countB - countA;
     });
@@ -295,11 +301,9 @@ export default function AdminDepartmentsPage() {
       (pagination.page - 1) * pagination.limit,
       pagination.page * pagination.limit
     );
-  }, [filteredDepartments, departmentSummaries, pagination.page, pagination.limit]);
+  }, [filteredDepartments, departmentSummaries, pagination.page, pagination.limit, useCorpus]);
 
-  // Only trust corpus-derived counts when the exam corpus actually loaded;
-  // otherwise fall back to whatever the /departments list reported.
-  const useCorpus = exams.length > 0;
+
 
   const handleBulkUpdate = async (values: Record<string, string>) => {
     const categoryId = values.category_id ?? "keep";

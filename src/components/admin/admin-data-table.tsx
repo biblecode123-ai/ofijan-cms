@@ -191,6 +191,7 @@ export function AdminDataTable<T extends { id: string | number }>({
 
   const handleSearchInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInternalSearchQuery(e.target.value);
+    onSearch?.(e.target.value);
   };
 
   return (

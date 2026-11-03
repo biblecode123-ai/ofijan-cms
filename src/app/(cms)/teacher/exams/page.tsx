@@ -49,6 +49,7 @@ interface Exam {
     exam_attempts_count: number;
     created_at: string;
     category?: { id: number; name: string; slug: string };
+    department?: { id: number; name: string };
 }
 
 export default function TeacherExamsPage() {
@@ -264,6 +265,7 @@ export default function TeacherExamsPage() {
                                     <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
                                         <th className="py-4 px-6 text-left">Exam Title</th>
                                         <th className="py-4 px-6 text-left">Category</th>
+                                        <th className="py-4 px-6 text-left">Department</th>
                                         <th className="py-4 px-6 text-left">Status</th>
                                         <th className="py-4 px-6 text-right">Questions</th>
                                         <th className="py-4 px-6 text-right">Duration</th>
@@ -275,12 +277,18 @@ export default function TeacherExamsPage() {
                                     {filteredExams.map((exam) => (
                                         <tr key={exam.id} className="hover:bg-slate-50/50 transition-colors group">
                                             <td className="py-4 px-6">
-                                                <span className="font-semibold text-slate-900 group-hover:text-[#4F46E5] transition-colors">
+                                                <span 
+                                                    className="font-semibold text-slate-900 group-hover:text-[#4F46E5] transition-colors cursor-pointer"
+                                                    onClick={() => router.push(`/teacher/exams/${exam.id}`)}
+                                                >
                                                     {exam.exam_title}
                                                 </span>
                                             </td>
                                             <td className="py-4 px-6 text-slate-500">
                                                 {exam.category?.name ?? "-"}
+                                            </td>
+                                            <td className="py-4 px-6 text-slate-500">
+                                                {exam.department?.name ?? "-"}
                                             </td>
                                             <td className="py-4 px-6">
                                                 {exam.is_active ? (
@@ -307,6 +315,14 @@ export default function TeacherExamsPage() {
                                                         onClick={() => router.push(`/teacher/exams/${exam.id}`)}
                                                     >
                                                         <Eye className="h-4 w-4" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
+                                                        onClick={() => router.push(`/teacher/exams/${exam.id}/edit`)}
+                                                    >
+                                                        <Edit className="h-4 w-4" />
                                                     </Button>
                                                     <Button
                                                         variant="ghost"

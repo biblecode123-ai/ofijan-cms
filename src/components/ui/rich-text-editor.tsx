@@ -1,49 +1,158 @@
 "use client";
 
-import React, { useMemo } from "react";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEffect } from "react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { MathExtension } from "./extensions/math-extension";
-import "katex/dist/katex.min.css";
+import { Button } from "@/components/ui/button";
+import {
+  Bold,
+  Italic,
+  List,
+  ListOrdered,
+  Quote,
+  Heading2,
+  Sigma,
+  Undo2,
+  Redo2,
+} from "lucide-react";
 
 interface RichTextEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
-  className?: string;
+  minHeight?: number;
+  disabled?: boolean;
+  ariaLabel?: string;
+  id?: string;
 }
 
-export const RichTextEditor = ({
+/**
+ * RichTextEditor Component
+ *
+ * Lightweight Tiptap editor used for exam instructions and shared material.
+ * The value is plain HTML; the backend sanitizes it before it is stored.
+ */
+export function RichTextEditor({
   value,
   onChange,
-  placeholder = "Write something amazing...",
-  className = "",
-}: RichTextEditorProps) => {
+  placeholder,
+  minHeight = 140,
+  disabled = false,
+  ariaLabel,
+  id,
+}: RichTextEditorProps) {
   const editor = useEditor({
-    extensions: [StarterKit, MathExtension],
-    content: value,
-    onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+    extensions: [StarterKit],
+    content: value || "",
+    editable: !disabled,
+    // Next.js renders this component on the server first — the editor only
+    // attaches to the DOM on the client.
+    immediatelyRender: false,
+    editorProps: {
+      attributes: {
+        class: "prose prose-sm max-w-none min-h-[120px] px-3 py-2 focus:outline-none",
+        ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
+        ...(id ? { id } : {}),
+      },
+    },
+    onUpdate: ({ editor: instance }) => {
+      onChange(instance.getHTML());
     },
   });
 
+  // Keep the editor in sync with values that arrive from the server (an exam
+  // that is loaded for editing) without touching the cursor while typing.
+  useEffect(() => {
+    if (!editor) return;
+
+    const incoming = value || "";
+
+    if (incoming !== editor.getHTML()) {
+      editor.commands.setContent(incoming, { emitUpdate: false });
+    }
+  }, [editor, value]);
+
+  useEffect(() => {
+    if (!editor) return;
+
+    editor.setEditable(!disabled);
+  }, [editor, disabled]);
+
   if (!editor) {
-    return null;
+    return (
+      <div
+        className="rounded-md border border-input bg-muted/30 px-3 py-2 text-sm text-muted-foreground"
+        style={{ minHeight }}
+      >
+        Loading editor…
+      </div>
+    );
   }
 
+  const tool = (
+    label: string,
+    icon: React.ReactNode,
+    active: boolean,
+    action: () => void,
+    disabled?: boolean,
+  ) => (
+    <Button
+      type="button"
+      variant={active ? "default" : "ghost"}
+      size="icon"
+      className="h-7 w-7"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={action}
+    >
+      {icon}
+    </Button>
+  );
+
   return (
-    <div className={`rich-text-editor ${className}`}>
-      <div className="border border-slate-200 rounded-t-md p-2 bg-slate-50 flex gap-2">
-        <button onClick={() => editor.chain().focus().toggleBold().run()}>B</button>
-        <button onClick={() => editor.chain().focus().toggleItalic().run()}>I</button>
-        <button
-          onClick={() => editor.chain().focus().insertContent({ type: 'math', attrs: { latex: '\\frac{a}{b}' } }).run()}
-          className="bg-blue-100 p-1 rounded"
-        >
-          Σ Math
-        </button>
+    <div className="rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
+      <div className="flex flex-wrap items-center gap-1 border-b border-input bg-muted/40 px-2 py-1">
+        {tool("Bold", <Bold className="h-4 w-4" />, editor.isActive("bold"), () =>
+          editor.chain().focus().toggleBold().run()
+        )}
+        {tool("Italic", <Italic className="h-4 w-4" />, editor.isActive("italic"), () =>
+          editor.chain().focus().toggleItalic().run()
+        )}
+        {tool("Heading", <Heading2 className="h-4 w-4" />, editor.isActive("heading", { level: 2 }), () =>
+          editor.chain().focus().toggleHeading({ level: 2 }).run()
+        )}
+        {tool("Bullet list", <List className="h-4 w-4" />, editor.isActive("bulletList"), () =>
+          editor.chain().focus().toggleBulletList().run()
+        )}
+        {tool("Numbered list", <ListOrdered className="h-4 w-4" />, editor.isActive("orderedList"), () =>
+          editor.chain().focus().toggleOrderedList().run()
+        )}
+        {tool("Quote", <Quote className="h-4 w-4" />, editor.isActive("blockquote"), () =>
+          editor.chain().focus().toggleBlockquote().run()
+        )}
+        {tool("Math", <Sigma className="h-4 w-4" />, false, () => {
+          const formula = window.prompt("Enter a LaTeX formula (for example: x^2 + y^2 = z^2)");
+          if (!formula) return;
+          editor.chain().focus().insertContent(`\\(${formula}\\)`).run();
+        })}
+        <div className="ml-auto flex items-center gap-1">
+          {tool("Undo", <Undo2 className="h-4 w-4" />, false, () => editor.chain().focus().undo().run())}
+          {tool("Redo", <Redo2 className="h-4 w-4" />, false, () => editor.chain().focus().redo().run())}
+        </div>
       </div>
-      <EditorContent editor={editor} className="border border-t-0 p-2 min-h-[300px]" />
+
+      {placeholder ? (
+        <div className="px-3 pt-2 text-xs text-muted-foreground">{placeholder}</div>
+      ) : null}
+
+      <div style={{ minHeight }}>
+        <EditorContent editor={editor} />
+      </div>
     </div>
   );
-};
+}
+
+export default RichTextEditor;

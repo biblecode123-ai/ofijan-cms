@@ -47,6 +47,6 @@
   ],
   "exclude": [
     "node_modules",
-    ".next/types/validator.ts"  // Auto-generated; may have false route-type mismatches in canary
+    ".next/types/validator.ts"
   ]
 }

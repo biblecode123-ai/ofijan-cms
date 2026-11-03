@@ -651,11 +651,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             if (!allQuestionsHaveCorrectAnswer) missing.push("Correct Answer");
         }
 
-        // Explanation
-        if (!explanation.trim() && questionType !== "matching") missing.push("Explanation");
-
-        // Bloom Level
-        if (!bloomLevel.trim()) missing.push("Bloom Level");
+        // Explanation is optional now - removed check
+        // Bloom Level is optional now - removed check
 
         return missing;
     };
@@ -714,11 +711,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             }
         }
 
-        // Explanation not required for image-based questions
-        if (!explanation.trim() && questionType !== "matching") {
-            toast.error("Please enter an explanation");
-            return false;
-        }
+        // Explanation is optional - removed validation check
         return true;
     };
 
@@ -1125,15 +1118,24 @@ if (questionMode === "image") {
 
                 // Handle both direct response and wrapped response format
                 // teacherApi.addQuestionsToExam returns an array of questions
+                console.log("[Debug] Saved Question Response:", savedQuestion);
+                
                 let savedQuestionId: number | undefined;
+                
+                // Inspect response structure
                 if (Array.isArray(savedQuestion)) {
                     savedQuestionId = savedQuestion[0]?.id;
-                } else {
-                    savedQuestionId = savedQuestion?.id || (savedQuestion as any)?.data?.id;
+                } else if (savedQuestion && typeof savedQuestion === 'object') {
+                    // Check for standard Laravel/API response shapes
+                    savedQuestionId = savedQuestion.id 
+                        || savedQuestion.data?.id 
+                        || savedQuestion.question?.id 
+                        || savedQuestion.questions?.[0]?.id;
                 }
                 
                 if (!savedQuestionId) {
-                    throw new Error(isEditMode ? "Failed to update the question record" : "Failed to create the question record");
+                    console.error("[Debug] Could not extract ID from response. Full response:", savedQuestion);
+                    throw new Error(isEditMode ? "Failed to update the question record" : "Failed to create the question record (ID missing in response)");
                 }
 
                 toast.success(isEditMode ? "Question updated successfully!" : "Question created and linked to exam!");
@@ -1166,26 +1168,31 @@ if (questionMode === "image") {
                 message: error.message,
                 status: error.status,
                 statusText: error.statusText,
-                stack: error.stack?.substring(0, 500)
+                data: error.errors || error,
+                response: error.response // Attempt to capture raw response if available in error
             });
             
-            // Check for specific error types
+            // Extract more granular error details from the API
             let errorMsg = error.message || (isEditMode ? "Failed to update question" : "Failed to create question");
             
-            if (error.status === 500) {
-                errorMsg = "Server error (500): The backend encountered an error. Please check the server logs or contact support.";
+            if (error.errors) {
+                // If the API provided field-specific validation errors (e.g., from Laravel)
+                // join them into a readable message.
+                const messages = Object.values(error.errors)
+                    .flat()
+                    .join(", ");
+                errorMsg = `Validation error: ${messages}`;
+            } else if (error.status === 500) {
+                errorMsg = "Server error (500): The backend encountered an error. Please check server logs.";
             } else if (error.status === 405) {
                 errorMsg = `Method not allowed (405): The API endpoint doesn't support this operation.`;
             } else if (error.status === 404) {
-                errorMsg = "API endpoint not found (404). The backend route may not exist.";
-            } else if (error.status === 422) {
-                errorMsg = `Validation failed: ${error.message}`;
+                errorMsg = "API endpoint not found (404).";
             }
             
             const sanitizeMessage = (message: string) => {
                 return message
                     .replace(/[a-f0-9]{40,}/gi, '[DATA]')
-                    .replace(/0x[0-9a-f]+/gi, '[BIN]')
                     .slice(0, 300);
             };
             const safeMessage = sanitizeMessage(errorMsg);
