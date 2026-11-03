@@ -31,7 +31,7 @@ type Insights = {
   difficult_questions: QuestionDifficulty[];
   practice_score_trend: Array<{ week_start: string; quizzes: number; students: number; average_score: number }>;
   public_highlights: Array<{ level: string; name: string; students: number; answered_questions: number; success_rate: number; failure_rate: number }>;
-  methodology: { attempt_scope: string; answer_scope: string; minimum_group_size: number; public_data: string; practice_trend: string };
+  methodology: { attempt_scope: string; answer_scope: string; question_difficulty: string; minimum_group_size: number; public_data: string; practice_trend: string };
 };
 const number = (value?: number) => (value ?? 0).toLocaleString();
 const percent = (value?: number) => (value ?? 0).toFixed(1) + "%";
