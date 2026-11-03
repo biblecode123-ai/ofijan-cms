@@ -485,7 +485,10 @@ export async function fetchApi<T>(
     // In both cases we must preserve the wrapper so the caller gets pagination meta.
     const hasFlatPagination = typeof data.current_page !== 'undefined';
     const hasNestedPagination = !!(data.meta?.pagination?.current_page);
-    if (Array.isArray(data.data) && (hasFlatPagination || hasNestedPagination)) {
+    // Laravel ResourceCollection pagination uses meta.current_page / meta.last_page.
+    const hasResourcePagination = typeof data.meta?.current_page !== 'undefined'
+      && typeof data.meta?.last_page !== 'undefined';
+    if (Array.isArray(data.data) && (hasFlatPagination || hasNestedPagination || hasResourcePagination)) {
       return data as T;
     }
     // Otherwise return just the data property
@@ -954,23 +957,20 @@ export interface User {
 }
 
 export const userApi = {
-  getAll: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
+  getAll: (params?: {
+    page?: number; limit?: number; role?: string; q?: string;
+    plan?: "all" | "free" | "premium" | "tutorial";
+    registered_period?: string; date_from?: string; date_to?: string;
+  }) => {
     const searchParams = new URLSearchParams();
-    if (params?.page) searchParams.append("page", params.page.toString());
-    if (params?.limit) {
-      searchParams.append("per_page", params.limit.toString());
-      searchParams.append("limit", params.limit.toString());
-    }
-    if (params?.role && params.role !== "all" && params.role !== "premium") {
-      searchParams.append("role", params.role);
-    }
-    if (params?.role === "premium") {
-      searchParams.append("is_premium", "1");
-    }
-    if (params?.q) {
-      searchParams.append("q", params.q);
-      searchParams.append("search", params.q);
-    }
+    if (params?.page) searchParams.set("page", String(params.page));
+    if (params?.limit) searchParams.set("per_page", String(params.limit));
+    if (params?.role && params.role !== "all") searchParams.set("role", params.role);
+    if (params?.plan && params.plan !== "all") searchParams.set("plan", params.plan);
+    if (params?.q?.trim()) searchParams.set("search", params.q.trim());
+    if (params?.registered_period) searchParams.set("registered_period", params.registered_period);
+    if (params?.date_from) searchParams.set("date_from", params.date_from);
+    if (params?.date_to) searchParams.set("date_to", params.date_to);
     const query = searchParams.toString();
     return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`).catch(() =>
       fetchApi<any>(`/users${query ? `?${query}` : ""}`)
