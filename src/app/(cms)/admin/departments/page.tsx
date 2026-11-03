@@ -218,10 +218,9 @@ export default function AdminDepartmentsPage() {
           if (row?.department_id != null) next[Number(row.department_id)] = row;
         }
         setDepartmentSummaries(next);
+        setStatisticsLoaded(true);
       } catch (err) {
         console.error("[Departments] Failed to fetch aggregated statistics:", err);
-      } finally {
-        if (!cancelled) setStatisticsLoaded(true);
       }
     };
     fetchStatistics();
