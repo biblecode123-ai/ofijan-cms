@@ -30,6 +30,7 @@ import { LoadingState, ErrorState } from "@/lib/dto/admin-dashboard.dto";
 // /admin/detailed-analytics, /admin/revenue) on every visit — slowing first
 // paint and producing 403/retry storms.
 let adminConsumerCount = 0;
+let adminQuestionConsumerCount = 0;
 const adminConsumerListeners = new Set<() => void>();
 
 function subscribeAdminConsumers(listener: () => void): () => void {
@@ -43,13 +44,19 @@ function getAdminConsumerSnapshot(): number {
   return adminConsumerCount;
 }
 
-function registerAdminConsumer() {
+function getAdminQuestionConsumerSnapshot(): number {
+  return adminQuestionConsumerCount;
+}
+
+function registerAdminConsumer(includeQuestions: boolean) {
   adminConsumerCount += 1;
+  if (includeQuestions) adminQuestionConsumerCount += 1;
   adminConsumerListeners.forEach((l) => l());
 }
 
-function unregisterAdminConsumer() {
+function unregisterAdminConsumer(includeQuestions: boolean) {
   adminConsumerCount = Math.max(0, adminConsumerCount - 1);
+  if (includeQuestions) adminQuestionConsumerCount = Math.max(0, adminQuestionConsumerCount - 1);
   adminConsumerListeners.forEach((l) => l());
 }
 
@@ -130,6 +137,12 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     getAdminConsumerSnapshot
   );
   const canFetch = isAdmin && hasConsumer > 0;
+  const hasQuestionConsumer = useSyncExternalStore(
+    subscribeAdminConsumers,
+    getAdminQuestionConsumerSnapshot,
+    getAdminQuestionConsumerSnapshot
+  );
+  const canFetchQuestions = isAdmin && hasQuestionConsumer > 0;
 
   // Fetch all data using React Query hooks
   const dashboardQuery = useAdminDashboard(canFetch);
@@ -138,7 +151,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   const usersQuery = useUsersNoPagination(canFetch);
   const examsQuery = useExamsNoPagination(canFetch);
   const categoriesQuery = useCategories(canFetch);
-  const questionsQuery = useQuestions(canFetch);
+  const questionsQuery = useQuestions(canFetchQuestions);
   const topicsQuery = useTopics(canFetch);
   const revenueQuery = useRevenue(canFetch);
   const premiumUsersQuery = usePremiumUsers(100, canFetch);
@@ -225,7 +238,8 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
 // ============== Hook to use admin data ==============
 
-export function useAdminData() {
+export function useAdminData(options: { includeQuestions?: boolean } = {}) {
+  const includeQuestions = options.includeQuestions !== false;
   const context = useContext(AdminDataContext);
   // Register this consumer so the provider only fetches while a page that
   // actually uses admin data is mounted. useLayoutEffect (not useEffect) so
@@ -233,9 +247,9 @@ export function useAdminData() {
   // page (admin/exams) would flash its empty state for one frame while the
   // queries sat with enabled: false / isLoading: false.
   useLayoutEffect(() => {
-    registerAdminConsumer();
-    return () => unregisterAdminConsumer();
-  }, []);
+    registerAdminConsumer(includeQuestions);
+    return () => unregisterAdminConsumer(includeQuestions);
+  }, [includeQuestions]);
   if (!context) {
     throw new Error("useAdminData must be used within an AdminDataProvider");
   }
@@ -333,7 +347,7 @@ export function useAdminUsersPage() {
 // ============== Exams Page Specific Hook ==============
 
 export function useAdminExamsPage() {
-  const { dashboard, exams, categories } = useAdminData();
+  const { dashboard, exams, categories } = useAdminData({ includeQuestions: false });
   
   const stats = {
     total: exams.data.length,
