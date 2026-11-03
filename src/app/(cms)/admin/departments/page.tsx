@@ -32,9 +32,9 @@ import {
 import { EditExamDialog } from "@/components/admin/EditExamDialog";
 import { toast } from "sonner";
 import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink } from "lucide-react";
-import { departmentApi, collegeApi, categoryApi, examApi, questionApi } from "@/lib/api";
+import { departmentApi, collegeApi, categoryApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { buildQuestionStatsByExam, buildDepartmentQuestionSummaries, buildMetadataBreakdown, type QuestionStats } from "@/lib/exam-department-stats";
+import { buildMetadataBreakdown, type QuestionStats, type DepartmentQuestionSummary } from "@/lib/exam-department-stats";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
 import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 
@@ -78,11 +78,10 @@ export default function AdminDepartmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Full exam + question corpus for per-department question-metadata stats.
-  // Loaded once alongside departments so the detail panels don't fire an N+1
-  // request per exam.
-  const [exams, setExams] = useState<any[]>([]);
-  const [questions, setQuestions] = useState<any[]>([]);
+  // Compact SQL aggregates returned by the backend; never download the full
+  // exam/question corpus just to render department summary cards.
+  const [departmentSummaries, setDepartmentSummaries] = useState<Record<number, DepartmentQuestionSummary>>({});
+  const [statisticsLoaded, setStatisticsLoaded] = useState(false);
 
   // Which department row is showing its per-exam detail panel.
   const [expandedDeptId, setExpandedDeptId] = useState<number | null>(null);
@@ -204,24 +203,30 @@ export default function AdminDepartmentsPage() {
     }
   };
 
-  // Background-load the full corpus to populate department statistics.
+  // Fetch one compact aggregate response. The backend groups by department
+  // and exam and calculates metadata counts in SQL; no question records or
+  // option payloads are transferred to this page.
   useEffect(() => {
-    if (departments.length > 0) {
-      const fetchCorpus = async () => {
-        try {
-          const [examsResult, questionsResult] = await Promise.allSettled([
-            examApi.getAllNoPagination(),
-            questionApi.getAllNoPagination(),
-          ]);
-          setExams(examsResult.status === "fulfilled" ? extractArray(examsResult.value) : []);
-          setQuestions(questionsResult.status === "fulfilled" && Array.isArray(questionsResult.value) ? questionsResult.value : []);
-        } catch (err) {
-          console.error("[Departments] Failed to background-load corpus:", err);
+    let cancelled = false;
+    const fetchStatistics = async () => {
+      try {
+        const response = await departmentApi.getStatistics();
+        const rows = extractArray(response);
+        if (cancelled) return;
+        const next: Record<number, DepartmentQuestionSummary> = {};
+        for (const row of rows) {
+          if (row?.department_id != null) next[Number(row.department_id)] = row;
         }
-      };
-      fetchCorpus();
-    }
-  }, [departments.length]);
+        setDepartmentSummaries(next);
+      } catch (err) {
+        console.error("[Departments] Failed to fetch aggregated statistics:", err);
+      } finally {
+        if (!cancelled) setStatisticsLoaded(true);
+      }
+    };
+    fetchStatistics();
+    return () => { cancelled = true; };
+  }, []);
 
   const fetchDepartments = async () => {
     try {
@@ -245,15 +250,9 @@ export default function AdminDepartmentsPage() {
     setPagination((prev) => ({ ...prev, page: newPage }));
   };
 
-  // Per-department question-metadata summary, derived once from the full exam
-  // + question corpus so each expanded detail panel is a pure lookup.
-  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
-  const departmentSummaries = useMemo(
-    () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
-    [departments, exams, questionsByExam]
-  );
-
-  const useCorpus = useMemo(() => exams.length > 0, [exams]);
+  // Statistics endpoint is authoritative when it succeeds. If unavailable,
+  // retain the department counts already supplied by the normal departments API.
+  const useCorpus = statisticsLoaded;
 
   const filteredDepartments = useMemo(() => {
     let filtered = [...departments];
