@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, RefreshCw, Search, ShieldCheck, ShieldX } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { getToken } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -40,8 +41,8 @@ export default function PremiumAuditPage() {
       if (from) params.set("registered_from", from);
       if (to) params.set("registered_to", to);
       const [listRes, summaryRes] = await Promise.all([
-        fetch(`/api/admin/premium-audit?${params}`, { cache: "no-store" }),
-        fetch(`/api/admin/premium-audit?action=summary&registered_from=${from}&registered_to=${to}`, { cache: "no-store" }),
+        fetch(`/api/admin/premium-audit?${params}`, { cache: "no-store", headers: { Authorization: `Bearer ${getToken() || ""}` } }),
+        fetch(`/api/admin/premium-audit?action=summary&registered_from=${from}&registered_to=${to}`, { cache: "no-store", headers: { Authorization: `Bearer ${getToken() || ""}` } }),
       ]);
       const [list, stats] = await Promise.all([listRes.json(), summaryRes.json()]);
       if (!listRes.ok || !list.success) throw new Error(list.message || "Could not load audit records");
@@ -61,7 +62,7 @@ export default function PremiumAuditPage() {
     setBusyId(user.id);
     try {
       const response = await fetch(`/api/admin/premium-audit/${user.id}`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken() || ""}` },
         body: JSON.stringify({ reason: reason.trim(), confirmation: "REVOKE_PREMIUM" }),
       });
       const result = await response.json();
