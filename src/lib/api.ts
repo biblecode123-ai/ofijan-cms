@@ -972,9 +972,10 @@ export const userApi = {
     if (params?.date_from) searchParams.set("date_from", params.date_from);
     if (params?.date_to) searchParams.set("date_to", params.date_to);
     const query = searchParams.toString();
-    return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`).catch(() =>
-      fetchApi<any>(`/users${query ? `?${query}` : ""}`)
-    );
+    // The admin endpoint is the canonical paginated users API. Do not
+    // silently retry the generic endpoint: it can return a different response
+    // contract and mask the original admin endpoint error.
+    return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`);
   },
   getAllNoPagination: async (): Promise<User[]> => {
     try {
