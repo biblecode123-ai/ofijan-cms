@@ -888,9 +888,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             if (possible.length > 0) {
                 const summary = possible.slice(0, 5).map((item: any) =>
                     `#${item.question_id} — ${item.similarity}% similar`
-                ).join("\\n");
+                ).join("\n");
                 return window.confirm(
-                    `We found possible similar questions in this department:\\n\\n${summary}\\n\\nDo you still want to save this question?`
+                    `We found possible similar questions in this department:\n\n${summary}\n\nDo you still want to save this question?`
                 );
             }
 
