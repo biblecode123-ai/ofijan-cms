@@ -58,7 +58,7 @@ const nextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'ofijan.barakaagroplc.com',
+        hostname: '2019api.ofijan.com',
       },
       {
         protocol: 'https',
