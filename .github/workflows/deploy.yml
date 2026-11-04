@@ -33,6 +33,11 @@ jobs:
 
       - name: Build Next.js standalone application
         run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://2019api.ofijan.com
+          API_URL: https://2019api.ofijan.com/api
+          NEXT_PUBLIC_APP_URL: https://cms.ofijan.com
+          NEXTAUTH_URL: https://cms.ofijan.com
 
       - name: Assemble cPanel deployment package
         shell: bash
