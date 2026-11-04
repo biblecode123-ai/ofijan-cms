@@ -40,7 +40,7 @@ jobs:
             if [ -z "$(printenv "$name")" ]; then
               echo "::error::Set $name in the production GitHub environment."
               exit 1
-            fi
+            fi 
           done
 
       - name: Install dependencies
