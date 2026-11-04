@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Generate a self-contained Node.js deployment package for cPanel.
+  output: 'standalone',
   reactStrictMode: true,
   
   // Security headers
