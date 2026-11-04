@@ -3,7 +3,7 @@
 // Backend configuration
 // On the client side we route through the Next.js API proxy (/api/v1/...)
 // to avoid CORS errors. On the server side (SSR/SSG) we call the backend directly.
-const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com')
+const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://2019api.ofijan.com')
   .replace(/\/api\/?$/, '');
 const isClient = typeof window !== 'undefined';
 const API_URL = isClient
