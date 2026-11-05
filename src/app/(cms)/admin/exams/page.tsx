@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
@@ -42,7 +42,6 @@ export default function AdminExamsPage() {
   // Use centralized admin data context for consistent data
   const { exams, categories, stats, loading, error, refetch, dashboard } = useAdminExamsPage();
   const [allExamsCount, setAllExamsCount] = useState(0);
-  const [allQuestionsCount, setAllQuestionsCount] = useState(0);
 const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
@@ -172,17 +171,6 @@ const [examStats, setExamStats] = useState<any>(null);
     }
   };
 
-  const fetchAllQuestionsCount = async () => {
-    try {
-      const allQuestions = await questionApi.getAll();
-      const count = Array.isArray(allQuestions) ? allQuestions.length : ((allQuestions as any)?.data?.length || 0);
-      setAllQuestionsCount(count);
-    } catch (err) {
-      console.error("Failed to fetch all questions count:", err);
-      setAllQuestionsCount(0);
-    }
-  };
-
   const fetchExamAttempts = async (examList: Exam[]) => {
     try {
       const attemptsMap: Record<number, number> = {};
@@ -211,10 +199,8 @@ const [examStats, setExamStats] = useState<any>(null);
   };
 
   useEffect(() => {
-    // First fetch counts, then stats (since stats depends on count)
-    Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
-      fetchExamStats();
-    });
+    // Fetch only the exam count; never download every question just to count them.
+    fetchAllExamsCount().then(() => fetchExamStats());
     // Data comes from context via useAdminExamsPage()
     refetch();
   }, []);
