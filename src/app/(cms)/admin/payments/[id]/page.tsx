@@ -148,6 +148,7 @@ export default function AdminPaymentDetailPage() {
 
   const { student, plan, payment, receipt, admin_action, audit_log, rejection_reasons } = detail;
   const canAct = payment.status === "pending" || payment.status === "re_upload_requested";
+  const isChapa = payment.payment_method === 'Chapa';
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-10">
@@ -371,7 +372,7 @@ export default function AdminPaymentDetailPage() {
               )}
 
               {/* Action Buttons */}
-              {canAct && !showApproveConfirm && !showRejectForm && !showReUploadForm && (
+              {canAct && !isChapa && !showApproveConfirm && !showRejectForm && !showReUploadForm && (
                 <div className="space-y-3">
                   <Button
                     className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-11 rounded-xl"
@@ -393,6 +394,11 @@ export default function AdminPaymentDetailPage() {
                   >
                     <RotateCcw className="h-4 w-4 mr-2" /> Request Re-upload
                   </Button>
+                </div>
+              )}
+              {canAct && isChapa && (
+                <div className="p-4 bg-blue-50 rounded-xl text-center text-sm text-blue-800 border border-blue-200">
+                    This is an automatic Chapa payment. It cannot be manually approved. It will be automatically approved upon verification.
                 </div>
               )}
 

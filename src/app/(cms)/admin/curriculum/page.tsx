@@ -229,6 +229,29 @@ export default function CurriculumPage() {
   const [deptCourseCounts, setDeptCourseCounts] = useState<Record<number, number>>({});
   const deptCountsFetchedRef = useRef<Set<number>>(new Set());
 
+  const [exportingId, setExportingId] = useState<number | null>(null);
+
+  const handleExport = async (department: any) => {
+    setExportingId(department.id);
+    try {
+        const data = await departmentApi.export(department.id);
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const date = new Date().toISOString().split('T')[0];
+        const slug = department.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+        a.download = `ofijan-curriculum-${slug}-${date}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.success("Curriculum exported successfully");
+    } catch (err: any) {
+        toast.error(err?.message || "Failed to export curriculum");
+    } finally {
+        setExportingId(null);
+    }
+  };
+
   const parentName = path.length > 0 ? path[path.length - 1]?.name : "";
   const currentParentId = path.length > 0 ? path[path.length - 1]?.id : undefined;
 
@@ -635,7 +658,21 @@ export default function CurriculumPage() {
               )}
             </TableCell>
             <TableCell className="text-right pr-6">
-              <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={(e) => {
+                      e.stopPropagation();
+                      handleExport(item);
+                  }}
+                  disabled={exportingId === item.id}
+                  className="h-8 rounded-lg text-xs font-semibold"
+                >
+                  {exportingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Export JSON"}
+                </Button>
+                <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
+              </div>
             </TableCell>
           </>
         );

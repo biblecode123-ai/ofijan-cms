@@ -130,11 +130,6 @@ export const adminSidebarConfig: SidebarConfig = [
             title: "Short Notes",
             href: "/admin/short-notes",
             icon: BookMarked,
-            children: [
-              { title: "Browse Short Notes", href: "/admin/short-notes", icon: List },
-              { title: "Create Short Note", href: "/admin/short-notes/create", icon: PlusCircle },
-              { title: "Protection Panel", href: "/admin/short-notes/protection", icon: ShieldAlert },
-            ],
           },
         ],
       },

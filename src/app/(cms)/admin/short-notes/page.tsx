@@ -1,11 +1,9 @@
 "use client";
 
-import { Checkbox } from "@/components/ui/checkbox";
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -16,28 +14,11 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Layers, List, LayoutGrid, Bookmark, Plus, Trash2, GraduationCap, BookOpen } from "lucide-react";
+import { Layers, Bookmark, Plus, Trash2, GraduationCap, BookOpen, Filter } from "lucide-react";
 import { shortNoteApi, departmentApi, courseApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-
-/**
- * Short Notes — Department → Course → Notes drill-down.
- *
- * Level 1: departments that have short notes (count shown)
- * Level 2: courses under the selected department (count shown)
- * Level 3: the short notes of that course (backend-paginated)
- */
-
-interface Department {
-  id: number;
-  name: string;
-}
-
-interface Course {
-  id: number;
-  name: string;
-  code?: string | null;
-}
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface ShortNoteItem {
   id: number;
@@ -50,78 +31,12 @@ interface ShortNoteItem {
   sub_topic_id?: number;
   level: "course" | "chapter" | "topic" | "sub_topic";
   status: "published" | "draft" | "archived";
-  audience?: string;
   created_at: string;
   updated_at: string;
   department?: { id: number; name: string };
   course?: { id: number; name: string };
   chapter?: { id: number; name: string };
-  topic?: { id: number; topic_name?: string; name?: string };
-  subTopic?: { id: number; name: string };
 }
-
-const extractArray = (res: any): any[] => {
-  if (!res) return [];
-  if (Array.isArray(res)) return res;
-  if (res.data && Array.isArray(res.data)) return res.data;
-  if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-  return [];
-};
-
-/**
- * Robustly extracts pagination metadata from any API response shape:
- *   - Flat:             { data:[...], current_page, last_page, total, per_page }
- *   - Nested:           { data:[...], meta: { pagination: { current_page, total_pages, total } } }
- *   - Laravel standard: { data:[...], meta: { current_page, last_page, total } }
- *   - Plain array:      falls back to requestedPage / perPage defaults
- */
-const parsePagination = (
-  res: any,
-  requestedPage: number,
-  perPage: number
-): { page: number; limit: number; total: number; totalPages: number } => {
-  const nested = res?.meta?.pagination;            // custom nested format
-  const laravelMeta = res?.meta;                   // Laravel standard meta
-  const flat = Array.isArray(res) ? {} : (res ?? {}); // flat root fields
-
-  const page =
-    nested?.current_page ??
-    laravelMeta?.current_page ??
-    flat?.current_page ??
-    requestedPage;
-
-  const total =
-    nested?.total ??
-    laravelMeta?.total ??
-    flat?.total ??
-    0;
-
-  const lastPage =
-    nested?.total_pages ??
-    nested?.last_page ??
-    laravelMeta?.last_page ??
-    laravelMeta?.total_pages ??
-    flat?.last_page ??
-    flat?.total_pages ??
-    (total > 0 ? Math.ceil(total / perPage) : 0);
-
-  const limit =
-    nested?.per_page ??
-    laravelMeta?.per_page ??
-    flat?.per_page ??
-    perPage;
-
-  return { page: page ?? requestedPage, limit, total: total ?? 0, totalPages: lastPage ?? 0 };
-};
-
-/**
- * Extract the total count from any paginated API response.
- */
-const extractTotal = (res: any): number =>
-  res?.meta?.pagination?.total ??
-  res?.meta?.total ??
-  res?.total ??
-  0;
 
 const LEVEL_OPTIONS = [
   { value: "course", label: "Course" },
@@ -130,600 +45,176 @@ const LEVEL_OPTIONS = [
   { value: "sub_topic", label: "Sub Topic" },
 ];
 
-type ViewMode = "browse" | "list";
-
 export default function AdminShortNotesPage() {
   const router = useRouter();
 
-  const [viewMode, setViewMode] = useState<ViewMode>("browse");
-
-  // Drill-down state
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [selectedDept, setSelectedDept] = useState<Department | null>(null);
-  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-
-  // Note counts per department / course (fetched in bulk where possible)
-  const [deptCounts, setDeptCounts] = useState<Record<number, number>>({});
-  const [courseCounts, setCourseCounts] = useState<Record<number, number>>({});
-  const [generalCount, setGeneralCount] = useState(0); // dept notes without a course
-  const [generalBucket, setGeneralBucket] = useState(false); // viewing the general bucket
-
-  // Notes list state (level 3)
   const [notes, setNotes] = useState<ShortNoteItem[]>([]);
-  const [notesLoading, setNotesLoading] = useState(false);
-  const [notesPagination, setNotesPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
-  const [deptPagination, setDeptPagination] = useState({ page: 1, limit: 5, total: 0, totalPages: 0 });
-  const [notesSearch, setNotesSearch] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [search, setSearch] = useState("");
+  
+  // Filters
+  const [filterDept, setFilterDept] = useState<string>("all");
+  const [filterCourse, setFilterCourse] = useState<string>("all");
+  const [filterStatus, setFilterStatus] = useState<string>("all");
 
-  // Flat list view state
-  const [flatNotes, setFlatNotes] = useState<ShortNoteItem[]>([]);
-  const [flatLoading, setFlatLoading] = useState(false);
-  const [flatPagination, setFlatPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
-  const [flatSearch, setFlatSearch] = useState("");
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [departments, setDepartments] = useState<{id: number, name: string}[]>([]);
+  const [courses, setCourses] = useState<{id: number, name: string}[]>([]);
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ShortNoteItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Keep latest notesSearch in a ref so fetchNotes callbacks always see it
-  // without needing to be recreated every time the search string changes.
-  const notesSearchRef = useRef(notesSearch);
-  useEffect(() => { notesSearchRef.current = notesSearch; }, [notesSearch]);
+  const fetchNotes = useCallback(async (page = 1, searchQuery = search) => {
+    setLoading(true);
+    try {
+      const params: any = {
+        page,
+        per_page: 10,
+        search: searchQuery || undefined,
+      };
+      if (filterDept !== "all") params.department_id = parseInt(filterDept);
+      if (filterCourse !== "all") params.course_id = parseInt(filterCourse);
+      // Status filter might need backend support if not present
+      
+      const res = await shortNoteApi.getPaginated(params);
+      setNotes(res.data || res);
+      // Simplified pagination parsing based on expected Laravel response
+      setPagination({
+        page: res.current_page || page,
+        limit: res.per_page || 10,
+        total: res.total || 0,
+        totalPages: res.last_page || 0,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load short notes");
+    } finally {
+      setLoading(false);
+    }
+  }, [search, filterDept, filterCourse]);
 
-  const flatSearchRef = useRef(flatSearch);
-  useEffect(() => { flatSearchRef.current = flatSearch; }, [flatSearch]);
+  useEffect(() => {
+    fetchNotes(1);
+  }, [fetchNotes, filterStatus]);
 
-  // ---------- Columns ----------
-  const getSelectionColumn = (data: ShortNoteItem[]) => ({
-    key: "select",
-    header: (
-      <Checkbox
-        checked={data.length > 0 && selectedIds.length === data.length}
-        onCheckedChange={(checked) => {
-          if (checked) {
-            setSelectedIds(data.map((n) => n.id));
-          } else {
-            setSelectedIds([]);
-          }
-        }}
-      />
-    ),
-    render: (item: ShortNoteItem) => (
-      <Checkbox
-        checked={selectedIds.includes(item.id)}
-        onCheckedChange={(checked) => {
-          if (checked) {
-            setSelectedIds((prev) => [...prev, item.id]);
-          } else {
-            setSelectedIds((prev) => prev.filter((id) => id !== item.id));
-          }
-        }}
-      />
-    ),
-  });
+  useEffect(() => {
+    departmentApi.getAllSimple().then(setDepartments);
+    courseApi.getAll().then(res => setCourses(res.data || res));
+  }, []);
 
   const noteColumns: Column<ShortNoteItem>[] = [
-    getSelectionColumn(notes),
+    {
+        key: "select",
+        header: <Checkbox checked={notes.length > 0 && selectedIds.length === notes.length} onCheckedChange={(checked) => setSelectedIds(checked ? notes.map(n => n.id) : [])} />,
+        render: (item) => <Checkbox checked={selectedIds.includes(item.id)} onCheckedChange={(checked) => setSelectedIds(prev => checked ? [...prev, item.id] : prev.filter(id => id !== item.id))} />
+    },
     {
       key: "title",
-      header: "Title",
+      header: "Note Title",
       render: (item) => (
-        <button
-          className="flex flex-col text-left hover:text-amber-600 transition-colors"
-          onClick={() => router.push(`/admin/short-notes/${item.id}`)}
-        >
-          <span className="font-semibold text-slate-900">{safeRender(item.title)}</span>
-          {item.description && (
-            <span className="text-xs text-slate-500 line-clamp-1 max-w-xs">{safeRender(item.description)}</span>
-          )}
+        <button className="text-left hover:text-amber-600" onClick={() => router.push(`/admin/short-notes/${item.id}`)}>
+          <span className="font-semibold">{safeRender(item.title)}</span>
         </button>
       ),
     },
     {
-      key: "chapter",
-      header: "Chapter",
-      render: (item) => <span className="text-sm text-slate-700">{item.chapter?.name || "-"}</span>,
+        key: "department",
+        header: "Department",
+        render: (item) => <span className="text-sm">{item.department?.name || "-"}</span>
     },
     {
-      key: "level",
-      header: "Level",
-      render: (item) => (
-        <Badge variant="outline" className={
-          item.level === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
-          item.level === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
-          item.level === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
-          "bg-emerald-50 text-emerald-700 border-emerald-200"
-        }>
-          <Layers className="h-3 w-3 mr-1" />
-          {LEVEL_OPTIONS.find(o => o.value === item.level)?.label || item.level}
-        </Badge>
-      ),
+        key: "course",
+        header: "Course",
+        render: (item) => <span className="text-sm">{item.course?.name || "-"}</span>
     },
     {
-      key: "status",
-      header: "Status",
-      render: (item) => (
-        item.status === "published"
-          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
-          : item.status === "draft"
-          ? <Badge variant="secondary">Draft</Badge>
-          : <Badge variant="outline" className="text-slate-500">Archived</Badge>
-      ),
+        key: "status",
+        header: "Status",
+        render: (item) => (
+          <Badge variant={item.status === 'published' ? 'default' : 'secondary'}>
+            {item.status}
+          </Badge>
+        ),
     },
     {
-      key: "created_at",
-      header: "Created",
-      render: (item) => (
-        <span className="text-xs text-slate-500">
-          {item.created_at ? new Date(item.created_at).toLocaleDateString(undefined, {
-            year: 'numeric', month: 'short', day: 'numeric'
-          }) : "-"}
-        </span>
-      ),
-    },
-  ];
-
-  const deptColumns: Column<Department>[] = [
-    {
-      key: "name",
-      header: "Department Name",
-      render: (item) => <span className="font-semibold text-slate-900">{safeRender(item.name)}</span>,
-    },
-    {
-      key: "notes_count",
-      header: "Short Notes",
-      render: (item) => (
-        <Badge variant="secondary">
-          {(deptCounts[item.id] ?? 0)}
-        </Badge>
-      ),
-    },
-  ];
-
-  const courseColumns: Column<Course>[] = [
-    {
-      key: "code",
-      header: "Code",
-      render: (item) => <span className="font-mono text-xs text-slate-500">{safeRender(item.code || "-")}</span>,
-    },
-    {
-      key: "name",
-      header: "Course Name",
-      render: (item) => <span className="font-semibold text-slate-900">{safeRender(item.name)}</span>,
-    },
-    {
-      key: "notes_count",
-      header: "Short Notes",
-      render: (item) => (
-        <Badge variant="secondary">
-          {(courseCounts[item.id] ?? 0)}
-        </Badge>
-      ),
-    },
-  ];
-
-  const flatColumns: Column<ShortNoteItem>[] = [
-    getSelectionColumn(flatNotes),
-    ...noteColumns.slice(1, 2),
-    {
-      key: "department",
-      header: "Department",
-      render: (item) => (
-        <div className="flex items-center gap-1.5">
-          <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
-          <span className="text-sm text-slate-700">{item.department?.name || "-"}</span>
-        </div>
-      ),
-    },
-    {
-      key: "course",
-      header: "Course",
-      render: (item) => (
-        <div className="flex items-center gap-1.5">
-          <BookOpen className="h-3.5 w-3.5 text-slate-400" />
-          <span className="text-sm text-slate-700">{item.course?.name || "-"}</span>
-        </div>
-      ),
-    },
-    ...noteColumns.slice(2),
-  ];
-
-  // ---------- Level 1: departments ----------
-  const fetchDepartments = useCallback(async (page = 1) => {
-    setLoading(true);
-    setError(null);
-    try {
-      // 1. Fetch departments paginated (5 per page)
-      const res = await departmentApi.getPaginated(page, 5);
-      const deps = extractArray(res);
-      setDepartments(deps);
-
-      // Pagination — handle all API response shapes
-      const pg = parsePagination(res, page, 5);
-      setDeptPagination(pg);
-
-      // 2. Count notes per department
-      const counts: Record<number, number> = {};
-      const allNotes = await shortNoteApi.getPaginated({ per_page: 1000 });
-      const allNotesArray = extractArray(allNotes);
-      for (const r of allNotesArray) {
-        if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
-      }
-      setDeptCounts(counts);
-    } catch (err: any) {
-      setError(err?.message || "Failed to load departments");
-    } finally {
-      setLoading(false);
+        key: "updated_at",
+        header: "Last Updated",
+        render: (item) => new Date(item.updated_at).toLocaleDateString()
     }
-  }, []);
+  ];
 
-  useEffect(() => {
-    fetchDepartments();
-  }, [fetchDepartments]);
-
-  // ---------- Level 2: courses of a department (+ note counts) ----------
-  const openDepartment = useCallback(
-    async (dept: Department) => {
-      setSelectedDept(dept);
-      setSelectedCourse(null);
-      setGeneralBucket(false);
-      setCourses([]);
-      setCourseCounts({});
-      setGeneralCount(0);
-      try {
-        const [res, resGeneral] = await Promise.all([
-          courseApi.getAll({ department_id: dept.id, per_page: 200 }),
-          shortNoteApi.getPaginated({ department_id: dept.id, without_course: true, per_page: 1 }),
-        ]);
-        const list = extractArray(res);
-        setCourses(list);
-        // extractTotal handles nested, Laravel standard, and flat shapes
-        setGeneralCount(extractTotal(resGeneral));
-
-        // Note counts per course: sweep this department's notes once
-        const counts: Record<number, number> = {};
-        let pg = 1;
-        let totalPages = 1;
-        do {
-          const resN = await shortNoteApi.getPaginated({ department_id: dept.id, page: pg, per_page: 100 });
-          const rows = extractArray(resN);
-          for (const r of rows) {
-            if (r.course_id) counts[r.course_id] = (counts[r.course_id] ?? 0) + 1;
-          }
-          const paginationN = parsePagination(resN, pg, 100);
-          totalPages = paginationN.totalPages;
-          pg++;
-        } while (pg <= totalPages && pg <= 10);
-        setCourseCounts(counts);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to load courses");
-      }
-    },
-    []
-  );
-
-  // ---------- Level 3: notes of a course (or the general bucket) ----------
-  // Use refs so we always read the latest values inside the callback without
-  // needing to recreate it (which would break onPageChange closure in the table).
-  const selectedDeptRef = useRef(selectedDept);
-  const selectedCourseRef = useRef(selectedCourse);
-  const generalBucketRef = useRef(generalBucket);
-  useEffect(() => { selectedDeptRef.current = selectedDept; }, [selectedDept]);
-  useEffect(() => { selectedCourseRef.current = selectedCourse; }, [selectedCourse]);
-  useEffect(() => { generalBucketRef.current = generalBucket; }, [generalBucket]);
-
-  const fetchNotes = useCallback(async (page = 1, search?: string) => {
-    const dept = selectedDeptRef.current;
-    const course = selectedCourseRef.current;
-    const searchQuery = search !== undefined ? search : notesSearchRef.current;
-    if (!dept) return;
-    setNotesLoading(true);
-    try {
-      const res = await shortNoteApi.getPaginated({
-        course_id: course?.id,
-        without_course: course ? undefined : true,
-        department_id: dept.id,
-        page,
-        per_page: 10,
-        search: searchQuery || undefined,
-      });
-      setNotes(extractArray(res));
-      setNotesPagination(parsePagination(res, page, 10));
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to load short notes");
-    } finally {
-      setNotesLoading(false);
-    }
-  }, []); // stable — reads all values from refs
-
-  useEffect(() => {
-    if (selectedDept && (selectedCourse || generalBucket)) fetchNotes(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCourse, generalBucket]);
-
-  // ---------- Flat list view ----------
-  const fetchFlat = useCallback(async (page = 1, search?: string) => {
-    const searchQuery = search !== undefined ? search : flatSearchRef.current;
-    setFlatLoading(true);
-    try {
-      const res = await shortNoteApi.getPaginated({ page, per_page: 10, search: searchQuery || undefined });
-      setFlatNotes(extractArray(res));
-      setFlatPagination(parsePagination(res, page, 10));
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to load short notes");
-    } finally {
-      setFlatLoading(false);
-    }
-  }, []); // stable — reads search from ref
-
-  useEffect(() => {
-    if (viewMode === "list") fetchFlat(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode]);
-
-  // ---------- Delete ----------
   const handleDelete = async () => {
     if (!selectedItem) return;
     try {
       setIsSubmitting(true);
       await shortNoteApi.delete(selectedItem.id);
-      toast.success("Short note deleted successfully");
+      toast.success("Note deleted");
       setIsDeleteOpen(false);
-      setSelectedItem(null);
-      setSelectedIds(prev => prev.filter(id => id !== selectedItem.id));
-      // Refresh whatever view we're in
-      if (viewMode === "browse" && (selectedCourseRef.current || generalBucketRef.current)) fetchNotes(notesPagination.page);
-      else if (viewMode === "browse") {
-        setSelectedCourse(null);
-        if (selectedDeptRef.current) openDepartment(selectedDeptRef.current);
-        else fetchDepartments();
-      } else fetchFlat(flatPagination.page);
-    } catch (error: any) {
-      if (error.status === 403) toast.error("Delete failed: You don't have permission.");
-      else if (error.status === 409) toast.error("Delete failed: Resource in use.");
-      else toast.error(error.message || "Failed to delete short note");
+      fetchNotes(pagination.page);
+    } catch {
+      toast.error("Failed to delete");
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const handleBulkDelete = async () => {
-    try {
-      setIsSubmitting(true);
-      await Promise.all(selectedIds.map(id => shortNoteApi.delete(id)));
-      toast.success(`${selectedIds.length} short notes deleted successfully`);
-      setSelectedIds([]);
-      // Refresh whatever view we're in
-      if (viewMode === "browse" && (selectedCourseRef.current || generalBucketRef.current)) fetchNotes(notesPagination.page);
-      else if (viewMode === "browse") {
-        setSelectedCourse(null);
-        if (selectedDeptRef.current) openDepartment(selectedDeptRef.current);
-        else fetchDepartments();
-      } else fetchFlat(flatPagination.page);
-    } catch (error: any) {
-      toast.error(error.message || "Failed to delete short notes");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Departments sorted: those with notes first
-  const sortedDepartments = useMemo(() => {
-    return [...departments].sort((a, b) => (deptCounts[b.id] ?? 0) - (deptCounts[a.id] ?? 0) || a.name.localeCompare(b.name));
-  }, [departments, deptCounts]);
-
-  const departmentsWithNotes = sortedDepartments.filter((d) => (deptCounts[d.id] ?? 0) > 0);
-  const departmentsWithoutNotes = sortedDepartments.filter((d) => (deptCounts[d.id] ?? 0) === 0);
-
-  const coursesWithNotes = courses.filter((c) => (courseCounts[c.id] ?? 0) > 0);
-  const coursesWithoutNotes = courses.filter((c) => (courseCounts[c.id] ?? 0) === 0);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Bookmark className="h-6 w-6 text-amber-500" />
-            Short Notes
-          </h1>
-          <p className="text-slate-500">Browse by department and course, or manage all notes in a flat list.</p>
+          <h1 className="text-2xl font-bold">Short Notes</h1>
+          <p className="text-slate-500">Create and manage educational notes.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-slate-200 overflow-hidden">
-            <Button
-              variant={viewMode === "browse" ? "default" : "ghost"}
-              size="sm"
-              onClick={() => setViewMode("browse")}
-              className="rounded-none border-0"
-            >
-              <LayoutGrid className="h-4 w-4 mr-1.5" />
-              Browse
-            </Button>
-            <Button
-              variant={viewMode === "list" ? "default" : "ghost"}
-              size="sm"
-              onClick={() => setViewMode("list")}
-              className="rounded-none border-0"
-            >
-              <List className="h-4 w-4 mr-1.5" />
-              All Notes
-            </Button>
-          </div>
-          <Button
-            onClick={() => router.push("/admin/short-notes/create")}
-            className="bg-amber-500 hover:bg-amber-600 text-white font-semibold shadow-md shadow-amber-500/10"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Create Short Note
-          </Button>
-        </div>
+        <Button onClick={() => router.push("/admin/short-notes/create")}>
+            <Plus className="mr-2 h-4 w-4" /> Create Note
+        </Button>
       </div>
 
-      {viewMode === "browse" ? (
-        <div className="space-y-6">
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-1.5 text-sm flex-wrap">
-            <button
-              className="font-medium text-slate-500 hover:text-amber-600 transition-colors"
-              onClick={() => { setSelectedDept(null); setSelectedCourse(null); setGeneralBucket(false); }}
-            >
-              Departments
-            </button>
-            {selectedDept && (
-              <>
-                <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-                <button
-                  className="font-medium text-slate-500 hover:text-amber-600 transition-colors"
-                  onClick={() => { setSelectedCourse(null); setGeneralBucket(false); }}
-                >
-                  {selectedDept.name}
-                </button>
-              </>
-            )}
-            {selectedDept && (selectedCourse || generalBucket) && (
-              <>
-                <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-                <span className="font-semibold text-slate-900">
-                  {selectedCourse ? selectedCourse.name : "General (no course)"}
-                </span>
-              </>
-            )}
-          </div>
+      <AdminDataTable<ShortNoteItem>
+        title="All Notes"
+        data={notes}
+        columns={noteColumns}
+        loading={loading}
+        pagination={pagination}
+        onPageChange={(p) => fetchNotes(p)}
+        onSearch={(q) => { setSearch(q); fetchNotes(1, q); }}
+        onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
+        onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
+        filters={
+            <>
+                <Select value={filterDept} onValueChange={setFilterDept}>
+                    <SelectTrigger className="w-[180px]">
+                        <SelectValue placeholder="Department" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All Departments</SelectItem>
+                        {departments.map(d => <SelectItem key={d.id} value={d.id.toString()}>{d.name}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+                <Select value={filterStatus} onValueChange={setFilterStatus}>
+                    <SelectTrigger className="w-[150px]">
+                        <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="published">Published</SelectItem>
+                        <SelectItem value="draft">Draft</SelectItem>
+                    </SelectContent>
+                </Select>
+            </>
+        }
+      />
 
-          {/* LEVEL 1 — Departments */}
-          {!selectedDept && (
-             <AdminDataTable<Department>
-                title="Departments"
-                data={departments}
-                columns={deptColumns}
-                loading={loading}
-                error={error}
-                pagination={deptPagination}
-                onPageChange={(p) => fetchDepartments(p)}
-                onView={(item) => openDepartment(item)}
-                emptyMessage="No departments found."
-              />
-          )}
-
-          {/* LEVEL 2 — Courses */}
-          {selectedDept && !selectedCourse && !generalBucket && (
-            <div className="space-y-4">
-              {/* General bucket button */}
-              {generalCount > 0 && (
-                <button
-                  onClick={() => setGeneralBucket(true)}
-                  className="group w-full text-left rounded-xl border border-amber-200 bg-amber-50/50 p-4 hover:border-amber-300 hover:shadow-md transition-all mb-4"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-                        <Bookmark className="h-5 w-5 text-amber-600" />
-                      </div>
-                      <div>
-                        <p className="font-semibold text-slate-900">General (no course)</p>
-                        <p className="text-xs text-slate-500">
-                          {generalCount} short note{generalCount === 1 ? "" : "s"}
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-amber-400 group-hover:text-amber-500 shrink-0" />
-                  </div>
-                </button>
-              )}
-
-              <AdminDataTable<Course>
-                title={`${selectedDept.name} — Courses`}
-                data={courses}
-                columns={courseColumns}
-                loading={loading}
-                onView={(item) => setSelectedCourse(item)}
-                emptyMessage="No courses in this department."
-              />
-            </div>
-          )}
-
-          {/* LEVEL 3 — Notes of the selected course (or general bucket) */}
-          {selectedDept && (selectedCourse || generalBucket) && (
-            <div className="space-y-4">
-              {selectedIds.length > 0 && (
-                <div className="flex justify-end">
-                  <Button variant="destructive" onClick={handleBulkDelete} disabled={isSubmitting}>
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete Selected ({selectedIds.length})
-                  </Button>
-                </div>
-              )}
-              <AdminDataTable<ShortNoteItem>
-                title={selectedCourse ? `${selectedCourse.name} — Short Notes` : "General (no course) — Short Notes"}
-                data={notes}
-                columns={noteColumns}
-                loading={notesLoading}
-                pagination={notesPagination}
-                onPageChange={(p) => fetchNotes(p)}
-                onSearch={(q) => { setNotesSearch(q); fetchNotes(1, q); }}
-                searchPlaceholder="Search notes in this course..."
-                onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
-                onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
-                emptyMessage="No short notes for this course yet."
-              />
-            </div>
-          )}
-        </div>
-      ) : (
-        /* FLAT LIST VIEW */
-        <div className="space-y-4">
-          {selectedIds.length > 0 && (
-            <div className="flex justify-end">
-              <Button variant="destructive" onClick={handleBulkDelete} disabled={isSubmitting}>
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete Selected ({selectedIds.length})
-              </Button>
-            </div>
-          )}
-          <AdminDataTable<ShortNoteItem>
-            title="All Short Notes"
-            data={flatNotes}
-            columns={flatColumns}
-            loading={flatLoading}
-            pagination={flatPagination}
-            onPageChange={(p) => fetchFlat(p)}
-            onRetry={() => fetchFlat(1)}
-            onSearch={(q) => { setFlatSearch(q); fetchFlat(1, q); }}
-            searchPlaceholder="Search title or description..."
-            onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
-            onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}
-            emptyMessage="No short notes found. Create one to get started."
-          />
-        </div>
-      )}
-
-      {/* Delete dialog (shared) */}
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle className="text-destructive flex items-center gap-2">
-              <Trash2 className="h-5 w-5" />
-              Delete Short Note
-            </DialogTitle>
-            <DialogDescription className="pt-2">
-              Are you sure you want to delete <strong>{safeRender(selectedItem?.title)}</strong>?
-              This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0 mt-4">
-            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>
-              {isSubmitting ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Delete Note</DialogTitle>
+                <DialogDescription>Are you sure?</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+                <Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>Delete</Button>
+            </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
