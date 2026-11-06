@@ -43,7 +43,7 @@ interface ShortNoteData {
   chapter_id?: number;
   topic_id?: number;
   sub_topic_id?: number;
-  level?: string;
+  level: string;
   is_active?: boolean;
   parent_material_id?: number | null;
   created_at: string;
