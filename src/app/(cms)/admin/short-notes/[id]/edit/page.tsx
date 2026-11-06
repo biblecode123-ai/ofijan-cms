@@ -187,9 +187,9 @@ export default function EditShortNotePage() {
       setSelectedTopicId(noteData.topic_id?.toString() || "");
       setSelectedSubTopicId(noteData.sub_topic_id?.toString() || "");
 
-      const needsChapters = ["chapter", "topic", "sub_topic"].includes(noteData.level);
-      const needsTopics = ["topic", "sub_topic"].includes(noteData.level);
-      const needsSubTopics = noteData.level === "sub_topic";
+      const needsChapters = ["chapter", "topic", "sub_topic"].includes(resolvedLevel);
+      const needsTopics = ["topic", "sub_topic"].includes(resolvedLevel);
+      const needsSubTopics = resolvedLevel === "sub_topic";
 
       if (noteData.department_id) {
         const coursesRes = await curriculumApi.departmentCourses(noteData.department_id);
