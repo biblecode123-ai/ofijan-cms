@@ -104,14 +104,15 @@ export default function ViewShortNotePage() {
           try {
             const attRes = await shortNoteApi.getAttachments(noteData.course_id);
             const all = extractArray(attRes) as (ShortNoteAttachment & { type?: string })[];
-            // Exclude the note itself, scope to chapter if needed
-            const scoped = all
-              .filter((a) => a.id !== noteData.id)
-              .filter((a) => {
-                if (noteData.level === "course") return true;
-                if (noteData.chapter_id && a.chapter_id) return a.chapter_id === noteData.chapter_id;
-                return true;
-              });
+            // Exclude the note itself and include only assets at the same
+            // curriculum node, not unrelated notes from the same course.
+            const scoped = all.filter((a) => {
+              if (a.id === noteData.id) return false;
+              if ((a.chapter_id ?? null) !== (noteData.chapter_id ?? null)) return false;
+              if ((a.topic_id ?? null) !== (noteData.topic_id ?? null)) return false;
+              if ((a.sub_topic_id ?? null) !== (noteData.sub_topic_id ?? null)) return false;
+              return true;
+            });
             setAttachments(
               scoped.map((a) => ({
                 ...a,
