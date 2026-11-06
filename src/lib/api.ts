@@ -5069,7 +5069,7 @@ export interface ShortNoteAttachment {
 }
 
 export const shortNoteApi = {
-  getAll: () => fetchApi<any>("/study-materials/short-notes?per_page=100"),
+  getAll: () => fetchApi<any>("/study-materials/short-notes?per_page=100&include_inactive=1"),
   /** Backend-paginated list with drill-down filters (department → course). */
   getPaginated: (params?: {
     page?: number;
@@ -5087,6 +5087,7 @@ export const shortNoteApi = {
     if (params?.course_id) query.append("course_id", String(params.course_id));
     if (params?.without_course) query.append("without_course", "1");
     if (params?.search?.trim()) query.append("search", params.search.trim());
+    query.append("include_inactive", "1");
     const queryString = query.toString();
     return fetchApi<any>(`/study-materials/short-notes?${queryString}`);
   },
@@ -5137,7 +5138,7 @@ export const shortNoteApi = {
    * target (backend filters by type + course; caller narrows to chapter).
    */
   getAttachments: (parentId: number) =>
-    fetchApi<any>(`/study-materials/short-notes?parent_material_id=${parentId}&per_page=100`),
+    fetchApi<any>(`/study-materials/short-notes?parent_material_id=${parentId}&per_page=100&include_inactive=1`),
   createAttachment: (data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials/upload`, {
