@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getToken, shortNoteApi, chapterApi, courseApi, topicApi, subtopicApi } from "@/lib/api";
+import { departmentApi, curriculumApi, shortNoteApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -79,23 +79,6 @@ interface AssetEntry {
   url: string;
 }
 
-// ─── Proxy fetch helpers ──────────────────────────────────────────────────────
-
-async function proxyGet(path: string) {
-  const token = getToken();
-  const res = await fetch(path, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || `Server error (${res.status})`);
-  }
-  return res.json();
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function CreateShortNotePage() {
@@ -132,8 +115,9 @@ export default function CreateShortNotePage() {
   const loadDepartments = async () => {
     try {
       setPageLoading(true);
-      const res = await proxyGet("/api/departments");
-      setDepartments(extractArray(res));
+      const res = await departmentApi.getAllSimple();
+      const allDepartments = Array.isArray(res) ? res : extractArray(res);
+      setDepartments(allDepartments.filter((item: any) => item && Number.isInteger(Number(item.id)) && typeof item.name === "string"));
     } catch (err: any) {
       toast.error(err?.message || "Failed to load departments");
     } finally {
@@ -144,8 +128,8 @@ export default function CreateShortNotePage() {
   const loadCourses = async (deptId: string) => {
     if (!deptId) { setCourses([]); return; }
     try {
-      const courses = await courseApi.getByDepartment(Number(deptId));
-      setCourses(courses);
+      const response = await curriculumApi.departmentCourses(Number(deptId));
+      setCourses(extractArray(response));
     } catch (err) {
       console.error("Failed to load courses:", err);
       setCourses([]);
@@ -155,8 +139,8 @@ export default function CreateShortNotePage() {
   const loadChapters = async (courseId: string) => {
     if (!courseId) { setChapters([]); return; }
     try {
-      const res = await chapterApi.getByCourse(Number(courseId));
-      setChapters(res);
+      const res = await curriculumApi.getChapters(Number(courseId));
+      setChapters(extractArray(res));
     } catch (err) {
       console.error("Failed to load chapters:", err);
       setChapters([]);
@@ -166,8 +150,8 @@ export default function CreateShortNotePage() {
   const loadTopics = async (chapterId: string) => {
     if (!chapterId) { setTopics([]); return; }
     try {
-      const res = await topicApi.getByChapter(Number(chapterId));
-      setTopics(res);
+      const res = await curriculumApi.getChapterTopics(Number(chapterId));
+      setTopics(extractArray(res));
     } catch (err) {
       console.error("Failed to load topics:", err);
       setTopics([]);
@@ -177,8 +161,8 @@ export default function CreateShortNotePage() {
   const loadSubTopics = async (topicId: string) => {
     if (!topicId) { setSubTopics([]); return; }
     try {
-      const res = await subtopicApi.getByTopic(Number(topicId));
-      setSubTopics(res);
+      const res = await curriculumApi.getSubTopics(Number(topicId));
+      setSubTopics(extractArray(res));
     } catch (err) {
       console.error("Failed to load sub-topics:", err);
       setSubTopics([]);
