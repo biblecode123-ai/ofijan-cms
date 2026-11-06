@@ -147,7 +147,8 @@ export default function EditShortNotePage() {
     try {
       const res = await shortNoteApi.getAttachments(noteData.id);
       const all = extractArray(res) as (ShortNoteAttachment & { type?: string })[];
-      // The backend returns only resources explicitly attached to this note.\n      const scoped = all.filter((a) => a.id !== noteData.id);
+      // The backend returns only resources explicitly attached to this note.
+      const scoped = all.filter((a) => a.id !== noteData.id);
       setAttachments(
         scoped.map((a) => ({
           ...a,
