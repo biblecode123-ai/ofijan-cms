@@ -247,8 +247,8 @@ export default function AdminShortNotesPage() {
       ),
     },
     {
-      key: "status",
-      header: "Status",
+      key: "is_active",
+      header: "Availability",
       render: (item) => (
         item.is_active === false
           ? <Badge variant="outline" className="text-slate-500">Inactive</Badge>
