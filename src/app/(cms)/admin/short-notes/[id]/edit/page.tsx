@@ -340,6 +340,7 @@ export default function EditShortNotePage() {
       toast.error("Sub Topic is required for this level");
       return;
     }
+    let noteDetailsSaved = false;
     try {
       setIsSubmitting(true);
 
@@ -365,9 +366,10 @@ export default function EditShortNotePage() {
       if (payloadType) formData.append("material_type", payloadType);
 
       await shortNoteApi.update(id, formData);
+      noteDetailsSaved = true;
 
       for (const attachmentId of attachmentsToDelete) {
-        await shortNoteApi.deleteAttachment(attachmentId).catch(() => {});
+        await shortNoteApi.deleteAttachment(attachmentId);
       }
 
       for (const att of newAttachments) {
@@ -385,15 +387,18 @@ export default function EditShortNotePage() {
         if (att.type) attFormData.append("material_type", att.type);
         attFormData.append("file", att.file);
         if (att.url.trim()) attFormData.append("material_url", att.url.trim());
-        await shortNoteApi.createAttachment(attFormData).catch((err) => {
-          toast.error(err?.message || `Failed to add attachment "${att.title || att.type}"`);
-        });
+        await shortNoteApi.createAttachment(attFormData);
       }
 
       toast.success("Short note updated successfully!");
       router.push("/admin/short-notes");
     } catch (err: any) {
-      toast.error(err.message || "Failed to update short note");
+      const message = err?.message || "An unexpected error occurred";
+      toast.error(
+        noteDetailsSaved
+          ? `Note details were saved, but an attachment change failed: ${message}. Review the attachments and retry.`
+          : message
+      );
     } finally {
       setIsSubmitting(false);
     }
