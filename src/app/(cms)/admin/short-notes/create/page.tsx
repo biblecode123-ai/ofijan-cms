@@ -37,7 +37,6 @@ import {
   Video,
   Image,
   Youtube,
-  Globe,
   Check,
   AlertCircle,
 } from "lucide-react";
@@ -64,12 +63,6 @@ const LEVEL_OPTIONS = [
   { value: "sub_topic", label: "Sub Topic" },
 ];
 
-const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English" },
-  { value: "om", label: "Afaan Oromo" },
-  { value: "am", label: "Amharic" },
-];
-
 const ASSET_TYPE_OPTIONS = [
   { value: "pdf", label: "PDF", icon: FileText },
   { value: "docx", label: "DOCX", icon: FileText },
@@ -80,12 +73,10 @@ const ASSET_TYPE_OPTIONS = [
 
 interface AssetEntry {
   id?: number;
-  language_code: string;
   type: string;
   title: string;
   file: File | null;
   url: string;
-  is_default: boolean;
 }
 
 // ─── Proxy fetch helpers ──────────────────────────────────────────────────────
@@ -128,9 +119,6 @@ export default function CreateShortNotePage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
-  const [status, setStatus] = useState("published");
-  const [audience, setAudience] = useState("public");
-  const [audienceUserIds, setAudienceUserIds] = useState<number[]>([]);
 
   const [assets, setAssets] = useState<AssetEntry[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -263,7 +251,7 @@ export default function CreateShortNotePage() {
   const addAsset = () => {
     setAssets((prev) => [
       ...prev,
-      { language_code: "en", type: "pdf", title: "", file: null, url: "", is_default: prev.length === 0 },
+      { type: "pdf", title: "", file: null, url: "" },
     ]);
   };
 
@@ -331,7 +319,6 @@ export default function CreateShortNotePage() {
       if (selectedChapterId) baseFields.push(["chapter_id", selectedChapterId]);
       if (selectedTopicId) baseFields.push(["topic_id", selectedTopicId]);
       if (selectedSubTopicId && selectedSubTopicId !== "none") baseFields.push(["sub_topic_id", selectedSubTopicId]);
-      audienceUserIds.forEach((id) => baseFields.push(["audience_user_ids[]", String(id)]));
 
       for (const [assetIndex, asset] of assets.entries()) {
         const formData = new FormData();
@@ -590,20 +577,7 @@ export default function CreateShortNotePage() {
                 minHeight={320}
                 placeholder="Write the actual lesson here: explanations, examples, key concepts and revision points."
               />
-              <p className="text-xs text-slate-500">This is the main lesson students will read. You can save a note with uploaded resources as well.</p>
-            </div>
-            <div className="grid gap-2">
-              <Label>Status</Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="archived">Archived</SelectItem>
-                </SelectContent>
-              </Select>
+              <p className="text-xs text-slate-500">This lesson content is stored with each uploaded resource record.</p>
             </div>
                 </div>
               </div>
@@ -643,9 +617,6 @@ export default function CreateShortNotePage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-white font-mono">#{idx + 1}</Badge>
-                    {asset.is_default && (
-                      <Badge variant="default" className="bg-amber-100 text-amber-700 hover:bg-amber-100 text-xs">Default</Badge>
-                    )}
                   </div>
                   <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeAsset(idx)}>
                     <X className="h-4 w-4 text-red-500" />
@@ -653,24 +624,6 @@ export default function CreateShortNotePage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Language</Label>
-                    <Select value={asset.language_code} onValueChange={(v) => updateAsset(idx, "language_code", v)}>
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LANGUAGE_OPTIONS.map((l) => (
-                          <SelectItem key={l.value} value={l.value}>
-                            <div className="flex items-center gap-2">
-                              <Globe className="h-3.5 w-3.5" />
-                              {l.label}
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
                   <div className="grid gap-1.5">
                     <Label className="text-xs">Type</Label>
                     <Select value={asset.type} onValueChange={(v) => updateAsset(idx, "type", v)}>
@@ -744,17 +697,6 @@ export default function CreateShortNotePage() {
                   </div>
                 )}
 
-                {!asset.is_default && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="text-xs h-6 p-0"
-                    onClick={() => setAssets((prev) => prev.map((a, i) => ({ ...a, is_default: i === idx })))}
-                  >
-                    Set as Default
-                  </Button>
-                )}
               </div>
             ))}
                 </div>
