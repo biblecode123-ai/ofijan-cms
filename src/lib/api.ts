@@ -5087,7 +5087,11 @@ export const shortNoteApi = {
     if (params?.course_id) query.append("course_id", String(params.course_id));
     if (params?.without_course) query.append("without_course", "1");
     if (params?.search?.trim()) query.append("search", params.search.trim());
-    return fetchApi<any>(`/study-materials?${query.toString()}`);
+    const queryString = query.toString();
+    const endpoint = params?.course_id
+      ? `/study-materials/short-notes?${queryString}`
+      : `/study-materials?${queryString}`;
+    return fetchApi<any>(endpoint);
   },
   getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
   create: (data: FormData) => {
