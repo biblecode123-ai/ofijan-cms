@@ -5090,7 +5090,7 @@ export const shortNoteApi = {
     return fetchApi<any>(`/study-materials?${query.toString()}`);
   },
   getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
-  create: (data: any) => {
+  create: (data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials`, {
       method: "POST",
@@ -5099,12 +5099,18 @@ export const shortNoteApi = {
       },
       body: data,
     }).then(async (res) => {
-      if (!res.ok) throw new Error("Failed to create short note");
-      const result = await res.json();
-      return result.data || result;
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new ApiError(result?.message || "Failed to create short note", {
+          status: res.status,
+          errorCode: result?.error_code,
+          errors: result?.errors,
+        });
+      }
+      return result?.data || result;
     });
   },
-  update: (id: number, data: any) => {
+  update: (id: number, data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials/${id}?_method=PUT`, {
       method: "POST",
@@ -5113,9 +5119,15 @@ export const shortNoteApi = {
       },
       body: data,
     }).then(async (res) => {
-      if (!res.ok) throw new Error("Failed to update short note");
-      const result = await res.json();
-      return result.data || result;
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new ApiError(result?.message || "Failed to update short note", {
+          status: res.status,
+          errorCode: result?.error_code,
+          errors: result?.errors,
+        });
+      }
+      return result?.data || result;
     });
   },
   delete: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
