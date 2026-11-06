@@ -28,11 +28,13 @@ import {
 } from "lucide-react";
 import { safeRender } from "@/lib/utils/safe-render";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
+import { SafeHTML } from "@/components/ui/safe-html";
 
 interface ShortNoteData {
   id: number;
   title: string;
   description?: string;
+  content?: string;
   material_type?: string;
   material_url?: string;
   file_path?: string;
@@ -176,6 +178,20 @@ export default function ViewShortNotePage() {
           </div>
           {note.description && (
             <p className="text-sm text-slate-500 mt-1 line-clamp-2">{safeRender(note.description)}</p>
+          )}
+          {note.content && (
+            <Card className="mt-6">
+              <CardHeader>
+                <CardTitle>Learning Content</CardTitle>
+                <CardDescription>The lesson content for this Short Note.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <SafeHTML
+                  html={note.content}
+                  className="prose prose-sm max-w-none dark:prose-invert"
+                />
+              </CardContent>
+            </Card>
           )}
         </div>
         <Button
