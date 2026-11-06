@@ -7,7 +7,7 @@ import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import { Button } from "@/components/ui/button";
 import {
-  Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, Pilcrow,
+  Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, Pilcrow,
   List, ListOrdered, Quote, Code, Minus, Link2, ImagePlus, Sigma,
   Undo2, Redo2, RemoveFormatting,
 } from "lucide-react";
@@ -33,7 +33,9 @@ export function RichTextEditor({
 }: RichTextEditorProps) {
   const editor = useEditor({
     extensions: [
-      StarterKit,
+      // StarterKit v3 already bundles Link; disable it before registering
+      // our configured Link extension to avoid duplicate ProseMirror names.
+      StarterKit.configure({ link: false }),
       Link.configure({
         openOnClick: false,
         autolink: true,
@@ -152,6 +154,7 @@ export function RichTextEditor({
         <span className="mx-1 h-6 border-l border-border" />
         {tool("Bold", <Bold className="h-4 w-4" />, editor.isActive("bold"), () => editor.chain().focus().toggleBold().run())}
         {tool("Italic", <Italic className="h-4 w-4" />, editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run())}
+        {tool("Underline", <UnderlineIcon className="h-4 w-4" />, editor.isActive("underline"), () => editor.chain().focus().toggleUnderline().run())}
         {tool("Strikethrough", <Strikethrough className="h-4 w-4" />, editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run())}
         {tool("Bullet list", <List className="h-4 w-4" />, editor.isActive("bulletList"), () => editor.chain().focus().toggleBulletList().run())}
         {tool("Numbered list", <ListOrdered className="h-4 w-4" />, editor.isActive("orderedList"), () => editor.chain().focus().toggleOrderedList().run())}
