@@ -311,7 +311,6 @@ export default function CreateShortNotePage() {
       const baseFields: Array<[string, string]> = [
         ["title", title.trim()],
         ["description", description],
-        ["content", content],
         ["type", "short_note"],
         ["department_id", selectedDeptId],
         ["course_id", selectedCourseId],
@@ -324,6 +323,7 @@ export default function CreateShortNotePage() {
       for (const [assetIndex, asset] of assets.entries()) {
         const formData = new FormData();
         baseFields.forEach(([k, v]) => formData.append(k, v));
+        if (assetIndex === 0 && content.trim()) formData.append("content", content);
         const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${assetIndex + 1})`);
         formData.append("material_type", asset.type);
         formData.append("is_active", "1");
