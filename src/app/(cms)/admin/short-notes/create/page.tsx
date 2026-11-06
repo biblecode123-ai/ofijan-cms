@@ -75,7 +75,7 @@ const ASSET_TYPE_OPTIONS = [
   { value: "docx", label: "DOCX", icon: FileText },
   { value: "image", label: "Image", icon: Image },
   { value: "video", label: "Video", icon: Video },
-  { value: "youtube", label: "YouTube Link", icon: Youtube },
+  { value: "youtube_link", label: "YouTube Link", icon: Youtube },
 ];
 
 interface AssetEntry {
@@ -294,11 +294,13 @@ export default function CreateShortNotePage() {
       newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
     }
     if (assets.length === 0) {
-      newErrors.assets = "At least one asset with a file is required";
+      newErrors.assets = "Add at least one file or YouTube resource.";
     } else {
-      const assetsWithoutFile = assets.filter(a => !a.file);
-      if (assetsWithoutFile.length > 0) {
-        newErrors.assets = "Each asset must have a file uploaded (URL-only assets are not yet supported by the backend)";
+      const invalidAssets = assets.filter((asset) =>
+        asset.type === "youtube_link" ? !asset.url.trim() : !asset.file
+      );
+      if (invalidAssets.length > 0) {
+        newErrors.assets = "Upload a file for each file-based asset, or provide a valid YouTube URL for a YouTube asset.";
       }
     }
     setErrors(newErrors);
@@ -323,9 +325,6 @@ export default function CreateShortNotePage() {
         ["description", description],
         ["content", content],
         ["type", "short_note"],
-        ["level", level],
-        ["status", status],
-        ["audience", audience],
         ["department_id", selectedDeptId],
         ["course_id", selectedCourseId],
       ];
@@ -334,15 +333,14 @@ export default function CreateShortNotePage() {
       if (selectedSubTopicId && selectedSubTopicId !== "none") baseFields.push(["sub_topic_id", selectedSubTopicId]);
       audienceUserIds.forEach((id) => baseFields.push(["audience_user_ids[]", String(id)]));
 
-      for (const asset of assets) {
-        if (!asset.file) continue; // Backend requires a file upload
+      for (const [assetIndex, asset] of assets.entries()) {
         const formData = new FormData();
         baseFields.forEach(([k, v]) => formData.append(k, v));
-        const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${asset.language_code})`);
+        const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${assetIndex + 1})`);
         formData.append("material_type", asset.type);
         formData.append("is_active", "1");
-        formData.append("file", asset.file);
-        if (asset.url) formData.append("material_url", asset.url);
+        if (asset.file) formData.append("file", asset.file);
+        if (asset.url.trim()) formData.append("material_url", asset.url.trim());
         if (assetTitle !== title.trim()) formData.append("title", assetTitle);
 
         await shortNoteApi.create(formData);
@@ -617,7 +615,7 @@ export default function CreateShortNotePage() {
                     <div className="sn-accent-bar h-5 mt-0.5" />
                     <div>
                       <h2 className="text-base font-semibold text-slate-800">Assets</h2>
-                      <p className="text-sm text-slate-500 mt-0.5">Attach files in multiple languages. A file upload is required.</p>
+                      <p className="text-sm text-slate-500 mt-0.5">Attach downloadable files or link to a YouTube lesson.</p>
                     </div>
                   </div>
                   <button type="button" onClick={addAsset} className="sn-btn-ghost text-sm shrink-0">
@@ -697,7 +695,7 @@ export default function CreateShortNotePage() {
                   </div>
                 </div>
 
-                {asset.type === "youtube" ? (
+                {asset.type === "youtube_link" ? (
                   <div className="grid gap-1.5">
                     <Label className="text-xs">YouTube URL</Label>
                     <div className="flex items-center gap-2">
