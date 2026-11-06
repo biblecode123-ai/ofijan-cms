@@ -343,11 +343,13 @@ export default function EditShortNotePage() {
       formData.append("description", description);
       formData.append("content", content);
       formData.append("is_active", isActive ? "1" : "0");
-      if (selectedDeptId) formData.append("department_id", selectedDeptId);
-      if (selectedCourseId) formData.append("course_id", selectedCourseId);
-      if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
-      if (selectedTopicId) formData.append("topic_id", selectedTopicId);
-      if (selectedSubTopicId) formData.append("sub_topic_id", selectedSubTopicId);
+      // Send empty values too so the backend can clear stale curriculum links
+      // when a note is moved from a deeper level to a parent level.
+      formData.append("department_id", selectedDeptId);
+      formData.append("course_id", selectedCourseId);
+      formData.append("chapter_id", selectedChapterId);
+      formData.append("topic_id", selectedTopicId);
+      formData.append("sub_topic_id", selectedSubTopicId);
 
       // Media replacement on the note itself (file wins over URL)
       if (payloadFile) {
