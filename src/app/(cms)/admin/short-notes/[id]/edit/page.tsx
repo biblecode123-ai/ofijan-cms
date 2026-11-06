@@ -149,11 +149,13 @@ export default function EditShortNotePage() {
     try {
       const res = await shortNoteApi.getAttachments(noteData.course_id);
       const all = extractArray(res) as (ShortNoteAttachment & { type?: string })[];
-      // Backend filters by type + course; narrow to this note's chapter scope
-      // client-side. The note itself is excluded by title comparison below.
+      // The API returns all short notes for the course. Keep only sibling
+      // assets attached to the exact same curriculum node.
       const scoped = all.filter((a) => {
-        if (noteData.level === "course") return true;
-        if (noteData.chapter_id && a.chapter_id) return a.chapter_id === noteData.chapter_id;
+        if (a.id === noteData.id) return false;
+        if ((a.chapter_id ?? null) !== (noteData.chapter_id ?? null)) return false;
+        if ((a.topic_id ?? null) !== (noteData.topic_id ?? null)) return false;
+        if ((a.sub_topic_id ?? null) !== (noteData.sub_topic_id ?? null)) return false;
         return true;
       });
       setAttachments(
