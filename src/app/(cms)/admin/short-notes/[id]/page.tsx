@@ -45,9 +45,8 @@ interface ShortNoteData {
   topic_id?: number;
   sub_topic_id?: number;
   level?: string;
-  status?: string;
   is_active?: boolean;
-  audience?: string;
+  parent_material_id?: number | null;
   created_at: string;
   updated_at: string;
   department?: { name: string } | null;
@@ -106,20 +105,11 @@ export default function ViewShortNotePage() {
         };
         setNote(noteData);
 
-        // Load related attachments when there's a course
-        if (noteData.course_id) {
-          try {
-            const attRes = await shortNoteApi.getAttachments(noteData.course_id);
+        // Load only resources explicitly attached to this note.
+        try {
+            const attRes = await shortNoteApi.getAttachments(noteData.id);
             const all = extractArray(attRes) as (ShortNoteAttachment & { type?: string })[];
-            // Exclude the note itself and include only assets at the same
-            // curriculum node, not unrelated notes from the same course.
-            const scoped = all.filter((a) => {
-              if (a.id === noteData.id) return false;
-              if ((a.chapter_id ?? null) !== (noteData.chapter_id ?? null)) return false;
-              if ((a.topic_id ?? null) !== (noteData.topic_id ?? null)) return false;
-              if ((a.sub_topic_id ?? null) !== (noteData.sub_topic_id ?? null)) return false;
-              return true;
-            });
+            const scoped = all.filter((a) => a.id !== noteData.id);
             setAttachments(
               scoped.map((a) => ({
                 ...a,
@@ -225,11 +215,6 @@ export default function ViewShortNotePage() {
                   >
                     {LEVEL_LABELS[note.level] || note.level}
                   </Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-slate-400 shrink-0" />
-                  <span className="text-slate-500">Audience</span>
-                  <span className="font-medium text-slate-800 capitalize">{note.audience || "—"}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
