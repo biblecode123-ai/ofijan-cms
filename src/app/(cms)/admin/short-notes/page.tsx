@@ -49,9 +49,7 @@ interface ShortNoteItem {
   topic_id?: number;
   sub_topic_id?: number;
   level?: "course" | "chapter" | "topic" | "sub_topic";
-  status?: "published" | "draft" | "archived";
   is_active?: boolean;
-  audience?: string;
   created_at: string;
   updated_at: string;
   department?: { id: number; name: string };
@@ -254,7 +252,7 @@ export default function AdminShortNotesPage() {
       render: (item) => (
         item.is_active === false
           ? <Badge variant="outline" className="text-slate-500">Inactive</Badge>
-          : <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
+          : <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active</Badge>
       ),
     },
     {
