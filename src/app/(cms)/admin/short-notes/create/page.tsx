@@ -285,10 +285,10 @@ export default function CreateShortNotePage() {
       newErrors.assets = "Add at least one file or YouTube resource.";
     } else {
       const invalidAssets = assets.filter((asset) =>
-        asset.type === "youtube_link" ? !asset.url.trim() : !asset.file
+        asset.type === "youtube_link" ? !asset.url.trim() : (!asset.file && !asset.url.trim())
       );
       if (invalidAssets.length > 0) {
-        newErrors.assets = "Upload a file for each file-based asset, or provide a valid YouTube URL for a YouTube asset.";
+        newErrors.assets = "Provide a file or external URL for each resource, or a valid YouTube URL for a YouTube resource.";
       }
     }
     setErrors(newErrors);
@@ -596,7 +596,7 @@ export default function CreateShortNotePage() {
                     <div className="sn-accent-bar h-5 mt-0.5" />
                     <div>
                       <h2 className="text-base font-semibold text-slate-800">Assets</h2>
-                      <p className="text-sm text-slate-500 mt-0.5">Attach downloadable files or link to a YouTube lesson.</p>
+                      <p className="text-sm text-slate-500 mt-0.5">Attach files or link to external and YouTube learning resources.</p>
                     </div>
                   </div>
                   <button type="button" onClick={addAsset} className="sn-btn-ghost text-sm shrink-0">
