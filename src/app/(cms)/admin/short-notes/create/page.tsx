@@ -320,22 +320,29 @@ export default function CreateShortNotePage() {
       if (selectedTopicId) baseFields.push(["topic_id", selectedTopicId]);
       if (selectedSubTopicId && selectedSubTopicId !== "none") baseFields.push(["sub_topic_id", selectedSubTopicId]);
 
+      let parentMaterialId: number | null = null;
       for (const [assetIndex, asset] of assets.entries()) {
         const formData = new FormData();
         baseFields.forEach(([k, v]) => formData.append(k, v));
         const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${assetIndex + 1})`);
         formData.append("material_type", asset.type);
         formData.append("is_active", "1");
+        if (assetIndex > 0) {
+          if (!parentMaterialId) throw new Error("The first resource was created but its ID was not returned; remaining resources were not attached.");
+          formData.append("parent_material_id", String(parentMaterialId));
+        }
         if (asset.file) formData.append("file", asset.file);
         if (asset.url.trim()) formData.append("material_url", asset.url.trim());
         if (assetTitle !== title.trim()) formData.append("title", assetTitle);
 
-        await shortNoteApi.create(formData);
+        const createdResource = await shortNoteApi.create(formData);
+        const createdId = Number(createdResource?.id ?? createdResource?.data?.id);
+        if (assetIndex === 0 && Number.isInteger(createdId) && createdId > 0) parentMaterialId = createdId;
         created++;
       }
 
       if (created === 0) {
-        throw new Error("No asset had a file uploaded. Please attach a file for each asset.");
+        throw new Error("No resource was created. Add a file or a YouTube URL.");
       }
       toast.success(created > 1 ? `${created} short notes created successfully!` : "Short note created successfully!");
       router.push("/admin/short-notes");
