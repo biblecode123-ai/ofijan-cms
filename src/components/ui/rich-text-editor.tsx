@@ -177,7 +177,7 @@ export function RichTextEditor({
       </div>
       <div className="flex items-center justify-between border-t border-border/60 bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground">
         <span>Lesson content · headings · lists · links · images · formulas</span>
-        <span>{editor.getText().trim() ? editor.getText().trim().split(/\\s+/).length : 0} words</span>
+        <span>{editor.getText().trim() ? editor.getText().trim().split(/\s+/).length : 0} words</span>
       </div>
     </div>
   );
