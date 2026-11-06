@@ -5139,8 +5139,8 @@ export const shortNoteApi = {
    * Related attachments: short_note materials sharing the note's curriculum
    * target (backend filters by type + course; caller narrows to chapter).
    */
-  getAttachments: (courseId: number) =>
-    fetchApi<any>(`/study-materials/short-notes?course_id=${courseId}&per_page=100`),
+  getAttachments: (parentId: number) =>
+    fetchApi<any>(`/study-materials/short-notes?parent_material_id=${parentId}&per_page=100`),
   createAttachment: (data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials/upload`, {
