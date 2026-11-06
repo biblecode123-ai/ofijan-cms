@@ -48,8 +48,9 @@ interface ShortNoteItem {
   chapter_id?: number;
   topic_id?: number;
   sub_topic_id?: number;
-  level: "course" | "chapter" | "topic" | "sub_topic";
-  status: "published" | "draft" | "archived";
+  level?: "course" | "chapter" | "topic" | "sub_topic";
+  status?: "published" | "draft" | "archived";
+  is_active?: boolean;
   audience?: string;
   created_at: string;
   updated_at: string;
@@ -122,6 +123,9 @@ const extractTotal = (res: any): number =>
   res?.meta?.total ??
   res?.total ??
   0;
+
+const resolveNoteLevel = (item: Pick<ShortNoteItem, "level" | "chapter_id" | "topic_id" | "sub_topic_id">) =>
+  item.sub_topic_id ? "sub_topic" : item.topic_id ? "topic" : item.chapter_id ? "chapter" : item.level || "course";
 
 const LEVEL_OPTIONS = [
   { value: "course", label: "Course" },
@@ -234,13 +238,13 @@ export default function AdminShortNotesPage() {
       header: "Level",
       render: (item) => (
         <Badge variant="outline" className={
-          item.level === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
-          item.level === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
-          item.level === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
+          resolveNoteLevel(item) === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
+          resolveNoteLevel(item) === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
+          resolveNoteLevel(item) === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
           "bg-emerald-50 text-emerald-700 border-emerald-200"
         }>
           <Layers className="h-3 w-3 mr-1" />
-          {LEVEL_OPTIONS.find(o => o.value === item.level)?.label || item.level}
+          {LEVEL_OPTIONS.find(o => o.value === resolveNoteLevel(item))?.label || resolveNoteLevel(item)}
         </Badge>
       ),
     },
@@ -248,11 +252,9 @@ export default function AdminShortNotesPage() {
       key: "status",
       header: "Status",
       render: (item) => (
-        item.status === "published"
-          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
-          : item.status === "draft"
-          ? <Badge variant="secondary">Draft</Badge>
-          : <Badge variant="outline" className="text-slate-500">Archived</Badge>
+        item.is_active === false
+          ? <Badge variant="outline" className="text-slate-500">Inactive</Badge>
+          : <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
       ),
     },
     {
