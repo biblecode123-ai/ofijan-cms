@@ -24,6 +24,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import {
   ArrowLeft,
   Bookmark,
@@ -126,6 +127,7 @@ export default function CreateShortNotePage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [content, setContent] = useState("");
   const [status, setStatus] = useState("published");
   const [audience, setAudience] = useState("public");
   const [audienceUserIds, setAudienceUserIds] = useState<number[]>([]);
@@ -319,6 +321,7 @@ export default function CreateShortNotePage() {
       const baseFields: Array<[string, string]> = [
         ["title", title.trim()],
         ["description", description],
+        ["content", content],
         ["type", "short_note"],
         ["level", level],
         ["status", status],
@@ -578,6 +581,18 @@ export default function CreateShortNotePage() {
                 placeholder="Brief description of the content..."
                 className="resize-none h-20"
               />
+              <p className="text-xs text-slate-500">A short summary shown in note listings.</p>
+            </div>
+            <div className="grid gap-2">
+              <Label>Learning Content</Label>
+              <RichTextEditor
+                value={content}
+                onChange={setContent}
+                ariaLabel="Short note learning content"
+                minHeight={320}
+                placeholder="Write the actual lesson here: explanations, examples, key concepts and revision points."
+              />
+              <p className="text-xs text-slate-500">This is the main lesson students will read. You can save a note with uploaded resources as well.</p>
             </div>
             <div className="grid gap-2">
               <Label>Status</Label>
