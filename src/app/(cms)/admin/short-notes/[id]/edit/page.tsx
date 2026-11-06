@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -50,6 +51,7 @@ interface ShortNoteData {
   id: number;
   title: string;
   description?: string;
+  content?: string;
   material_type?: string;
   material_url?: string;
   file_path?: string;
@@ -124,6 +126,7 @@ export default function EditShortNotePage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [content, setContent] = useState("");
   const [status, setStatus] = useState("published");
   const [audience, setAudience] = useState("public");
 
@@ -185,6 +188,7 @@ export default function EditShortNotePage() {
       setNote(noteData);
       setTitle(noteData.title || "");
       setDescription(noteData.description || "");
+      setContent(noteData.content || "");
       setLevel(noteData.level || "course");
       setStatus(noteData.status || "published");
       setAudience(noteData.audience || "public");
@@ -349,6 +353,7 @@ export default function EditShortNotePage() {
       const formData = new FormData();
       formData.append("title", title.trim());
       formData.append("description", description);
+      formData.append("content", content);
       formData.append("level", level);
       formData.append("status", status);
       formData.append("audience", audience);
@@ -581,6 +586,17 @@ export default function EditShortNotePage() {
             <div className="grid gap-2">
               <Label htmlFor="desc">Description</Label>
               <Textarea id="desc" value={description} onChange={(e) => setDescription(e.target.value)} className="resize-none h-20" />
+              <p className="text-xs text-slate-500">A short summary shown in note listings.</p>
+            </div>
+            <div className="grid gap-2">
+              <Label>Learning Content</Label>
+              <RichTextEditor
+                value={content}
+                onChange={setContent}
+                ariaLabel="Short note learning content"
+                minHeight={320}
+                placeholder="Edit the actual lesson students will read."
+              />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="grid gap-2">
