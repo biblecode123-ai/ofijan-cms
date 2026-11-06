@@ -5092,7 +5092,7 @@ export const shortNoteApi = {
   getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
   create: (data: FormData) => {
     const token = getToken();
-    return fetch(`${API_URL}/study-materials`, {
+    return fetch(`${API_URL}/study-materials/upload`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -5136,10 +5136,10 @@ export const shortNoteApi = {
    * target (backend filters by type + course; caller narrows to chapter).
    */
   getAttachments: (courseId: number) =>
-    fetchApi<any>(`/study-materials?type=short_note&course_id=${courseId}`),
+    fetchApi<any>(`/study-materials/short-notes?course_id=${courseId}&per_page=100`),
   createAttachment: (data: FormData) => {
     const token = getToken();
-    return fetch(`${API_URL}/study-materials`, {
+    return fetch(`${API_URL}/study-materials/upload`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
