@@ -165,7 +165,7 @@ export default function ViewShortNotePage() {
                   : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
               }
             >
-              {note.is_active === false ? "Inactive" : "Published"}
+              {note.is_active === false ? "Inactive" : "Active"}
             </Badge>
           </div>
           {note.description && (
