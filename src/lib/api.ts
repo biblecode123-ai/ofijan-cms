@@ -5069,7 +5069,7 @@ export interface ShortNoteAttachment {
 }
 
 export const shortNoteApi = {
-  getAll: () => fetchApi<any>("/study-materials?type=short_note"),
+  getAll: () => fetchApi<any>("/study-materials/short-notes?per_page=100"),
   /** Backend-paginated list with drill-down filters (department → course). */
   getPaginated: (params?: {
     page?: number;
