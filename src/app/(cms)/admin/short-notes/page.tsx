@@ -347,13 +347,21 @@ export default function AdminShortNotesPage() {
       const pg = parsePagination(res, page, 5);
       setDeptPagination(pg);
 
-      // 2. Count notes per department
+      // 2. Count every note per department. A single large page silently
+      // truncated counts once a department exceeded the API page-size limit.
       const counts: Record<number, number> = {};
-      const allNotes = await shortNoteApi.getPaginated({ per_page: 1000 });
-      const allNotesArray = extractArray(allNotes);
-      for (const r of allNotesArray) {
-        if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
-      }
+      let notesPage = 1;
+      let notesTotalPages = 1;
+      do {
+        const allNotes = await shortNoteApi.getPaginated({ page: notesPage, per_page: 100 });
+        for (const note of extractArray(allNotes)) {
+          if (note.department_id) {
+            counts[note.department_id] = (counts[note.department_id] ?? 0) + 1;
+          }
+        }
+        notesTotalPages = parsePagination(allNotes, notesPage, 100).totalPages;
+        notesPage += 1;
+      } while (notesPage <= notesTotalPages);
       setDeptCounts(counts);
     } catch (err: any) {
       setError(err?.message || "Failed to load departments");
@@ -398,7 +406,7 @@ export default function AdminShortNotesPage() {
           const paginationN = parsePagination(resN, pg, 100);
           totalPages = paginationN.totalPages;
           pg++;
-        } while (pg <= totalPages && pg <= 10);
+        } while (pg <= totalPages);
         setCourseCounts(counts);
       } catch (err: any) {
         toast.error(err?.message || "Failed to load courses");
