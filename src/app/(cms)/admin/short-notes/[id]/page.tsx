@@ -44,8 +44,9 @@ interface ShortNoteData {
   chapter_id?: number;
   topic_id?: number;
   sub_topic_id?: number;
-  level: string;
-  status: string;
+  level?: string;
+  status?: string;
+  is_active?: boolean;
   audience?: string;
   created_at: string;
   updated_at: string;
@@ -98,7 +99,11 @@ export default function ViewShortNotePage() {
     shortNoteApi
       .getById(id)
       .then(async (res: any) => {
-        const noteData: ShortNoteData = res.data || res;
+        const rawNote: ShortNoteData = res.data || res;
+        const noteData: ShortNoteData = {
+          ...rawNote,
+          level: rawNote.sub_topic_id ? "sub_topic" : rawNote.topic_id ? "topic" : rawNote.chapter_id ? "chapter" : "course",
+        };
         setNote(noteData);
 
         // Load related attachments when there's a course
@@ -164,16 +169,14 @@ export default function ViewShortNotePage() {
               {safeRender(note.title)}
             </h1>
             <Badge
-              variant={note.status === "published" ? "default" : "secondary"}
+              variant={note.is_active === false ? "secondary" : "default"}
               className={
-                note.status === "published"
-                  ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
-                  : note.status === "draft"
-                  ? ""
-                  : "text-slate-500"
+                note.is_active === false
+                  ? "text-slate-500"
+                  : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
               }
             >
-              {note.status}
+              {note.is_active === false ? "Inactive" : "Published"}
             </Badge>
           </div>
           {note.description && (
@@ -300,7 +303,7 @@ export default function ViewShortNotePage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Paperclip className="h-4 w-4 text-slate-500" />
-                Related Attachments
+                Other Resources at This Location
               </CardTitle>
               <CardDescription>
                 Other files or links at this curriculum location.
