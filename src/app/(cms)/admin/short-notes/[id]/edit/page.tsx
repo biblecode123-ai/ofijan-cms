@@ -378,7 +378,7 @@ export default function EditShortNotePage() {
         if (att.file) attFormData.append("file", att.file);
         if (att.url.trim()) attFormData.append("material_url", att.url.trim());
         if (att.type === "youtube_link" && !att.url.trim()) throw new Error("A YouTube URL is required for each YouTube resource.");
-        if (att.type !== "youtube_link" && !att.file) throw new Error("Upload a file for each non-YouTube resource.");
+        if (att.type !== "youtube_link" && !att.file && !att.url.trim()) throw new Error("Provide a file or URL for each resource.");
         await shortNoteApi.createAttachment(attFormData);
       }
 
