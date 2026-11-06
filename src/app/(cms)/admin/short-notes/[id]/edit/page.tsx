@@ -62,8 +62,8 @@ interface ShortNoteData {
   topic_id?: number;
   sub_topic_id?: number;
   level: string;
-  status: string;
-  audience?: string;
+  is_active?: boolean;
+  parent_material_id?: number | null;
   created_at: string;
   updated_at: string;
   department?: { id: number; name: string } | null;
@@ -127,8 +127,7 @@ export default function EditShortNotePage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
-  const [status, setStatus] = useState("published");
-  const [audience, setAudience] = useState("public");
+  const [isActive, setIsActive] = useState(true);
 
   // The note's own payload (file or link). Backend: PUT /study-materials/{id}
   const [payloadType, setPayloadType] = useState("");
@@ -145,22 +144,10 @@ export default function EditShortNotePage() {
   }, [id]);
 
   const loadAttachments = async (noteData: ShortNoteData) => {
-    if (!noteData.course_id) {
-      setAttachments([]);
-      return;
-    }
     try {
-      const res = await shortNoteApi.getAttachments(noteData.course_id);
+      const res = await shortNoteApi.getAttachments(noteData.id);
       const all = extractArray(res) as (ShortNoteAttachment & { type?: string })[];
-      // The API returns all short notes for the course. Keep only sibling
-      // assets attached to the exact same curriculum node.
-      const scoped = all.filter((a) => {
-        if (a.id === noteData.id) return false;
-        if ((a.chapter_id ?? null) !== (noteData.chapter_id ?? null)) return false;
-        if ((a.topic_id ?? null) !== (noteData.topic_id ?? null)) return false;
-        if ((a.sub_topic_id ?? null) !== (noteData.sub_topic_id ?? null)) return false;
-        return true;
-      });
+      // The backend returns only resources explicitly attached to this note.\n      const scoped = all.filter((a) => a.id !== noteData.id);
       setAttachments(
         scoped.map((a) => ({
           ...a,
@@ -189,9 +176,9 @@ export default function EditShortNotePage() {
       setTitle(noteData.title || "");
       setDescription(noteData.description || "");
       setContent(noteData.content || "");
-      setLevel(noteData.level || "course");
-      setStatus(noteData.status || "published");
-      setAudience(noteData.audience || "public");
+      const resolvedLevel = noteData.sub_topic_id ? "sub_topic" : noteData.topic_id ? "topic" : noteData.chapter_id ? "chapter" : "course";
+      setLevel(resolvedLevel);
+      setIsActive(noteData.is_active !== false);
       setPayloadType(noteData.material_type || "");
       setPayloadUrl(noteData.material_url || "");
       setSelectedDeptId(noteData.department_id?.toString() || "");
@@ -354,9 +341,7 @@ export default function EditShortNotePage() {
       formData.append("title", title.trim());
       formData.append("description", description);
       formData.append("content", content);
-      formData.append("level", level);
-      formData.append("status", status);
-      formData.append("audience", audience);
+      formData.append("is_active", isActive ? "1" : "0");
       if (selectedDeptId) formData.append("department_id", selectedDeptId);
       if (selectedCourseId) formData.append("course_id", selectedCourseId);
       if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
@@ -380,20 +365,20 @@ export default function EditShortNotePage() {
       }
 
       for (const att of newAttachments) {
-        if (!att.file) continue; // Backend requires a file upload
         const attFormData = new FormData();
         attFormData.append("type", "short_note");
         attFormData.append("title", att.title.trim() || title.trim());
-        attFormData.append("level", level);
-        attFormData.append("status", status);
+        attFormData.append("parent_material_id", String(id));
         if (selectedDeptId) attFormData.append("department_id", selectedDeptId);
         if (selectedCourseId) attFormData.append("course_id", selectedCourseId);
         if (selectedChapterId) attFormData.append("chapter_id", selectedChapterId);
         if (selectedTopicId) attFormData.append("topic_id", selectedTopicId);
         if (selectedSubTopicId) attFormData.append("sub_topic_id", selectedSubTopicId);
         if (att.type) attFormData.append("material_type", att.type);
-        attFormData.append("file", att.file);
+        if (att.file) attFormData.append("file", att.file);
         if (att.url.trim()) attFormData.append("material_url", att.url.trim());
+        if (att.type === "youtube_link" && !att.url.trim()) throw new Error("A YouTube URL is required for each YouTube resource.");
+        if (att.type !== "youtube_link" && !att.file) throw new Error("Upload a file for each non-YouTube resource.");
         await shortNoteApi.createAttachment(attFormData);
       }
 
@@ -598,34 +583,17 @@ export default function EditShortNotePage() {
                 placeholder="Edit the actual lesson students will read."
               />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>Status</Label>
-                <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="published">Published</SelectItem>
-                    <SelectItem value="draft">Draft</SelectItem>
-                    <SelectItem value="archived">Archived</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>Audience</Label>
-                <Select value={audience} onValueChange={setAudience}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="public">Public</SelectItem>
-                    <SelectItem value="premium">Premium</SelectItem>
-                    <SelectItem value="tutorial">Tutorial</SelectItem>
-                    <SelectItem value="specific">Specific Students</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="grid gap-2 max-w-xs">
+              <Label>Availability</Label>
+              <Select value={isActive ? "active" : "inactive"} onValueChange={(value) => setIsActive(value === "active")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">Active — visible in the CMS/API</SelectItem>
+                  <SelectItem value="inactive">Inactive — hidden from public lists</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </CardContent>
         </Card>
