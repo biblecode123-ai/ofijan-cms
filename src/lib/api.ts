@@ -5134,8 +5134,9 @@ export const shortNoteApi = {
   },
   delete: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
   /**
-   * Related attachments: short_note materials sharing the note's curriculum
-   * target (backend filters by type + course; caller narrows to chapter).
+   * Attached resources: short_note materials linked by parent_material_id.
+   * This deliberately avoids treating unrelated notes at the same curriculum
+   * location as attachments.
    */
   getAttachments: (parentId: number) =>
     fetchApi<any>(`/study-materials/short-notes?parent_material_id=${parentId}&per_page=100&include_inactive=1`),
