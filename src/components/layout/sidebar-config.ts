@@ -19,7 +19,6 @@ import {
   Layers,
   Calendar,
   BookMarked,
-  ShieldAlert,
   Brain,
   Upload,
   History,
@@ -126,11 +125,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Study Management",
         items: [
           { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
-          {
-            title: "Short Notes",
-            href: "/admin/short-notes",
-            icon: BookMarked,
-          },
+          { title: "Short Notes", href: "/admin/short-notes", icon: BookMarked },
         ],
       },
     ],
