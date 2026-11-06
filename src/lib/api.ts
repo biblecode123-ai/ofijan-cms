@@ -5027,11 +5027,11 @@ export interface SubTopic {
 
 export const curriculumApi = {
   getCurriculum: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}`),
-  getCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
-  getChapters: (courseId: number) => fetchApi<any>(`/chapters/course/${courseId}`),
-  getChapterTopics: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
-  getSubTopics: (topicId: number) => fetchApi<any>(`/subtopics/topic/${topicId}`),
-  departmentCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
+  getCourses: (departmentId: number) => fetchApi<any>(`/curriculum/department/${departmentId}/courses`),
+  getChapters: (courseId: number) => fetchApi<any>(`/curriculum/chapters/course/${courseId}`),
+  getChapterTopics: (chapterId: number) => fetchApi<any>(`/curriculum/topics/chapter/${chapterId}`),
+  getSubTopics: (topicId: number) => fetchApi<any>(`/curriculum/subtopics/topic/${topicId}`),
+  departmentCourses: (departmentId: number) => fetchApi<any>(`/curriculum/department/${departmentId}/courses`),
   createCurriculum: (data: any) => fetchApi<any>("/curriculums", { method: "POST", body: JSON.stringify(data) }),
   createCourse: (data: any) => fetchApi<any>("/courses", { method: "POST", body: JSON.stringify(data) }),
   updateCourse: (id: number, data: any) => fetchApi<any>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
