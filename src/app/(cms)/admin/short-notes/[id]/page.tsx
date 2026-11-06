@@ -19,7 +19,6 @@ import {
   Image,
   Youtube,
   Calendar,
-  Users,
   Layers,
   Paperclip,
   BookOpen,
