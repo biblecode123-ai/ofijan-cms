@@ -282,8 +282,15 @@ export default function CreateShortNotePage() {
     if (!selectedDeptId) newErrors.department_id = "Department is required";
     if (!selectedCourseId) newErrors.course_id = "Course is required";
     if (!title.trim()) newErrors.title = "Title is required";
-    if (level === "topic" && !selectedTopicId) newErrors.topic_id = "Topic is required for topic-level notes";
-    if (level === "sub_topic" && !selectedSubTopicId) newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
+    if (["chapter", "topic", "sub_topic"].includes(level) && !selectedChapterId) {
+      newErrors.chapter_id = "Chapter is required for this note level";
+    }
+    if (["topic", "sub_topic"].includes(level) && !selectedTopicId) {
+      newErrors.topic_id = "Topic is required for this note level";
+    }
+    if (level === "sub_topic" && (!selectedSubTopicId || selectedSubTopicId === "none")) {
+      newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
+    }
     if (assets.length === 0) {
       newErrors.assets = "At least one asset with a file is required";
     } else {
@@ -302,6 +309,7 @@ export default function CreateShortNotePage() {
       toast.error("Please fix the form errors.");
       return;
     }
+    let created = 0;
     try {
       setIsSubmitting(true);
       // The backend stores one study_material per uploaded payload (audit:
@@ -323,7 +331,6 @@ export default function CreateShortNotePage() {
       if (selectedSubTopicId && selectedSubTopicId !== "none") baseFields.push(["sub_topic_id", selectedSubTopicId]);
       audienceUserIds.forEach((id) => baseFields.push(["audience_user_ids[]", String(id)]));
 
-      let created = 0;
       for (const asset of assets) {
         if (!asset.file) continue; // Backend requires a file upload
         const formData = new FormData();
@@ -345,7 +352,12 @@ export default function CreateShortNotePage() {
       toast.success(created > 1 ? `${created} short notes created successfully!` : "Short note created successfully!");
       router.push("/admin/short-notes");
     } catch (err: any) {
-      toast.error(err.message || "Failed to create short note");
+      const message = err?.message || "Failed to create short note";
+      toast.error(
+        created > 0
+          ? `${created} note record(s) were created before the next upload failed: ${message}. Check the notes list before retrying to avoid duplicates.`
+          : message
+      );
     } finally {
       setIsSubmitting(false);
     }
