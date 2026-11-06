@@ -115,9 +115,8 @@ export default function ViewShortNotePage() {
                 material_type: a.material_type || a.type,
               }))
             );
-          } catch {
-            setAttachments([]);
-          }
+        } catch {
+          setAttachments([]);
         }
       })
       .catch(() => {
