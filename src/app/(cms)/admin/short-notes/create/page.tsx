@@ -24,7 +24,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
-import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { BlockEditor } from "@/components/short-notes/editor/BlockEditor";
+import { Block } from "@/components/short-notes/editor/types";
 import {
   ArrowLeft,
   Bookmark,
@@ -118,9 +119,7 @@ export default function CreateShortNotePage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [content, setContent] = useState("");
-
-  const [assets, setAssets] = useState<AssetEntry[]>([]);
+  const [blocks, setBlocks] = useState<Block[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -281,15 +280,8 @@ export default function CreateShortNotePage() {
     if (level === "sub_topic" && (!selectedSubTopicId || selectedSubTopicId === "none")) {
       newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
     }
-    if (assets.length === 0) {
-      newErrors.assets = "Add at least one file or YouTube resource.";
-    } else {
-      const invalidAssets = assets.filter((asset) =>
-        asset.type === "youtube_link" ? !asset.url.trim() : (!asset.file && !asset.url.trim())
-      );
-      if (invalidAssets.length > 0) {
-        newErrors.assets = "Provide a file or external URL for each resource, or a valid YouTube URL for a YouTube resource.";
-      }
+    if (blocks.length === 0) {
+      newErrors.blocks = "Add at least one content block.";
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -301,58 +293,30 @@ export default function CreateShortNotePage() {
       toast.error("Please fix the form errors.");
       return;
     }
-    let created = 0;
     try {
       setIsSubmitting(true);
-      // The backend stores one study_material per uploaded payload (audit:
-      // StudyMaterialController + materialService contract). Multiple assets
-      // create multiple short_note materials sharing the same curriculum
-      // target — never a fabricated multi-asset table.
-      const baseFields: Array<[string, string]> = [
-        ["title", title.trim()],
-        ["description", description],
-        ["type", "short_note"],
-        ["department_id", selectedDeptId],
-        ["course_id", selectedCourseId],
-      ];
-      if (selectedChapterId) baseFields.push(["chapter_id", selectedChapterId]);
-      if (selectedTopicId) baseFields.push(["topic_id", selectedTopicId]);
-      if (selectedSubTopicId && selectedSubTopicId !== "none") baseFields.push(["sub_topic_id", selectedSubTopicId]);
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("description", description);
+      formData.append("type", "short_note");
+      formData.append("department_id", selectedDeptId);
+      formData.append("course_id", selectedCourseId);
+      formData.append("is_active", "1");
+      
+      if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
+      if (selectedTopicId) formData.append("topic_id", selectedTopicId);
+      if (selectedSubTopicId && selectedSubTopicId !== "none") formData.append("sub_topic_id", selectedSubTopicId);
 
-      let parentMaterialId: number | null = null;
-      for (const [assetIndex, asset] of assets.entries()) {
-        const formData = new FormData();
-        baseFields.forEach(([k, v]) => formData.append(k, v));
-        if (assetIndex === 0 && content.trim()) formData.append("content", content);
-        const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${assetIndex + 1})`);
-        formData.append("material_type", asset.type);
-        formData.append("is_active", "1");
-        if (assetIndex > 0) {
-          if (!parentMaterialId) throw new Error("The first resource was created but its ID was not returned; remaining resources were not attached.");
-          formData.append("parent_material_id", String(parentMaterialId));
-        }
-        if (asset.file) formData.append("file", asset.file);
-        if (asset.url.trim()) formData.append("material_url", asset.url.trim());
-        if (assetTitle !== title.trim()) formData.append("title", assetTitle);
+      // Send structured blocks as a JSON string
+      formData.append("content", JSON.stringify({ blocks, schema_version: "1.0" }));
 
-        const createdResource = await shortNoteApi.create(formData);
-        const createdId = Number(createdResource?.id ?? createdResource?.data?.id);
-        if (assetIndex === 0 && Number.isInteger(createdId) && createdId > 0) parentMaterialId = createdId;
-        created++;
-      }
+      await shortNoteApi.create(formData);
 
-      if (created === 0) {
-        throw new Error("No resource was created. Add a file or a YouTube URL.");
-      }
-      toast.success(created > 1 ? `${created} short notes created successfully!` : "Short note created successfully!");
+      toast.success("Short note created successfully!");
       router.push("/admin/short-notes");
     } catch (err: any) {
       const message = err?.message || "Failed to create short note";
-      toast.error(
-        created > 0
-          ? `${created} note record(s) were created before the next upload failed: ${message}. Check the notes list before retrying to avoid duplicates.`
-          : message
-      );
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -565,152 +529,16 @@ export default function CreateShortNotePage() {
               {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="desc">Description</Label>
-              <Textarea
-                id="desc"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Brief description of the content..."
-                className="resize-none h-20"
-              />
-              <p className="text-xs text-slate-500">A short summary shown in note listings.</p>
+              <Label>Lesson Content</Label>
+              <BlockEditor initialBlocks={blocks} onChange={setBlocks} />
+              <p className="text-xs text-slate-500">Compose your lesson using structured content blocks.</p>
             </div>
-            <div className="grid gap-2">
-              <Label>Learning Content</Label>
-              <RichTextEditor
-                value={content}
-                onChange={setContent}
-                ariaLabel="Short note learning content"
-                minHeight={320}
-                placeholder="Write the actual lesson here: explanations, examples, key concepts and revision points."
-              />
-              <p className="text-xs text-slate-500">This lesson content is stored with each uploaded resource record.</p>
-            </div>
-                </div>
-              </div>
-
-              {/* ── Assets ─────────────────────────────────────────────────── */}
-              <div className="sn-card p-6">
-                <div className="flex items-start justify-between mb-5">
-                  <div className="flex items-start gap-3">
-                    <div className="sn-accent-bar h-5 mt-0.5" />
-                    <div>
-                      <h2 className="text-base font-semibold text-slate-800">Assets</h2>
-                      <p className="text-sm text-slate-500 mt-0.5">Attach files or link to external and YouTube learning resources.</p>
-                    </div>
-                  </div>
-                  <button type="button" onClick={addAsset} className="sn-btn-ghost text-sm shrink-0">
-                    <Plus className="h-4 w-4 mr-1.5" />
-                    Add Asset
-                  </button>
-                </div>
-                <div className="space-y-4 ml-4">
-            {errors.assets && (
-              <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <p className="text-xs font-medium">{errors.assets}</p>
-              </div>
-            )}
-
-            {assets.length === 0 && (
-              <div className="text-center py-8 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl">
-                <Upload className="h-8 w-8 mx-auto mb-2 text-slate-300" />
-                <p className="text-sm">No assets added yet. Click "Add Asset" to attach files or links.</p>
-              </div>
-            )}
-
-            {assets.map((asset, idx) => (
-              <div key={idx} className="sn-asset space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="bg-white font-mono">#{idx + 1}</Badge>
-                  </div>
-                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeAsset(idx)}>
-                    <X className="h-4 w-4 text-red-500" />
-                  </Button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Type</Label>
-                    <Select value={asset.type} onValueChange={(v) => updateAsset(idx, "type", v)}>
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ASSET_TYPE_OPTIONS.map((t) => (
-                          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Title</Label>
-                    <Input
-                      value={asset.title}
-                      onChange={(e) => updateAsset(idx, "title", e.target.value)}
-                      placeholder="Asset title"
-                      className="h-9"
-                    />
-                  </div>
-                </div>
-
-                {asset.type === "youtube_link" ? (
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">YouTube URL</Label>
-                    <div className="flex items-center gap-2">
-                      <Youtube className="h-4 w-4 text-red-500 shrink-0" />
-                      <Input
-                        value={asset.url}
-                        onChange={(e) => updateAsset(idx, "url", e.target.value)}
-                        placeholder="https://youtube.com/watch?v=..."
-                        className="h-9"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">
-                      {asset.type === "video" ? "Video File" : asset.type === "image" ? "Image File" : "File"}
-                    </Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="file"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0] || null;
-                          updateAsset(idx, "file", file);
-                        }}
-                        accept={
-                          asset.type === "pdf" ? ".pdf" :
-                          asset.type === "docx" ? ".doc,.docx" :
-                          asset.type === "image" ? ".jpg,.jpeg,.png,.gif,.webp" :
-                          asset.type === "video" ? ".mp4,.webm,.avi" : undefined
-                        }
-                        className="h-9 text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2"
-                      />
-                      <div className="flex items-center gap-1 shrink-0">
-                        <LinkIcon className="h-3.5 w-3.5 text-slate-400" />
-                        <Input
-                          value={asset.url}
-                          onChange={(e) => updateAsset(idx, "url", e.target.value)}
-                          placeholder="Or URL..."
-                          className="h-9 w-32 text-xs"
-                        />
-                      </div>
-                    </div>
-                    {asset.file && (
-                      <p className="text-xs text-slate-500">{asset.file.name} ({(asset.file.size / 1024 / 1024).toFixed(2)} MB)</p>
-                    )}
-                  </div>
-                )}
-
-              </div>
-            ))}
                 </div>
               </div>
 
               {/* ── Actions ─────────────────────────────────────────────────── */}
               <div className="flex items-center justify-end gap-3 pt-2">
+
                 <button type="button" className="sn-btn-ghost" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
                   Cancel
                 </button>
