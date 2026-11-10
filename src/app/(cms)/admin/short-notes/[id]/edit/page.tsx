@@ -23,7 +23,9 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { BlockEditor } from "@/components/short-notes/editor/BlockEditor";
+import { Block } from "@/components/short-notes/editor/types";
+import { htmlToBlocks, parseShortNoteBlocks, serializeBlocks } from "@/components/short-notes/content";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -126,7 +128,7 @@ export default function EditShortNotePage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [content, setContent] = useState("");
+  const [blocks, setBlocks] = useState<Block[]>([]);
   const [isActive, setIsActive] = useState(true);
 
   // The note's own payload (file or link). Backend: PUT /study-materials/{id}
@@ -176,7 +178,7 @@ export default function EditShortNotePage() {
       setNote(noteData);
       setTitle(noteData.title || "");
       setDescription(noteData.description || "");
-      setContent(noteData.content || "");
+      setBlocks(parseShortNoteBlocks(noteData.content) ?? htmlToBlocks(noteData.content));
       const resolvedLevel = noteData.sub_topic_id ? "sub_topic" : noteData.topic_id ? "topic" : noteData.chapter_id ? "chapter" : "course";
       setLevel(resolvedLevel);
       setIsActive(noteData.is_active !== false);
@@ -341,7 +343,7 @@ export default function EditShortNotePage() {
       const formData = new FormData();
       formData.append("title", title.trim());
       formData.append("description", description);
-      formData.append("content", content);
+      formData.append("content", serializeBlocks(blocks));
       formData.append("is_active", isActive ? "1" : "0");
       // Send empty values too so the backend can clear stale curriculum links
       // when a note is moved from a deeper level to a parent level.
@@ -578,13 +580,7 @@ export default function EditShortNotePage() {
             </div>
             <div className="grid gap-2">
               <Label>Learning Content</Label>
-              <RichTextEditor
-                value={content}
-                onChange={setContent}
-                ariaLabel="Short note learning content"
-                minHeight={320}
-                placeholder="Edit the actual lesson students will read."
-              />
+              <BlockEditor initialBlocks={blocks} onChange={setBlocks} />
             </div>
             <div className="grid gap-2 max-w-xs">
               <Label>Availability</Label>

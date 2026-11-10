@@ -14,33 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
 import { BlockEditor } from "@/components/short-notes/editor/BlockEditor";
 import { Block } from "@/components/short-notes/editor/types";
-import {
-  ArrowLeft,
-  Bookmark,
-  Loader2,
-  Plus,
-  X,
-  Upload,
-  Link as LinkIcon,
-  FileText,
-  Video,
-  Image,
-  Youtube,
-  Check,
-  AlertCircle,
-} from "lucide-react";
+import { ArrowLeft, Check, Loader2 } from "lucide-react";
 
 interface Department { id: number; name: string; }
 interface Course { id: number; name: string; code?: string; }
@@ -63,22 +41,6 @@ const LEVEL_OPTIONS = [
   { value: "topic", label: "Topic" },
   { value: "sub_topic", label: "Sub Topic" },
 ];
-
-const ASSET_TYPE_OPTIONS = [
-  { value: "pdf", label: "PDF", icon: FileText },
-  { value: "docx", label: "DOCX", icon: FileText },
-  { value: "image", label: "Image", icon: Image },
-  { value: "video", label: "Video", icon: Video },
-  { value: "youtube_link", label: "YouTube Link", icon: Youtube },
-];
-
-interface AssetEntry {
-  id?: number;
-  type: string;
-  title: string;
-  file: File | null;
-  url: string;
-}
 
 // ─── Proxy fetch helpers ──────────────────────────────────────────────────────
 
@@ -243,25 +205,6 @@ export default function CreateShortNotePage() {
     setSelectedSubTopicId("");
     setSubTopics([]);
     if (value) loadSubTopics(value);
-  };
-
-  // ── Asset management ────────────────────────────────────────────────────────
-
-  const addAsset = () => {
-    setAssets((prev) => [
-      ...prev,
-      { type: "pdf", title: "", file: null, url: "" },
-    ]);
-  };
-
-  const removeAsset = (index: number) => {
-    setAssets((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const updateAsset = (index: number, field: keyof AssetEntry, value: any) => {
-    setAssets((prev) =>
-      prev.map((a, i) => (i === index ? { ...a, [field]: value } : a))
-    );
   };
 
   // ── Validation & submit ─────────────────────────────────────────────────────
@@ -529,8 +472,25 @@ export default function CreateShortNotePage() {
               {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Optional summary shown in listings."
+                rows={3}
+              />
+            </div>
+            <div className="grid gap-2">
               <Label>Lesson Content</Label>
-              <BlockEditor initialBlocks={blocks} onChange={setBlocks} />
+              <BlockEditor
+                initialBlocks={blocks}
+                onChange={(next) => {
+                  setBlocks(next);
+                  if (errors.blocks) setErrors((prev) => ({ ...prev, blocks: "" }));
+                }}
+              />
+              {errors.blocks && <p className="text-xs text-destructive">{errors.blocks}</p>}
               <p className="text-xs text-slate-500">Compose your lesson using structured content blocks.</p>
             </div>
                 </div>

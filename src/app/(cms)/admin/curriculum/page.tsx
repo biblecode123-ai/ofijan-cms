@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi } from "@/lib/api";
+import Link from "next/link";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi, curriculumApi, getToken } from "@/lib/api";
 import type { ExamCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,8 @@ import {
   Sparkles,
   Tag,
   X,
+  Upload,
+  Download,
 } from "lucide-react";
 
 // ─── Constants ──────────────────────────────────────────
@@ -166,7 +169,6 @@ const COURSE_STATUS_STYLES: Record<string, string> = {
   draft: "bg-stone-100/60 text-[#57534E] border-stone-200",
 };
 
-// ─── Sub-components ────────────────────────────────────
 
 function SkeletonTable({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
@@ -210,11 +212,48 @@ export default function CurriculumPage() {
   const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [clientPage, setClientPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
+
+  const exportData = (data: any, filename: string) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportDepartment = async (dept: any) => {
+    try {
+      setLoading(true);
+      const data = await curriculumApi.exportDepartment(dept.id);
+      exportData(data, `${dept.name.toLowerCase().replace(/\s+/g, '-')}-curriculum.json`);
+      toast.success("Department exported");
+    } catch (e) {
+      toast.error("Export failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleExportAll = async () => {
+    try {
+      setLoading(true);
+      const data = await curriculumApi.exportAll();
+      exportData(data, `ofijan-all-departments-curriculum.json`);
+      toast.success("All departments exported");
+    } catch (e) {
+      toast.error("Export failed");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const canBrowse = true;
 
@@ -222,7 +261,43 @@ export default function CurriculumPage() {
 
   const [dialog, setDialog] = useState<CrudDialog>({ open: false, mode: "create", level: "department" });
   const [form, setForm] = useState<Record<string, any>>({});
-  const [clientPage, setClientPage] = useState(1);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importValidation, setImportValidation] = useState<any>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+
+  const handleImportValidate = async (file: File) => {
+    setImportLoading(true);
+    try {
+        const text = await file.text();
+        const json = JSON.parse(text);
+        const report = await curriculumApi.validateImport(json);
+        setImportValidation(report);
+        setImportFile(file);
+    } catch (e) {
+        toast.error("Invalid JSON file");
+    } finally {
+        setImportLoading(false);
+    }
+  };
+
+  const handleImportExecute = async () => {
+    if (!importFile || !importValidation) return;
+    setImportLoading(true);
+    try {
+        const text = await importFile.text();
+        const json = JSON.parse(text);
+        await curriculumApi.import(json, 'create');
+        toast.success("Import successful");
+        setImportDialogOpen(false);
+        fetchItems(level, currentParentId, 1);
+    } catch (e) {
+        toast.error("Import failed");
+    } finally {
+        setImportLoading(false);
+    }
+  };
+
 
   // Backfilled course counts for departments whose list payload omits
   // `courses_count`/`total_courses`, so "No courses" labels are accurate.
@@ -528,7 +603,7 @@ export default function CurriculumPage() {
           { header: "Description", headClassName: "hidden lg:table-cell" },
           { header: "Courses", headClassName: "" },
           { header: "Status", headClassName: "" },
-          { header: "", headClassName: "text-right pr-6" },
+          { header: "Actions", headClassName: "text-right pr-6" },
         ];
       case "course":
         return [
@@ -634,7 +709,19 @@ export default function CurriculumPage() {
                 <span className="text-xs text-[#A8A29E]">Inactive</span>
               )}
             </TableCell>
-            <TableCell className="text-right pr-6">
+            <TableCell className="text-right pr-6 flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-lg text-xs font-bold"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleExportDepartment(item);
+                }}
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Export
+              </Button>
               <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
             </TableCell>
           </>
@@ -834,7 +921,8 @@ export default function CurriculumPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 flex-wrap">
+              <div className="flex items-center gap-3 flex-wrap">
+
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/50 pointer-events-none" />
                     <Input
@@ -863,6 +951,26 @@ export default function CurriculumPage() {
                   )}
                 </div>
               </div>
+            </div>
+
+            {/* ── Action buttons ────────────────────────── */}
+            <div className="flex items-center gap-3 mt-4">
+              <Button
+                variant="outline"
+                className="h-10 rounded-xl bg-white border-stone-200 text-[#57534E] hover:bg-stone-50 font-bold"
+                onClick={() => setImportDialogOpen(true)}
+              >
+                <Upload className="mr-2 h-4 w-4" />
+                Import Curriculum
+              </Button>
+              <Button
+                variant="outline"
+                className="h-10 rounded-xl bg-white border-stone-200 text-[#57534E] hover:bg-stone-50 font-bold"
+                onClick={handleExportAll}
+              >
+                <Download className="mr-2 h-4 w-4" />
+                Export All Departments
+              </Button>
             </div>
 
             {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
@@ -899,6 +1007,8 @@ export default function CurriculumPage() {
                 })}
               </div>
             </div>
+
+
 
             {/* ── Exam Category tabs (department level) ── */}
             {level === "department" && examCategories.length > 0 && (
@@ -1113,7 +1223,24 @@ export default function CurriculumPage() {
         )}
       </div>
 
-      {/* ─── Create/Edit Dialog ────────────────────────── */}
+      {/* ─── Import Dialog ────────────────────────── */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Import Curriculum</DialogTitle>
+                <DialogDescription>Select a JSON file to import curriculum data.</DialogDescription>
+            </DialogHeader>
+            <Input type="file" accept=".json" onChange={(e) => e.target.files?.[0] && handleImportValidate(e.target.files[0])} />
+            {importLoading && <p>Validating...</p>}
+            {importValidation && (
+                <div>
+                    <p>Validation successful. Items to import: {importValidation.created?.courses ?? 0} courses</p>
+                    <Button onClick={handleImportExecute}>Confirm Import</Button>
+                </div>
+            )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog
         open={dialog.open}
         onOpenChange={(open) => !open && setDialog({ open: false, mode: "create", level: "department" })}

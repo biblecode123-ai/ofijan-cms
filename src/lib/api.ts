@@ -1456,6 +1456,58 @@ export const subtopicApi = {
   delete: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
 };
 
+// ============ CURRICULUM IMPORT / EXPORT ============
+
+export interface CurriculumValidationMessage {
+  path: string;
+  message: string;
+}
+
+export interface CurriculumDuplicate {
+  path: string;
+  level: "course" | "chapter" | "topic" | "subtopic" | string;
+  name: string;
+  existing_id: number;
+  match: "code" | "name" | string;
+}
+
+export type CurriculumCounts = Record<"courses" | "chapters" | "topics" | "subtopics", number>;
+
+export interface CurriculumValidationReport {
+  valid: boolean;
+  schema_version: string | null;
+  totals: CurriculumCounts;
+  errors: CurriculumValidationMessage[];
+  warnings: CurriculumValidationMessage[];
+  duplicates: CurriculumDuplicate[];
+}
+
+export type CurriculumImportStrategy = "create" | "skip" | "update";
+
+export interface CurriculumImportResult {
+  success: boolean;
+  strategy: CurriculumImportStrategy;
+  created: CurriculumCounts;
+  updated: CurriculumCounts;
+  skipped: CurriculumCounts;
+}
+
+export const curriculumApi = {
+  exportAll: () => fetchApi<any>("/curriculum/export"),
+  exportCourse: (courseId: number) => fetchApi<any>(`/curriculum/export/${courseId}`),
+  exportDepartment: (departmentId: number) => fetchApi<any>(`/curriculum/export/department/${departmentId}`),
+  validateImport: (payload: unknown) =>
+    fetchApi<CurriculumValidationReport>("/curriculum/import/validate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  import: (payload: unknown, strategy: CurriculumImportStrategy) =>
+    fetchApi<CurriculumImportResult>(`/curriculum/import?strategy=${strategy}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
 export const milestoneApi = {
   getAll: async (): Promise<Milestone[]> => {
     // No client-side fake fallback: backend failures must surface so they are
@@ -4993,60 +5045,6 @@ export const intelligenceApi = {
     }),
 };
 
-
-export interface Curriculum {
-  id: number;
-  department_id: number;
-  name: string;
-  description?: string;
-  academic_year?: string;
-  version?: string;
-  is_active?: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CurriculumTopic {
-  id: number;
-  chapter_id: number;
-  name: string;
-  description?: string;
-  order_index: number;
-  is_active?: boolean;
-  sub_topics_count?: number;
-}
-
-export interface SubTopic {
-  id: number;
-  topic_id: number;
-  name: string;
-  description?: string;
-  order_index: number;
-  is_active?: boolean;
-}
-
-export const curriculumApi = {
-  getCurriculum: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}`),
-  getCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
-  getChapters: (courseId: number) => fetchApi<any>(`/chapters/course/${courseId}`),
-  getChapterTopics: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
-  getSubTopics: (topicId: number) => fetchApi<any>(`/subtopics/topic/${topicId}`),
-  departmentCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
-  createCurriculum: (data: any) => fetchApi<any>("/curriculums", { method: "POST", body: JSON.stringify(data) }),
-  createCourse: (data: any) => fetchApi<any>("/courses", { method: "POST", body: JSON.stringify(data) }),
-  updateCourse: (id: number, data: any) => fetchApi<any>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteCourse: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
-  createChapter: (data: any) => fetchApi<any>("/chapters", { method: "POST", body: JSON.stringify(data) }),
-  updateChapter: (id: number, data: any) => fetchApi<any>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteChapter: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
-  createTopic: (data: any) => fetchApi<any>("/topics", { method: "POST", body: JSON.stringify(data) }),
-  updateTopic: (id: number, data: any) => fetchApi<any>(`/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteTopic: (id: number) => fetchApi<void>(`/topics/${id}`, { method: "DELETE" }),
-  createSubTopic: (data: any) => fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
-  updateSubTopic: (id: number, data: any) => fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteSubTopic: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
-};
-
 // ============ SHORT NOTES API ============
 
 /**
@@ -5094,7 +5092,7 @@ export const shortNoteApi = {
   getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
   create: (data: FormData) => {
     const token = getToken();
-    return fetch(`${API_URL}/study-materials/upload`, {
+    return fetch(`${API_URL}/study-materials`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -5142,7 +5140,7 @@ export const shortNoteApi = {
     fetchApi<any>(`/study-materials/short-notes?parent_material_id=${parentId}&per_page=100&include_inactive=1`),
   createAttachment: (data: FormData) => {
     const token = getToken();
-    return fetch(`${API_URL}/study-materials/upload`, {
+    return fetch(`${API_URL}/study-materials`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

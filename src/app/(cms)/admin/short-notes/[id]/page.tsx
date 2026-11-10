@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { safeRender } from "@/lib/utils/safe-render";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
-import { SafeHTML } from "@/components/ui/safe-html";
+import { ShortNoteContent } from "@/components/short-notes/view/BlockRenderer";
 
 interface ShortNoteData {
   id: number;
@@ -177,10 +177,7 @@ export default function ViewShortNotePage() {
                 <CardDescription>The lesson content for this Short Note.</CardDescription>
               </CardHeader>
               <CardContent>
-                <SafeHTML
-                  html={note.content}
-                  className="prose prose-sm max-w-none dark:prose-invert"
-                />
+                <ShortNoteContent content={note.content} />
               </CardContent>
             </Card>
           )}
