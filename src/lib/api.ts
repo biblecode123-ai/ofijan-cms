@@ -2074,8 +2074,12 @@ export interface PublicExam {
   category_id: number;
   category_name?: string;
   category?: ExamCategory;
-  department_id?: number;
-  department_name?: string;
+  academic_year?: string | null;
+  department_id?: number | null;
+  department_name?: string | null;
+  department?: { id: number; name: string } | null;
+  course_id?: number | null;
+  course?: { id: number; name: string } | null;
   has_password?: boolean;
   total_time: number;
   total_questions?: number;
