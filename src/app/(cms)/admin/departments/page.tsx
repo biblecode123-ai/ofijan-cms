@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/table";
 import { EditExamDialog } from "@/components/admin/EditExamDialog";
 import { toast } from "sonner";
-import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink } from "lucide-react";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download } from "lucide-react";
 import { departmentApi, collegeApi, categoryApi, examApi, questionApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { buildQuestionStatsByExam, buildDepartmentQuestionSummaries, buildMetadataBreakdown, type QuestionStats } from "@/lib/exam-department-stats";
@@ -108,11 +108,11 @@ export default function AdminDepartmentsPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [pagination, setPagination] = useState({ page: 1, limit: 5, total: 0, totalPages: 0 });
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
 
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 5;
 
   // Selection + bulk-edit for the shared BulkSelectionBar. Bulk category
   // defaults to "keep" (unchanged) — pick a category or "None" to apply.
@@ -380,6 +380,24 @@ export default function AdminDepartmentsPage() {
       ],
     },
   ];
+
+  const handleExportDepartment = async (dept: Department) => {
+    try {
+      toast.loading(`Exporting "${dept.name}"...`, { id: `export-${dept.id}` });
+      const data = await examApi.export({ department_id: dept.id });
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const cleanName = dept.name.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+      a.download = `${cleanName}_complete_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported "${dept.name}" successfully`, { id: `export-${dept.id}` });
+    } catch (err: any) {
+      toast.error(`Failed to export "${dept.name}": ${err.message}`, { id: `export-${dept.id}` });
+    }
+  };
 
   const handleCreate = async () => {
     try {
@@ -749,7 +767,16 @@ export default function AdminDepartmentsPage() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">
-                              <Button
+                               <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => handleExportDepartment(item)}
+                                title="Export Department Exams"
+                              >
+                                <Download className="h-4 w-4" />
+                              </Button>
+                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8"
@@ -761,14 +788,14 @@ export default function AdminDepartmentsPage() {
                               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(item)}>
                                 <Edit className="h-4 w-4" />
                               </Button>
-                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
-                                <Trash2 className="h-4 w-4 text-red-500" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
+                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
+                                  <Trash2 className="h-4 w-4 text-red-500" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
 
-                        {isExpanded && (
+                          {isExpanded && (
                           <TableRow className="bg-slate-50/40 border-t-0">
                               <TableCell colSpan={11} className="px-4 sm:px-6 py-4">
                                 <div className="space-y-4">

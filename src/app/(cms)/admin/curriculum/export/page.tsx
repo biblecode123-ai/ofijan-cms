@@ -5,10 +5,11 @@ import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { courseApi, curriculumApi } from "@/lib/api";
+import { courseApi, departmentApi, curriculumApi, type Department } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
+  Building2,
   CheckCircle2,
   Download,
   FileJson,
@@ -56,15 +57,18 @@ function downloadJson(payload: unknown, filename: string) {
 
 export default function CurriculumExportPage() {
   const [courses, setCourses] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
   const [loadingCourses, setLoadingCourses] = useState(true);
-  const [busy, setBusy] = useState<"all" | "course" | null>(null);
+  const [loadingDepartments, setLoadingDepartments] = useState(true);
+  const [busy, setBusy] = useState<"all" | "course" | "department" | null>(null);
   const [lastExport, setLastExport] = useState<{ label: string; filename: string; totals: Counts } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    const load = async () => {
+    const loadCourses = async () => {
       try {
         const response: any = await courseApi.getAll({ per_page: 500 });
         const items = response?.data?.data ?? response?.data ?? response ?? [];
@@ -80,7 +84,23 @@ export default function CurriculumExportPage() {
       }
     };
 
-    void load();
+    const loadDepartments = async () => {
+      try {
+        const items = await departmentApi.getAllSimple();
+        if (!cancelled) setDepartments(Array.isArray(items) ? items : []);
+      } catch (error: any) {
+        console.error("[Curriculum Export] Failed to load departments:", error);
+        if (!cancelled) {
+          setDepartments([]);
+        }
+      } finally {
+        if (!cancelled) setLoadingDepartments(false);
+      }
+    };
+
+    void loadCourses();
+    void loadDepartments();
+
     return () => {
       cancelled = true;
     };
@@ -91,10 +111,19 @@ export default function CurriculumExportPage() {
     [courses]
   );
 
+  const sortedDepartments = useMemo(
+    () => [...departments].sort((a, b) => String(a?.name || "").localeCompare(String(b?.name || ""))),
+    [departments]
+  );
+
   const exportAll = async () => {
+    if (busy !== null) return;
     setBusy("all");
     try {
       const document = await curriculumApi.exportAll();
+      if (!document || typeof document !== "object" || (document as any).success === false) {
+        throw new Error((document as any)?.message || "Failed to export curriculum");
+      }
       const filename = `ofijan-curriculum-${new Date().toISOString().slice(0, 10)}.json`;
       downloadJson(document, filename);
       setLastExport({ label: "Whole curriculum", filename, totals: countCurriculum(document) });
@@ -107,6 +136,7 @@ export default function CurriculumExportPage() {
   };
 
   const exportSelectedCourse = async () => {
+    if (busy !== null) return;
     const courseId = Number(selectedCourseId);
     if (!courseId) {
       toast.error("Choose a course first");
@@ -116,15 +146,56 @@ export default function CurriculumExportPage() {
     setBusy("course");
     try {
       const document = await curriculumApi.exportCourse(courseId);
+      if (!document || typeof document !== "object" || (document as any).success === false) {
+        throw new Error((document as any)?.message || "Failed to export course");
+      }
       const courseName = sortedCourses.find((course) => course.id === courseId)?.name;
       const slug = String(courseName || `course-${courseId}`)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
-      const filename = `ofijan-curriculum-${slug || `course-${courseId}`}-${new Date().toISOString().slice(0, 10)}.json`;
+      const filename = `ofijan-curriculum-course-${slug || `course-${courseId}`}-${courseId}-${new Date().toISOString().slice(0, 10)}.json`;
       downloadJson(document, filename);
       setLastExport({ label: courseName || `Course #${courseId}`, filename, totals: countCurriculum(document) });
       toast.success("Course exported");
+    } catch (error: any) {
+      toast.error(error?.message || "Export failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const exportSelectedDepartment = async () => {
+    if (busy !== null) return;
+    const departmentId = Number(selectedDepartmentId);
+    if (!departmentId) {
+      toast.error("Choose a department first");
+      return;
+    }
+
+    setBusy("department");
+    try {
+      const document = await curriculumApi.exportDepartment(departmentId);
+      if (!document || typeof document !== "object" || (document as any).success === false) {
+        throw new Error((document as any)?.message || "Failed to export department");
+      }
+      const dept = sortedDepartments.find((d) => d.id === departmentId);
+      const deptName = dept?.name || `department-${departmentId}`;
+      const slug = String(deptName)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      const filename = `ofijan-curriculum-${slug}-${departmentId}-${new Date().toISOString().slice(0, 10)}.json`;
+      downloadJson(document, filename);
+
+      const totals = countCurriculum(document);
+      setLastExport({ label: deptName, filename, totals });
+
+      if (totals.courses === 0) {
+        toast.info(`Department "${deptName}" has no courses (exported empty template)`);
+      } else {
+        toast.success(`Department "${deptName}" exported`);
+      }
     } catch (error: any) {
       toast.error(error?.message || "Export failed");
     } finally {
@@ -173,6 +244,52 @@ export default function CurriculumExportPage() {
               {busy === "all" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
               Export all curriculum
             </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="mt-5 rounded-2xl border-stone-200">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-black flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-indigo-600" />
+              Export a department&apos;s curriculum
+            </CardTitle>
+            <CardDescription>
+              Export only courses belonging to the selected department with their chapters, topics and subtopics.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <select
+                value={selectedDepartmentId}
+                onChange={(event) => setSelectedDepartmentId(event.target.value)}
+                disabled={loadingDepartments || busy !== null}
+                className={cn(
+                  "h-10 w-full sm:max-w-md rounded-xl border border-stone-200 bg-white px-3 text-sm font-semibold text-census-ink",
+                  "focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:opacity-60"
+                )}
+              >
+                <option value="">{loadingDepartments ? "Loading departments..." : "Choose a department"}</option>
+                {sortedDepartments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={exportSelectedDepartment}
+                disabled={busy !== null || !selectedDepartmentId}
+                className="rounded-xl font-bold"
+              >
+                {busy === "department" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+                Export selected department
+              </Button>
+            </div>
+            {!loadingDepartments && sortedDepartments.length === 0 && (
+              <p className="text-xs text-[#A8A29E]">No departments are available to export.</p>
+            )}
           </CardContent>
         </Card>
 

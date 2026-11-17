@@ -11,6 +11,7 @@ import {
   type CurriculumCounts,
   type CurriculumImportResult,
   type CurriculumImportStrategy,
+  type CurriculumStrategyProjection,
   type CurriculumValidationReport,
 } from "@/lib/api";
 import {
@@ -51,7 +52,13 @@ const STRATEGIES: { value: CurriculumImportStrategy; title: string; description:
   },
 ];
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+function totalRecords(counts: CurriculumCounts): number {
+  return counts.courses + counts.chapters + counts.topics + counts.subtopics;
+}
+
+function projectionSummary(projection: CurriculumStrategyProjection): string {
+  return `Will create ${totalRecords(projection.created)}, update ${totalRecords(projection.updated)} and skip ${totalRecords(projection.skipped)} records`;
+}
 
 function countCurriculum(document: any): CurriculumCounts {
   const totals: CurriculumCounts = { courses: 0, chapters: 0, topics: 0, subtopics: 0 };
@@ -98,10 +105,11 @@ export default function CurriculumImportPage() {
       toast.error("Choose a .json file exported from this page.");
       return;
     }
-    if (file.size > MAX_FILE_BYTES) {
-      toast.error("That file is larger than the 5 MB import limit.");
-      return;
-    }
+    // Check file size if needed, currently no limit
+    // if (file.size > MAX_FILE_BYTES) {
+    //   toast.error("That file is larger than the 5 MB import limit.");
+    //   return;
+    // }
 
     let parsed: unknown;
     try {
@@ -230,7 +238,7 @@ export default function CurriculumImportPage() {
                 <p className="text-sm font-bold text-census-ink">
                   {fileName ?? "Drop a .json file here"}
                 </p>
-                <p className="text-xs text-[#A8A29E]">Maximum 5 MB</p>
+                <p className="text-xs text-[#A8A29E]"></p>
                 <Button
                   type="button"
                   variant="outline"
@@ -382,6 +390,11 @@ export default function CurriculumImportPage() {
                   >
                     <p className="text-sm font-bold text-census-ink">{option.title}</p>
                     <p className="text-xs text-[#78716C] mt-0.5">{option.description}</p>
+                    {report?.strategy_preview?.[option.value] && (
+                      <p className="text-[11px] font-semibold text-indigo-600 mt-1.5">
+                        {projectionSummary(report.strategy_preview[option.value])}
+                      </p>
+                    )}
                   </button>
                 ))}
               </div>

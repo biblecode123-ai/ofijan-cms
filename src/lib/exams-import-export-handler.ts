@@ -13,9 +13,15 @@ interface CleanQuestion {
   explanation?: string;
   points?: number;
   difficulty?: string;
+  bloom_level?: string;
   question_type?: string;
   topic_id?: number | null;
   topic_name?: string;
+  course_id?: number | null;
+  chapter_id?: number | null;
+  subtopic_id?: number | null;
+  order_number?: number;
+  image_url?: string | null;
   options: CleanOption[];
 }
 
@@ -27,12 +33,16 @@ interface CleanExam {
   category_name?: string;
   department_id?: number | null;
   department_name?: string;
+  course_id?: number | null;
+  curriculum_id?: number | null;
+  academic_year?: string | null;
+  exam_type?: string;
   total_time?: number;
   passing_percentage?: number;
   audience?: string;
   is_active?: boolean;
   is_premium?: boolean;
-  academic_year?: string | null;
+  instructions?: string[] | string;
   created_at?: string;
   questions: CleanQuestion[];
 }
@@ -75,9 +85,15 @@ function normalizeQuestions(rawQuestions: any[]): CleanQuestion[] {
         explanation: q.explanation || "",
         points: Number(item.points || q.points) || 1,
         difficulty: q.difficulty || "medium",
+        bloom_level: q.bloom_level || q.bloom_taxonomy,
         question_type: q.question_type || (rawOpts.length > 0 ? "multiple_choice" : "open"),
         topic_id: q.topic_id || null,
         topic_name: q.topic?.name || q.topic_name,
+        course_id: q.course_id || null,
+        chapter_id: q.chapter_id || null,
+        subtopic_id: q.subtopic_id || null,
+        order_number: q.order_number || item.order_number || 1,
+        image_url: q.image_url || q.media_url || null,
         options: normalizeOptions(rawOpts),
       };
     })
@@ -218,60 +234,115 @@ export async function handleExamExport(
     }
 
     // Fetch details & questions for each exam concurrently
-    const exportedExams: CleanExam[] = [];
+    let exportedExams: CleanExam[] = [];
 
-    await Promise.all(
-      targetIds.map(async (examId) => {
-        try {
-          // 1. Fetch exam metadata
-          const examRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, { headers });
-          if (!examRes.ok) return;
-
-          const examJson = await examRes.json().catch(() => null);
-          const rawExam = examJson?.data || examJson;
-          if (!rawExam || !rawExam.id) return;
-
-          // 2. Fetch questions for exam
-          let questions: CleanQuestion[] = [];
-          const qRes = await fetch(`${baseApi}/api/v1/exams/${examId}/questions`, { headers });
-          if (qRes.ok) {
-            const qJson = await qRes.json().catch(() => null);
-            const rawList =
-              qJson?.data?.exam_questions ||
-              qJson?.data?.questions ||
-              qJson?.exam_questions ||
-              qJson?.questions ||
-              (Array.isArray(qJson?.data) ? qJson.data : Array.isArray(qJson) ? qJson : []);
-            questions = normalizeQuestions(rawList);
-          }
-
-          // Fallback if exam metadata already included questions
-          if (questions.length === 0 && (rawExam.exam_questions || rawExam.questions)) {
-            questions = normalizeQuestions(rawExam.exam_questions || rawExam.questions);
-          }
-
-          exportedExams.push({
-            id: rawExam.id,
-            exam_title: rawExam.exam_title || `Exam #${rawExam.id}`,
-            description: rawExam.description || "",
-            category_id: rawExam.category_id,
-            category_name: rawExam.category?.name || rawExam.category?.category_name,
-            department_id: rawExam.department_id,
-            department_name: rawExam.department?.name,
-            total_time: rawExam.total_time,
-            passing_percentage: rawExam.passing_percentage,
-            audience: rawExam.audience || (rawExam.is_premium ? "premium" : "public"),
-            is_active: Boolean(rawExam.is_active),
-            is_premium: Boolean(rawExam.is_premium),
-            academic_year: rawExam.academic_year || null,
-            created_at: rawExam.created_at,
-            questions,
+    // Try using the optimized export endpoint first
+    try {
+      const qs = departmentId 
+        ? `?department_id=${departmentId}`
+        : (targetIds.length > 0 ? `?${targetIds.map(id => `exam_ids[]=${id}`).join('&')}` : '');
+      
+      if (qs) {
+        const exportRes = await fetch(`${baseApi}/api/v1/exams/export${qs}`, { headers });
+        if (exportRes.ok) {
+          const exportJson = await exportRes.json();
+          // Transform ExportController response to CleanExam[]
+          exportedExams = (Array.isArray(exportJson) ? exportJson : []).map((item: any) => {
+            const e = item.exam || {};
+            return {
+              id: e.id,
+              exam_title: e.title || `Exam #${e.id}`,
+              description: e.description || "",
+              category_id: e.category_id,
+              department_id: e.department_id,
+              course_id: e.course_id,
+              academic_year: e.academic_year || null,
+              total_time: e.total_time,
+              is_active: Boolean(e.is_active),
+              is_premium: Boolean(e.is_premium),
+              questions: normalizeQuestions(item.questions || []),
+            };
           });
-        } catch (err: any) {
-          console.warn(`[API Export] Failed to fetch exam ${examId}:`, err.message);
         }
-      })
-    );
+      }
+    } catch (err: any) {
+      console.warn(`[API Export] Optimized export failed, falling back to sequential:`, err.message);
+    }
+
+    if (exportedExams.length === 0) {
+      await Promise.all(
+        targetIds.map(async (examId) => {
+          try {
+            // 1. Fetch exam metadata
+            const examRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, { headers });
+            if (!examRes.ok) return;
+
+            const examJson = await examRes.json().catch(() => null);
+            const rawExam = examJson?.data || examJson;
+            if (!rawExam || !rawExam.id) return;
+
+            // Enforce strict department isolation
+            if (departmentId && rawExam.department_id !== parseInt(departmentId, 10)) {
+              console.warn(`[API Export] Exam ${examId} (dept ${rawExam.department_id}) does not match requested dept ${departmentId}. Skipping.`);
+              return;
+            }
+
+            // 2. Fetch questions for exam
+            let questions: CleanQuestion[] = [];
+            const qRes = await fetch(`${baseApi}/api/v1/exams/${examId}/questions`, { headers });
+            if (qRes.ok) {
+              const qJson = await qRes.json().catch(() => null);
+              if (!qJson) {
+                console.warn(`[API Export] Empty response for questions on exam ${examId}`);
+              }
+              const rawList =
+                qJson?.data?.exam_questions ||
+                qJson?.data?.questions ||
+                qJson?.exam_questions ||
+                qJson?.questions ||
+                (Array.isArray(qJson?.data) ? qJson.data : Array.isArray(qJson) ? qJson : []);
+              
+              if (Array.isArray(rawList)) {
+                questions = normalizeQuestions(rawList);
+              } else {
+                console.warn(`[API Export] Unexpected questions format for exam ${examId}:`, qJson);
+              }
+            } else {
+              console.warn(`[API Export] Failed to fetch questions for exam ${examId}: ${qRes.status}`);
+            }
+
+            // Fallback if exam metadata already included questions
+            if (questions.length === 0 && (rawExam.exam_questions || rawExam.questions)) {
+              questions = normalizeQuestions(rawExam.exam_questions || rawExam.questions);
+            }
+
+              exportedExams.push({
+                id: rawExam.id,
+                exam_title: rawExam.exam_title || `Exam #${rawExam.id}`,
+                description: rawExam.description || "",
+                category_id: rawExam.category_id,
+                category_name: rawExam.category?.name || rawExam.category?.category_name,
+                department_id: rawExam.department_id,
+                department_name: rawExam.department?.name,
+                course_id: rawExam.course_id || null,
+                curriculum_id: rawExam.curriculum_id || null,
+                exam_type: rawExam.exam_type || rawExam.category?.name || "Standard",
+                total_time: rawExam.total_time,
+                passing_percentage: rawExam.passing_percentage,
+                audience: rawExam.audience || (rawExam.is_premium ? "premium" : "public"),
+                is_active: Boolean(rawExam.is_active),
+                is_premium: Boolean(rawExam.is_premium),
+                academic_year: rawExam.academic_year || null,
+                instructions: rawExam.instructions || [],
+                created_at: rawExam.created_at,
+                questions,
+              });
+          } catch (err: any) {
+            console.warn(`[API Export] Failed to fetch exam ${examId}:`, err.message);
+          }
+        })
+      );
+    }
 
     // Sort by id for determinism
     exportedExams.sort((a, b) => a.id - b.id);

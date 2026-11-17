@@ -1473,6 +1473,12 @@ export interface CurriculumDuplicate {
 
 export type CurriculumCounts = Record<"courses" | "chapters" | "topics" | "subtopics", number>;
 
+export interface CurriculumStrategyProjection {
+  created: CurriculumCounts;
+  updated: CurriculumCounts;
+  skipped: CurriculumCounts;
+}
+
 export interface CurriculumValidationReport {
   valid: boolean;
   schema_version: string | null;
@@ -1480,6 +1486,8 @@ export interface CurriculumValidationReport {
   errors: CurriculumValidationMessage[];
   warnings: CurriculumValidationMessage[];
   duplicates: CurriculumDuplicate[];
+  /** Per-strategy record projection returned by the backend preview. */
+  strategy_preview?: Record<CurriculumImportStrategy, CurriculumStrategyProjection>;
 }
 
 export type CurriculumImportStrategy = "create" | "skip" | "update";
@@ -1507,6 +1515,7 @@ export const curriculumApi = {
       body: JSON.stringify(payload),
     }),
 };
+
 
 export const milestoneApi = {
   getAll: async (): Promise<Milestone[]> => {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
-import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi, curriculumApi, getToken } from "@/lib/api";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi, curriculumApi } from "@/lib/api";
 import type { ExamCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,6 +52,7 @@ import {
   X,
   Upload,
   Download,
+  FileJson,
 } from "lucide-react";
 
 // ─── Constants ──────────────────────────────────────────
@@ -229,29 +230,61 @@ export default function CurriculumPage() {
     URL.revokeObjectURL(url);
   };
 
+  const [exportingDeptId, setExportingDeptId] = useState<number | null>(null);
+
   const handleExportDepartment = async (dept: any) => {
+    if (!dept?.id || exportingDeptId === dept.id) return;
     try {
-      setLoading(true);
+      setExportingDeptId(dept.id);
       const data = await curriculumApi.exportDepartment(dept.id);
-      exportData(data, `${dept.name.toLowerCase().replace(/\s+/g, '-')}-curriculum.json`);
-      toast.success("Department exported");
-    } catch (e) {
-      toast.error("Export failed");
+
+      if (!data || typeof data !== "object") {
+        throw new Error("Invalid response format received from export endpoint.");
+      }
+
+      if (data.success === false || data.error) {
+        throw new Error(data.message || data.error || "Department export failed.");
+      }
+
+      if (data.type !== "ofijan_curriculum") {
+        throw new Error("Unexpected export document type.");
+      }
+
+      const cleanName = (dept.name || "department")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const filename = `ofijan-curriculum-${cleanName}-${dept.id}-${dateStr}.json`;
+
+      exportData(data, filename);
+
+      if (data.totals?.courses === 0 || !data.curriculum || data.curriculum.length === 0) {
+        toast.info(`Department "${dept.name}" has no curriculum courses (exported empty template)`);
+      } else {
+        toast.success(`Department "${dept.name}" exported (${data.totals.courses} courses)`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Export failed");
     } finally {
-      setLoading(false);
+      setExportingDeptId(null);
     }
   };
 
+  // Exporting must not blank the browser below, so it keeps its own flag.
+  const [exportingAll, setExportingAll] = useState(false);
+
   const handleExportAll = async () => {
+    if (exportingAll) return;
+    setExportingAll(true);
     try {
-      setLoading(true);
       const data = await curriculumApi.exportAll();
-      exportData(data, `ofijan-all-departments-curriculum.json`);
-      toast.success("All departments exported");
-    } catch (e) {
-      toast.error("Export failed");
+      exportData(data, `ofijan-curriculum-${new Date().toISOString().slice(0, 10)}.json`);
+      toast.success("Full curriculum exported");
+    } catch (err: any) {
+      toast.error(err?.message || "Export failed");
     } finally {
-      setLoading(false);
+      setExportingAll(false);
     }
   };
 
@@ -261,42 +294,6 @@ export default function CurriculumPage() {
 
   const [dialog, setDialog] = useState<CrudDialog>({ open: false, mode: "create", level: "department" });
   const [form, setForm] = useState<Record<string, any>>({});
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [importValidation, setImportValidation] = useState<any>(null);
-  const [importLoading, setImportLoading] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
-
-  const handleImportValidate = async (file: File) => {
-    setImportLoading(true);
-    try {
-        const text = await file.text();
-        const json = JSON.parse(text);
-        const report = await curriculumApi.validateImport(json);
-        setImportValidation(report);
-        setImportFile(file);
-    } catch (e) {
-        toast.error("Invalid JSON file");
-    } finally {
-        setImportLoading(false);
-    }
-  };
-
-  const handleImportExecute = async () => {
-    if (!importFile || !importValidation) return;
-    setImportLoading(true);
-    try {
-        const text = await importFile.text();
-        const json = JSON.parse(text);
-        await curriculumApi.import(json, 'create');
-        toast.success("Import successful");
-        setImportDialogOpen(false);
-        fetchItems(level, currentParentId, 1);
-    } catch (e) {
-        toast.error("Import failed");
-    } finally {
-        setImportLoading(false);
-    }
-  };
 
 
   // Backfilled course counts for departments whose list payload omits
@@ -714,13 +711,18 @@ export default function CurriculumPage() {
                 variant="outline"
                 size="sm"
                 className="h-8 rounded-lg text-xs font-bold"
+                disabled={exportingDeptId === item.id}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleExportDepartment(item);
                 }}
               >
-                <Download className="mr-1.5 h-3.5 w-3.5" />
-                Export
+                {exportingDeptId === item.id ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                {exportingDeptId === item.id ? "Exporting..." : "Export"}
               </Button>
               <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
             </TableCell>
@@ -953,24 +955,47 @@ export default function CurriculumPage() {
               </div>
             </div>
 
-            {/* ── Action buttons ────────────────────────── */}
-            <div className="flex items-center gap-3 mt-4">
-              <Button
-                variant="outline"
-                className="h-10 rounded-xl bg-white border-stone-200 text-[#57534E] hover:bg-stone-50 font-bold"
-                onClick={() => setImportDialogOpen(true)}
-              >
-                <Upload className="mr-2 h-4 w-4" />
-                Import Curriculum
-              </Button>
-              <Button
-                variant="outline"
-                className="h-10 rounded-xl bg-white border-stone-200 text-[#57534E] hover:bg-stone-50 font-bold"
-                onClick={handleExportAll}
-              >
-                <Download className="mr-2 h-4 w-4" />
-                Export All Departments
-              </Button>
+            {/* ── Curriculum Import & Export ────────────── */}
+            <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                    <FileJson className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-census-ink">Curriculum Import &amp; Export</p>
+                    <p className="text-xs text-[#78716C] mt-0.5">
+                      Move the whole curriculum, one course or a department as versioned JSON.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    onClick={handleExportAll}
+                    disabled={exportingAll}
+                    className="h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-200/50"
+                  >
+                    {exportingAll ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="mr-2 h-4 w-4" />
+                    )}
+                    Export All Curriculum
+                  </Button>
+                  <Button asChild variant="outline" className="h-10 rounded-xl border-stone-200 font-bold">
+                    <Link href="/admin/curriculum/export">
+                      <Download className="mr-2 h-4 w-4" />
+                      Export Selected Course
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" className="h-10 rounded-xl border-stone-200 font-bold">
+                    <Link href="/admin/curriculum/import">
+                      <Upload className="mr-2 h-4 w-4" />
+                      Import Curriculum JSON
+                    </Link>
+                  </Button>
+                </div>
+              </div>
             </div>
 
             {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
@@ -1222,24 +1247,6 @@ export default function CurriculumPage() {
           </>
         )}
       </div>
-
-      {/* ─── Import Dialog ────────────────────────── */}
-      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
-        <DialogContent>
-            <DialogHeader>
-                <DialogTitle>Import Curriculum</DialogTitle>
-                <DialogDescription>Select a JSON file to import curriculum data.</DialogDescription>
-            </DialogHeader>
-            <Input type="file" accept=".json" onChange={(e) => e.target.files?.[0] && handleImportValidate(e.target.files[0])} />
-            {importLoading && <p>Validating...</p>}
-            {importValidation && (
-                <div>
-                    <p>Validation successful. Items to import: {importValidation.created?.courses ?? 0} courses</p>
-                    <Button onClick={handleImportExecute}>Confirm Import</Button>
-                </div>
-            )}
-        </DialogContent>
-      </Dialog>
 
       <Dialog
         open={dialog.open}
