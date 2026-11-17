@@ -13,6 +13,11 @@ import {
   handleExamPreviewUpdate,
   handleExamApplyUpdate,
 } from "@/lib/exams-import-export-handler";
+import {
+  handleCurriculumExport,
+  handleCurriculumValidate,
+  handleCurriculumImport,
+} from "@/lib/curriculum-import-export-handler";
 import { fetchQuestionForDepartment } from "@/lib/telegram-questions-service";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
@@ -97,6 +102,7 @@ const ADMIN_ALLOWLIST = [
   '/admin/categories',
   '/admin/colleges',
   '/admin/departments',
+  '/admin/curriculum',
   '/admin/universities',
   '/admin/milestones',
   '/admin/leagues',
@@ -1464,6 +1470,37 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     const searchParams = request.nextUrl.searchParams;
     const targetExamId = searchParams.get("exam_id") ? Number(searchParams.get("exam_id")) : undefined;
     return handleExamApplyUpdate(request, backendUrl, authHeader, targetExamId);
+  }
+
+  // ── Curriculum Import / Export Handlers ────────────────────────────────────
+  if (
+    request.method === "GET" &&
+    (normalizedPath.startsWith("/curriculum/export") ||
+      normalizedPath.startsWith("/admin/curriculum/export") ||
+      fullPath.startsWith("/curriculum/export") ||
+      fullPath.startsWith("/admin/curriculum/export"))
+  ) {
+    return handleCurriculumExport(request, backendUrl, authHeader);
+  }
+
+  if (
+    request.method === "POST" &&
+    (normalizedPath === "/curriculum/import/validate" ||
+      normalizedPath === "/admin/curriculum/import/validate" ||
+      fullPath === "/curriculum/import/validate" ||
+      fullPath === "/admin/curriculum/import/validate")
+  ) {
+    return handleCurriculumValidate(request, backendUrl, authHeader);
+  }
+
+  if (
+    request.method === "POST" &&
+    (normalizedPath.startsWith("/curriculum/import") ||
+      normalizedPath.startsWith("/admin/curriculum/import") ||
+      fullPath.startsWith("/curriculum/import") ||
+      fullPath.startsWith("/admin/curriculum/import"))
+  ) {
+    return handleCurriculumImport(request, backendUrl, authHeader);
   }
 
   // Forward to appropriate backend - endpoints are under /api

@@ -1509,8 +1509,16 @@ export const curriculumApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  import: (payload: unknown, strategy: CurriculumImportStrategy) =>
-    fetchApi<CurriculumImportResult>(`/curriculum/import?strategy=${strategy}`, {
+  import: (payload: unknown, strategy: CurriculumImportStrategy = "create", departmentId?: number) => {
+    const qs = new URLSearchParams({ strategy });
+    if (departmentId) qs.append("department_id", String(departmentId));
+    return fetchApi<CurriculumImportResult>(`/curriculum/import?${qs.toString()}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  importDepartment: (departmentId: number, payload: unknown, strategy: CurriculumImportStrategy = "create") =>
+    fetchApi<CurriculumImportResult>(`/curriculum/import/department/${departmentId}?strategy=${strategy}`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),

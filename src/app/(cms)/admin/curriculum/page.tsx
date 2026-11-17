@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi, curriculumApi } from "@/lib/api";
-import type { ExamCategory } from "@/lib/api";
+import type { ExamCategory, CurriculumValidationReport, CurriculumImportStrategy } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -268,6 +268,77 @@ export default function CurriculumPage() {
       toast.error(err?.message || "Export failed");
     } finally {
       setExportingDeptId(null);
+    }
+  };
+
+  const [importDept, setImportDept] = useState<any | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importDoc, setImportDoc] = useState<any | null>(null);
+  const [importReport, setImportReport] = useState<CurriculumValidationReport | null>(null);
+  const [importStrategy, setImportStrategy] = useState<CurriculumImportStrategy>("create");
+  const [importValidating, setImportValidating] = useState(false);
+  const [importSubmitting, setImportSubmitting] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleOpenDepartmentImport = (dept: any) => {
+    setImportDept(dept);
+    setImportFile(null);
+    setImportDoc(null);
+    setImportReport(null);
+    setImportStrategy("create");
+    setImportValidating(false);
+    setImportSubmitting(false);
+    setImportDialogOpen(true);
+  };
+
+  const handleImportFileChange = async (file: File) => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".json") && file.type !== "application/json") {
+      toast.error("Please upload a valid .json file.");
+      return;
+    }
+    setImportFile(file);
+    setImportValidating(true);
+    setImportReport(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      setImportDoc(parsed);
+      const rep = await curriculumApi.validateImport(parsed);
+      setImportReport(rep);
+      if (rep.valid) {
+        toast.success(`Validated: ${rep.totals.courses} courses found in file`);
+      } else {
+        toast.error(`Validation found ${rep.errors.length} issue(s)`);
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "Invalid JSON file");
+      setImportDoc(null);
+      setImportReport(null);
+    } finally {
+      setImportValidating(false);
+    }
+  };
+
+  const handleConfirmDepartmentImport = async () => {
+    if (!importDept?.id || !importDoc || importSubmitting) return;
+    setImportSubmitting(true);
+    try {
+      const res = await curriculumApi.importDepartment(importDept.id, importDoc, importStrategy);
+      if (res && res.success !== false) {
+        toast.success(
+          `Successfully imported into ${importDept.name}! (${res.created?.courses || 0} created, ${res.updated?.courses || 0} updated)`
+        );
+        setImportDialogOpen(false);
+        fetchItems("department", undefined, page);
+      } else {
+        throw new Error((res as any)?.message || "Import failed");
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to import curriculum");
+    } finally {
+      setImportSubmitting(false);
     }
   };
 
@@ -710,7 +781,19 @@ export default function CurriculumPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 rounded-lg text-xs font-bold"
+                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenDepartmentImport(item);
+                }}
+              >
+                <Upload className="mr-1.5 h-3.5 w-3.5" />
+                Import
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
                 disabled={exportingDeptId === item.id}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -955,48 +1038,6 @@ export default function CurriculumPage() {
               </div>
             </div>
 
-            {/* ── Curriculum Import & Export ────────────── */}
-            <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-start gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                    <FileJson className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-census-ink">Curriculum Import &amp; Export</p>
-                    <p className="text-xs text-[#78716C] mt-0.5">
-                      Move the whole curriculum, one course or a department as versioned JSON.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    onClick={handleExportAll}
-                    disabled={exportingAll}
-                    className="h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-200/50"
-                  >
-                    {exportingAll ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Download className="mr-2 h-4 w-4" />
-                    )}
-                    Export All Curriculum
-                  </Button>
-                  <Button asChild variant="outline" className="h-10 rounded-xl border-stone-200 font-bold">
-                    <Link href="/admin/curriculum/export">
-                      <Download className="mr-2 h-4 w-4" />
-                      Export Selected Course
-                    </Link>
-                  </Button>
-                  <Button asChild variant="outline" className="h-10 rounded-xl border-stone-200 font-bold">
-                    <Link href="/admin/curriculum/import">
-                      <Upload className="mr-2 h-4 w-4" />
-                      Import Curriculum JSON
-                    </Link>
-                  </Button>
-                </div>
-              </div>
-            </div>
 
             {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
             <div className="bg-white rounded-2xl border border-stone-200 shadow-sm px-4 py-3 mt-4 overflow-x-auto">
@@ -1405,6 +1446,137 @@ export default function CurriculumPage() {
             >
               <Sparkles className="mr-1.5 h-4 w-4" />
               {dialog.mode === "create" ? "Create" : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Department Import Dialog ────────────────────────── */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="sm:max-w-xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center">
+                <Upload className="h-4 w-4 text-indigo-600" />
+              </div>
+              Import Curriculum — {importDept?.name || "Department"}
+            </DialogTitle>
+            <DialogDescription>
+              Upload a JSON curriculum file to import courses, chapters, and topics directly into {importDept?.name || "this department"}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* File drop area */}
+            <div
+              onClick={() => importFileInputRef.current?.click()}
+              className="cursor-pointer rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50/60 p-6 text-center hover:border-indigo-400 hover:bg-indigo-50/30 transition"
+            >
+              <input
+                ref={importFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleImportFileChange(f);
+                }}
+              />
+              <div className="flex flex-col items-center gap-2">
+                <div className="h-10 w-10 rounded-xl bg-white border border-stone-200 flex items-center justify-center shadow-sm">
+                  {importValidating ? (
+                    <Loader2 className="h-5 w-5 text-indigo-600 animate-spin" />
+                  ) : (
+                    <FileJson className="h-5 w-5 text-indigo-600" />
+                  )}
+                </div>
+                <p className="text-sm font-bold text-census-ink">
+                  {importFile ? importFile.name : "Click to select a JSON curriculum file"}
+                </p>
+                <p className="text-xs text-[#A8A29E]">
+                  Accepts exported ofijan-curriculum-*.json files
+                </p>
+              </div>
+            </div>
+
+            {/* Validation Preview */}
+            {importReport && (
+              <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  <div className="rounded-lg bg-indigo-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Courses</p>
+                    <p className="text-lg font-black text-indigo-700">{importReport.totals.courses}</p>
+                  </div>
+                  <div className="rounded-lg bg-blue-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Chapters</p>
+                    <p className="text-lg font-black text-blue-700">{importReport.totals.chapters}</p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Topics</p>
+                    <p className="text-lg font-black text-emerald-700">{importReport.totals.topics}</p>
+                  </div>
+                  <div className="rounded-lg bg-amber-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Subtopics</p>
+                    <p className="text-lg font-black text-amber-700">{importReport.totals.subtopics}</p>
+                  </div>
+                </div>
+
+                {importReport.errors.length > 0 && (
+                  <div className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700 font-medium">
+                    ⚠️ {importReport.errors.length} validation error(s) found.
+                  </div>
+                )}
+
+                {/* Strategy selector */}
+                <div className="space-y-1.5 pt-1">
+                  <Label className="text-xs font-bold text-[#57534E]">Import Strategy</Label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: "create", title: "Create New" },
+                        { id: "skip", title: "Skip Existing" },
+                        { id: "update", title: "Update Existing" },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setImportStrategy(st.id)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-2 text-xs font-bold text-center transition",
+                          importStrategy === st.id
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-stone-200 bg-white text-[#78716C] hover:border-stone-300"
+                        )}
+                      >
+                        {st.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setImportDialogOpen(false)}
+              className="rounded-xl font-bold border-stone-200"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleConfirmDepartmentImport}
+              disabled={!importDoc || importValidating || importSubmitting}
+              className="rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-200/50"
+            >
+              {importSubmitting ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="mr-1.5 h-4 w-4" />
+              )}
+              {importSubmitting ? "Importing..." : `Import into ${importDept?.name || "Department"}`}
             </Button>
           </DialogFooter>
         </DialogContent>

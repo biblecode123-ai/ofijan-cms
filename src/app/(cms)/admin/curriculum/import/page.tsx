@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -79,6 +79,9 @@ function countCurriculum(document: any): CurriculumCounts {
 }
 
 export default function CurriculumImportPage() {
+  const searchParams = useSearchParams();
+  const departmentId = searchParams.get("departmentId");
+  const departmentName = searchParams.get("departmentName");
   const [fileName, setFileName] = useState<string | null>(null);
   const [document, setDocument] = useState<any | null>(null);
   const [report, setReport] = useState<CurriculumValidationReport | null>(null);
@@ -160,9 +163,22 @@ export default function CurriculumImportPage() {
 
     setImporting(true);
     try {
-      const response = await curriculumApi.import(document, strategy);
+      let response;
+      if (departmentId) {
+        response = await curriculumApi.importDepartment(
+          Number(departmentId),
+          document,
+          strategy
+        );
+      } else {
+        response = await curriculumApi.import(document, strategy);
+      }
       setResult(response);
-      toast.success("Curriculum imported successfully");
+      toast.success(
+        departmentName
+          ? `Curriculum imported into ${departmentName} successfully`
+          : "Curriculum imported successfully"
+      );
     } catch (error: any) {
       toast.error(error?.message || "The import failed");
     } finally {
