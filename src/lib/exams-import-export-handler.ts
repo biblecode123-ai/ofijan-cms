@@ -236,7 +236,8 @@ export async function handleExamExport(
     // Fetch details & questions for each exam concurrently
     let exportedExams: CleanExam[] = [];
 
-    // Try using the optimized export endpoint first
+    // Optimized export is bypassed to guarantee sequential, paginated, and verified export.
+    /*
     try {
       const qs = departmentId 
         ? `?department_id=${departmentId}`
@@ -268,7 +269,9 @@ export async function handleExamExport(
     } catch (err: any) {
       console.warn(`[API Export] Optimized export failed, falling back to sequential:`, err.message);
     }
-
+    */
+    
+    // Always use the robust sequential approach to ensure all questions are retrieved.
     if (exportedExams.length === 0) {
       await Promise.all(
         targetIds.map(async (examId) => {
@@ -287,33 +290,41 @@ export async function handleExamExport(
               return;
             }
 
-            // 2. Fetch questions for exam
-            let questions: CleanQuestion[] = [];
-            const qRes = await fetch(`${baseApi}/api/v1/exams/${examId}/questions`, { headers });
-            if (qRes.ok) {
-              const qJson = await qRes.json().catch(() => null);
-              if (!qJson) {
-                console.warn(`[API Export] Empty response for questions on exam ${examId}`);
-              }
-              const rawList =
-                qJson?.data?.exam_questions ||
-                qJson?.data?.questions ||
-                qJson?.exam_questions ||
-                qJson?.questions ||
-                (Array.isArray(qJson?.data) ? qJson.data : Array.isArray(qJson) ? qJson : []);
-              
-              if (Array.isArray(rawList)) {
-                questions = normalizeQuestions(rawList);
-              } else {
-                console.warn(`[API Export] Unexpected questions format for exam ${examId}:`, qJson);
-              }
-            } else {
-              console.warn(`[API Export] Failed to fetch questions for exam ${examId}: ${qRes.status}`);
-            }
+            // 2. Fetch questions for exam (paginated)
+            let allQuestions: any[] = [];
+            let currentPage = 1;
+            let lastPage = 1;
+            let totalExpected = 0;
 
-            // Fallback if exam metadata already included questions
-            if (questions.length === 0 && (rawExam.exam_questions || rawExam.questions)) {
-              questions = normalizeQuestions(rawExam.exam_questions || rawExam.questions);
+            do {
+              const qRes = await fetch(`${baseApi}/api/v1/exams/${examId}/questions?page=${currentPage}&per_page=100`, { headers });
+              if (!qRes.ok) break;
+              const qJson = await qRes.json().catch(() => null);
+              if (!qJson) break;
+
+              const data = qJson?.data || qJson;
+              // Handle both nested and flat responses
+              const rawList = data?.exam_questions || data?.questions || (Array.isArray(data) ? data : []);
+              allQuestions.push(...rawList);
+              
+              // Update pagination info
+              totalExpected = qJson?.meta?.pagination?.total || qJson?.total || allQuestions.length;
+              lastPage = qJson?.meta?.pagination?.total_pages || qJson?.last_page || 1;
+              currentPage++;
+            } while (currentPage <= lastPage);
+
+            let questions = normalizeQuestions(allQuestions);
+
+            // Log verification
+            const exportedCount = questions.length;
+            console.log(`Exam ID: ${examId}`);
+            console.log(`Expected question count: ${totalExpected}`);
+            console.log(`Exported question count: ${exportedCount}`);
+            
+            if (totalExpected > 0 && exportedCount !== totalExpected) {
+                console.error(`[API Export] FAILED: Expected ${totalExpected} questions, but exported ${exportedCount}.`);
+                // Failing loudly as requested
+                throw new Error(`Incomplete export for exam ${examId}: Expected ${totalExpected}, got ${exportedCount}`);
             }
 
               exportedExams.push({

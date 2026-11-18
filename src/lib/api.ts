@@ -513,7 +513,12 @@ const DEFAULT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
  * Returns a flat array of all items across all pages.
  * @param cacheTTL - Cache TTL in ms. Set to 0 to disable caching.
  */
-export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, cacheTTL: number = DEFAULT_CACHE_TTL): Promise<T[]> {
+export async function fetchAllPages<T>(
+  endpoint: string, 
+  maxPages: number = 50, 
+  cacheTTL: number = DEFAULT_CACHE_TTL,
+  headers?: Record<string, string>
+): Promise<T[]> {
   // Return cached result if still valid
   if (cacheTTL > 0) {
     const cached = _fetchAllPagesCache.get(endpoint);
@@ -529,19 +534,20 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   }
 
   const token = getToken();
-  const headers: Record<string, string> = {
+  const requestHeaders: Record<string, string> = {
     "Content-Type": "application/json",
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...headers
   };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   // Wrap entire fetch in a deduplication promise
   const fetchPromise = (async () => {
     const fetchRaw = async (pageNum: number): Promise<any> => {
       const sep = endpoint.includes('?') ? '&' : '?';
       const url = `${API_URL}${endpoint}${sep}page=${pageNum}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
-      const response = await fetch(url, { headers });
+      const response = await fetch(url, { headers: requestHeaders });
       if (!response.ok) {
         // Include the backend's error message (e.g. "A database error occurred")
         // so callers can show WHY the fetch failed instead of only the status.
@@ -600,7 +606,7 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
 
           const sep = endpoint.includes('?') ? '&' : '?';
           const url = `${API_URL}${endpoint}${sep}page=${page}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
-          const resp = await fetch(url, { headers });
+          const resp = await fetch(url, { headers: requestHeaders });
           if (!resp.ok) {
             // On 429, abort the page crawl entirely — the rate limit will
             // only get worse if we keep paging.
