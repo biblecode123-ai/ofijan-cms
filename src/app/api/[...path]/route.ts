@@ -1362,9 +1362,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   let authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || null;
   const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token") || null;
   const token = authHeader || customToken;
-  if (token) {
-    adminTokenStore.setToken(token);
-  }
 
   if (!isPublicRoute && !isNodeJsOnlyRoute) {
     // For cross-origin requests to production backend, we only support Bearer token auth

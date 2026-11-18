@@ -1,4 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adminTokenStore } from "@/lib/admin-token-store";
+
+function resolveAuthHeader(request: NextRequest, authHeader?: string | null): string {
+  if (authHeader && authHeader.trim().length > 10) return authHeader;
+  const headerFromReq = request.headers.get("authorization") || request.headers.get("Authorization");
+  if (headerFromReq && headerFromReq.trim().length > 10) return headerFromReq;
+  return adminTokenStore.getAuthHeader();
+}
 
 interface CleanOption {
   id?: number;
@@ -188,9 +196,10 @@ function extractExamsList(parsed: any): any[] {
 export async function handleExamExport(
   request: NextRequest,
   backendUrl: string,
-  authHeader: string | null
+  rawAuthHeader: string | null
 ): Promise<NextResponse> {
   try {
+    const authHeader = resolveAuthHeader(request, rawAuthHeader);
     const searchParams = request.nextUrl.searchParams;
     // Extract exam_ids parameter: can be exam_ids[] or exam_ids
     const examIds = searchParams.getAll("exam_ids[]").concat(searchParams.getAll("exam_ids"));
@@ -200,7 +209,7 @@ export async function handleExamExport(
     const headers: HeadersInit = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
-      ...(authHeader ? { Authorization: authHeader } : {}),
+      Authorization: authHeader,
     };
 
     let targetIds: number[] = examIds
@@ -209,17 +218,33 @@ export async function handleExamExport(
 
     // If no explicit exam_ids provided, fetch exams matching department or all exams
     if (targetIds.length === 0) {
-      const qs = departmentId ? `?department_id=${departmentId}&per_page=100` : "?per_page=100";
-      const listRes = await fetch(`${baseApi}/api/v1/exams${qs}`, { headers });
-      if (listRes.ok) {
+      let page = 1;
+      let lastPage = 1;
+      const collectedIds = new Set<number>();
+
+      do {
+        const qs = departmentId 
+          ? `?department_id=${departmentId}&per_page=100&page=${page}` 
+          : `?per_page=100&page=${page}`;
+        
+        const listRes = await fetch(`${baseApi}/api/v1/exams${qs}`, { headers });
+        if (!listRes.ok) break;
+        
         const listJson = await listRes.json().catch(() => null);
-        const exams = Array.isArray(listJson)
-          ? listJson
-          : Array.isArray(listJson?.data)
-          ? listJson.data
-          : [];
-        targetIds = exams.map((e: any) => e.id).filter(Boolean);
-      }
+        if (!listJson) break;
+
+        const data = listJson?.data || (Array.isArray(listJson) ? listJson : []);
+        if (Array.isArray(data)) {
+          data.forEach((e: any) => {
+            if (e.id) collectedIds.add(e.id);
+          });
+        }
+        
+        lastPage = listJson?.meta?.last_page || listJson?.last_page || 1;
+        page++;
+      } while (page <= lastPage);
+      
+      targetIds = Array.from(collectedIds);
     }
 
     if (targetIds.length === 0) {
@@ -297,10 +322,18 @@ export async function handleExamExport(
             let totalExpected = 0;
 
             do {
-              const qRes = await fetch(`${baseApi}/api/v1/exams/${examId}/questions?page=${currentPage}&per_page=100`, { headers });
-              if (!qRes.ok) break;
+              const url = `${baseApi}/api/v1/exams/${examId}/questions?page=${currentPage}&per_page=100`;
+              console.log(`[API Export] Fetching questions: ${url}`);
+              const qRes = await fetch(url, { headers });
+              if (!qRes.ok) {
+                const qResText = await qRes.text().catch(() => "no body");
+                console.error(`[API Export] Failed to fetch questions for exam ${examId} (page ${currentPage}): ${qRes.status} ${qRes.statusText}. Body: ${qResText}`);
+                throw new Error(`Failed to fetch questions for exam ${examId} (page ${currentPage}): ${qRes.status} ${qRes.statusText}`);
+              }
               const qJson = await qRes.json().catch(() => null);
-              if (!qJson) break;
+              if (!qJson) {
+                throw new Error(`Invalid JSON response for questions for exam ${examId} (page ${currentPage})`);
+              }
 
               const data = qJson?.data || qJson;
               // Handle both nested and flat responses
@@ -349,7 +382,8 @@ export async function handleExamExport(
                 questions,
               });
           } catch (err: any) {
-            console.warn(`[API Export] Failed to fetch exam ${examId}:`, err.message);
+            console.error(`[API Export] Failed to fetch exam ${examId}:`, err.message);
+            throw err; // Re-throw to fail the Promise.all
           }
         })
       );
@@ -384,11 +418,12 @@ export async function handleExamExport(
 export async function handleExamCreateNew(
   request: NextRequest,
   backendUrl: string,
-  authHeader: string | null
+  rawAuthHeader: string | null
 ): Promise<NextResponse> {
   const startTime = Date.now();
   console.log('[API Create New] Starting...');
   try {
+    const authHeader = resolveAuthHeader(request, rawAuthHeader);
     const { parsed: parsedJson, config } = await parseUploadedPayload(request);
     const examsToCreate = extractExamsList(parsedJson);
 
@@ -407,7 +442,7 @@ export async function handleExamCreateNew(
       Accept: "application/json",
       "Content-Type": "application/json",
       "X-Requested-With": "XMLHttpRequest",
-      ...(authHeader ? { Authorization: authHeader } : {}),
+      Authorization: authHeader,
     };
 
     const createdResults: any[] = [];
@@ -658,10 +693,11 @@ export async function handleExamCreateNew(
 export async function handleExamApplyUpdate(
   request: NextRequest,
   backendUrl: string,
-  authHeader: string | null,
+  rawAuthHeader: string | null,
   targetExamId?: number
 ): Promise<NextResponse> {
   try {
+    const authHeader = resolveAuthHeader(request, rawAuthHeader);
     const parsedJson = await parseUploadedJson(request);
     const examsToUpdate = extractExamsList(parsedJson);
 
@@ -677,7 +713,7 @@ export async function handleExamApplyUpdate(
       Accept: "application/json",
       "Content-Type": "application/json",
       "X-Requested-With": "XMLHttpRequest",
-      ...(authHeader ? { Authorization: authHeader } : {}),
+      Authorization: authHeader,
     };
 
     let updatedExamsCount = 0;

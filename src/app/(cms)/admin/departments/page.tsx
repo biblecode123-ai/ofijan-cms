@@ -32,7 +32,7 @@ import {
 import { EditExamDialog } from "@/components/admin/EditExamDialog";
 import { toast } from "sonner";
 import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download } from "lucide-react";
-import { departmentApi, collegeApi, categoryApi } from "@/lib/api";
+import { departmentApi, collegeApi, categoryApi, examApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { buildMetadataBreakdown, type QuestionStats, type DepartmentQuestionSummary } from "@/lib/exam-department-stats";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
@@ -409,7 +409,7 @@ export default function AdminDepartmentsPage() {
       a.download = `${cleanName}_complete_backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(`Exported "${dept.name}" successfully`, { id: `export-${dept.id}` });
+      toast.success(`Exported ${data.total_exams} exams and ${data.total_questions} questions for "${dept.name}" successfully`, { id: `export-${dept.id}` });
     } catch (err: any) {
       toast.error(`Failed to export "${dept.name}": ${err.message}`, { id: `export-${dept.id}` });
     }
