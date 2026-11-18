@@ -216,6 +216,13 @@ export async function handleExamExport(
       .map((value) => Number.parseInt(value, 10))
       .filter((id) => Number.isInteger(id) && id > 0);
     const uniqueExamIds = Array.from(new Set(requestedExamIds));
+    const rawExamIdValues = searchParams.getAll("exam_ids[]").concat(searchParams.getAll("exam_ids"));
+    if (rawExamIdValues.length > 0 && uniqueExamIds.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "exam_ids must contain one or more positive integer IDs." },
+        { status: 400 }
+      );
+    }
 
     if (departmentId !== null && (!/^\\d+$/.test(departmentId) || Number(departmentId) <= 0)) {
       return NextResponse.json(
@@ -232,7 +239,7 @@ export async function handleExamExport(
     // Use the dedicated staff/admin export endpoint. The regular
     // /exams/{id}/questions endpoint is protected by student department and
     // exam-access middleware, so it can reject legitimate CMS administrators.
-    const exportUrl = `${baseApi}/api/v1/admin/exams/export${backendQuery.size ? `?${backendQuery.toString()}` : ""}`;
+    const queryString = backendQuery.toString();\n    const exportUrl = `${baseApi}/api/v1/admin/exams/export${queryString ? `?${queryString}` : ""}`;
     const headers: HeadersInit = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
@@ -281,6 +288,11 @@ export async function handleExamExport(
             }))
           : [],
       })));
+      if (questions.length !== rawQuestions.length) {
+        throw new Error(
+          `Exam ${rawExam.id ?? rawExam.database_id} contains ${rawQuestions.length} backend questions but only ${questions.length} could be normalized. Export was stopped to avoid losing questions.`
+        );
+      }
 
       return {
         id: Number(rawExam.id ?? rawExam.database_id),
@@ -317,6 +329,14 @@ export async function handleExamExport(
 
     if (filteredExams.length !== exportedExams.length) {
       throw new Error("Backend export returned exams outside the requested department. Export was stopped.");
+    }
+
+    if (uniqueExamIds.length > 0) {
+      const returnedIds = new Set(exportedExams.map((exam) => exam.id));
+      const missingIds = uniqueExamIds.filter((id) => !returnedIds.has(id));
+      if (missingIds.length > 0) {
+        throw new Error(`Incomplete export: requested exam IDs were not returned: ${missingIds.join(", ")}.`);
+      }
     }
 
     const expectedExamCount = Number(payload.total_exams);
