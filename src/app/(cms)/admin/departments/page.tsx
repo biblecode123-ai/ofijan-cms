@@ -133,6 +133,26 @@ export default function AdminDepartmentsPage() {
     return [];
   };
 
+  // Fetch the department catalogue without fetchAllPages(), which deliberately
+  // waits between every page. The API caps page size at 100, so request the
+  // remaining pages concurrently when the catalogue is larger than 100.
+  const fetchDepartmentsFast = async () => {
+    const firstPage: any = await departmentApi.getPaginated(1, 100);
+    const firstRows = extractArray(firstPage);
+    const lastPage = Math.max(
+      1,
+      Number(firstPage?.last_page ?? firstPage?.meta?.last_page ?? firstPage?.data?.last_page ?? 1)
+    );
+    if (lastPage === 1) return firstRows;
+
+    const remainingPages = await Promise.all(
+      Array.from({ length: lastPage - 1 }, (_, index) =>
+        departmentApi.getPaginated(index + 2, 100)
+      )
+    );
+    return firstRows.concat(...remainingPages.map(extractArray));
+  };
+
   // Load ONLY the college dropdown data — used both on mount (so the college
   // select populates immediately) and by the dropdown's Retry button (so a
   // retry doesn't re-run the slow departments crawl).
@@ -192,8 +212,7 @@ export default function AdminDepartmentsPage() {
 
     // Departments table — loaded independently to keep UI fast.
     try {
-      const depsResult = await departmentApi.getAll();
-      const deps = extractArray(depsResult);
+      const deps = await fetchDepartmentsFast();
       setDepartments(deps);
     } catch (err: any) {
       setDepartments([]);
@@ -226,8 +245,8 @@ export default function AdminDepartmentsPage() {
   const fetchDepartments = async () => {
     try {
       setLoading(true);
-      const response = await departmentApi.getAll();
-      setDepartments(extractArray(response));
+      const rows = await fetchDepartmentsFast();
+      setDepartments(rows);
     } catch (err: any) {
       console.error("Failed to fetch departments:", err);
       const detail = err?.message || "Please check your connection or try again.";
