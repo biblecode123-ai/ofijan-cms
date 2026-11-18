@@ -324,7 +324,7 @@ export async function handleExamExport(
     // Department filtering is also verified locally; never include another
     // department's exam even if the backend unexpectedly returns one.
     const filteredExams = departmentId
-      ? exportedExams.filter((exam) => exam.department_id === Number(departmentId))
+      ? exportedExams.filter((exam) => Number(exam.department_id) === Number(departmentId))
       : exportedExams;
 
     if (filteredExams.length !== exportedExams.length) {
