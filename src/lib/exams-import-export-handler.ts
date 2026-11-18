@@ -239,7 +239,8 @@ export async function handleExamExport(
     // Use the dedicated staff/admin export endpoint. The regular
     // /exams/{id}/questions endpoint is protected by student department and
     // exam-access middleware, so it can reject legitimate CMS administrators.
-    const queryString = backendQuery.toString();\n    const exportUrl = `${baseApi}/api/v1/admin/exams/export${queryString ? `?${queryString}` : ""}`;
+    const queryString = backendQuery.toString();
+    const exportUrl = `${baseApi}/api/v1/admin/exams/export${queryString ? `?${queryString}` : ""}`;
     const headers: HeadersInit = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
