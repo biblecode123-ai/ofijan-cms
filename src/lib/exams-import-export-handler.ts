@@ -200,207 +200,165 @@ export async function handleExamExport(
 ): Promise<NextResponse> {
   try {
     const authHeader = resolveAuthHeader(request, rawAuthHeader);
+    if (!authHeader) {
+      return NextResponse.json(
+        { ok: false, error: "Authentication required for exam export." },
+        { status: 401 }
+      );
+    }
+
     const searchParams = request.nextUrl.searchParams;
-    // Extract exam_ids parameter: can be exam_ids[] or exam_ids
-    const examIds = searchParams.getAll("exam_ids[]").concat(searchParams.getAll("exam_ids"));
     const departmentId = searchParams.get("department_id");
+    const requestedExamIds = searchParams
+      .getAll("exam_ids[]")
+      .concat(searchParams.getAll("exam_ids"))
+      .flatMap((value) => value.split(","))
+      .map((value) => Number.parseInt(value, 10))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const uniqueExamIds = Array.from(new Set(requestedExamIds));
+    const rawExamIdValues = searchParams.getAll("exam_ids[]").concat(searchParams.getAll("exam_ids"));
+    if (rawExamIdValues.length > 0 && uniqueExamIds.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "exam_ids must contain one or more positive integer IDs." },
+        { status: 400 }
+      );
+    }
+
+    if (departmentId !== null && (!/^\d+$/.test(departmentId) || Number(departmentId) <= 0)) {
+      return NextResponse.json(
+        { ok: false, error: "department_id must be a positive integer." },
+        { status: 400 }
+      );
+    }
 
     const baseApi = backendUrl.replace(/\/api\/?$/, "");
+    const backendQuery = new URLSearchParams();
+    if (departmentId) backendQuery.set("department_id", departmentId);
+    uniqueExamIds.forEach((id) => backendQuery.append("exam_ids[]", String(id)));
+
+    // Use the dedicated staff/admin export endpoint. The regular
+    // /exams/{id}/questions endpoint is protected by student department and
+    // exam-access middleware, so it can reject legitimate CMS administrators.
+    const queryString = backendQuery.toString();
+    const exportUrl = `${baseApi}/api/v1/admin/exams/export${queryString ? `?${queryString}` : ""}`;
     const headers: HeadersInit = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
       Authorization: authHeader,
     };
 
-    let targetIds: number[] = examIds
-      .map((id) => parseInt(id, 10))
-      .filter((id) => !isNaN(id) && id > 0);
-
-    // If no explicit exam_ids provided, fetch exams matching department or all exams
-    if (targetIds.length === 0) {
-      let page = 1;
-      let lastPage = 1;
-      const collectedIds = new Set<number>();
-
-      do {
-        const qs = departmentId 
-          ? `?department_id=${departmentId}&per_page=100&page=${page}` 
-          : `?per_page=100&page=${page}`;
-        
-        const listRes = await fetch(`${baseApi}/api/v1/exams${qs}`, { headers });
-        if (!listRes.ok) break;
-        
-        const listJson = await listRes.json().catch(() => null);
-        if (!listJson) break;
-
-        const data = listJson?.data || (Array.isArray(listJson) ? listJson : []);
-        if (Array.isArray(data)) {
-          data.forEach((e: any) => {
-            if (e.id) collectedIds.add(e.id);
-          });
-        }
-        
-        lastPage = listJson?.meta?.last_page || listJson?.last_page || 1;
-        page++;
-      } while (page <= lastPage);
-      
-      targetIds = Array.from(collectedIds);
-    }
-
-    if (targetIds.length === 0) {
-      return NextResponse.json({
-        version: "1.0",
-        exported_at: new Date().toISOString(),
-        total_exams: 0,
-        total_questions: 0,
-        exams: [],
-        data: [],
+    const response = await fetch(exportUrl, { method: "GET", headers, cache: "no-store" });
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      console.error("[API Export] Backend admin export failed:", {
+        status: response.status,
+        statusText: response.statusText,
+        body: body.slice(0, 1000),
       });
-    }
-
-    // Fetch details & questions for each exam concurrently
-    let exportedExams: CleanExam[] = [];
-
-    // Optimized export is bypassed to guarantee sequential, paginated, and verified export.
-    /*
-    try {
-      const qs = departmentId 
-        ? `?department_id=${departmentId}`
-        : (targetIds.length > 0 ? `?${targetIds.map(id => `exam_ids[]=${id}`).join('&')}` : '');
-      
-      if (qs) {
-        const exportRes = await fetch(`${baseApi}/api/v1/exams/export${qs}`, { headers });
-        if (exportRes.ok) {
-          const exportJson = await exportRes.json();
-          // Transform ExportController response to CleanExam[]
-          exportedExams = (Array.isArray(exportJson) ? exportJson : []).map((item: any) => {
-            const e = item.exam || {};
-            return {
-              id: e.id,
-              exam_title: e.title || `Exam #${e.id}`,
-              description: e.description || "",
-              category_id: e.category_id,
-              department_id: e.department_id,
-              course_id: e.course_id,
-              academic_year: e.academic_year || null,
-              total_time: e.total_time,
-              is_active: Boolean(e.is_active),
-              is_premium: Boolean(e.is_premium),
-              questions: normalizeQuestions(item.questions || []),
-            };
-          });
+      const message = (() => {
+        try {
+          const parsed = JSON.parse(body);
+          return parsed.message || parsed.error || response.statusText;
+        } catch {
+          return body || response.statusText;
         }
-      }
-    } catch (err: any) {
-      console.warn(`[API Export] Optimized export failed, falling back to sequential:`, err.message);
-    }
-    */
-    
-    // Always use the robust sequential approach to ensure all questions are retrieved.
-    if (exportedExams.length === 0) {
-      await Promise.all(
-        targetIds.map(async (examId) => {
-          try {
-            // 1. Fetch exam metadata
-            const examRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, { headers });
-            if (!examRes.ok) return;
-
-            const examJson = await examRes.json().catch(() => null);
-            const rawExam = examJson?.data || examJson;
-            if (!rawExam || !rawExam.id) return;
-
-            // Enforce strict department isolation
-            if (departmentId && rawExam.department_id !== parseInt(departmentId, 10)) {
-              console.warn(`[API Export] Exam ${examId} (dept ${rawExam.department_id}) does not match requested dept ${departmentId}. Skipping.`);
-              return;
-            }
-
-            // 2. Fetch questions for exam (paginated)
-            let allQuestions: any[] = [];
-            let currentPage = 1;
-            let lastPage = 1;
-            let totalExpected = 0;
-
-            do {
-              const url = `${baseApi}/api/v1/exams/${examId}/questions?page=${currentPage}&per_page=100`;
-              console.log(`[API Export] Fetching questions: ${url}`);
-              const qRes = await fetch(url, { headers });
-              if (!qRes.ok) {
-                const qResText = await qRes.text().catch(() => "no body");
-                console.error(`[API Export] Failed to fetch questions for exam ${examId} (page ${currentPage}): ${qRes.status} ${qRes.statusText}. Body: ${qResText}`);
-                throw new Error(`Failed to fetch questions for exam ${examId} (page ${currentPage}): ${qRes.status} ${qRes.statusText}`);
-              }
-              const qJson = await qRes.json().catch(() => null);
-              if (!qJson) {
-                throw new Error(`Invalid JSON response for questions for exam ${examId} (page ${currentPage})`);
-              }
-
-              const data = qJson?.data || qJson;
-              // Handle both nested and flat responses
-              const rawList = data?.exam_questions || data?.questions || (Array.isArray(data) ? data : []);
-              allQuestions.push(...rawList);
-              
-              // Update pagination info
-              totalExpected = qJson?.meta?.pagination?.total || qJson?.total || allQuestions.length;
-              lastPage = qJson?.meta?.pagination?.total_pages || qJson?.last_page || 1;
-              currentPage++;
-            } while (currentPage <= lastPage);
-
-            let questions = normalizeQuestions(allQuestions);
-
-            // Log verification
-            const exportedCount = questions.length;
-            console.log(`Exam ID: ${examId}`);
-            console.log(`Expected question count: ${totalExpected}`);
-            console.log(`Exported question count: ${exportedCount}`);
-            
-            if (totalExpected > 0 && exportedCount !== totalExpected) {
-                console.error(`[API Export] FAILED: Expected ${totalExpected} questions, but exported ${exportedCount}.`);
-                // Failing loudly as requested
-                throw new Error(`Incomplete export for exam ${examId}: Expected ${totalExpected}, got ${exportedCount}`);
-            }
-
-              exportedExams.push({
-                id: rawExam.id,
-                exam_title: rawExam.exam_title || `Exam #${rawExam.id}`,
-                description: rawExam.description || "",
-                category_id: rawExam.category_id,
-                category_name: rawExam.category?.name || rawExam.category?.category_name,
-                department_id: rawExam.department_id,
-                department_name: rawExam.department?.name,
-                course_id: rawExam.course_id || null,
-                curriculum_id: rawExam.curriculum_id || null,
-                exam_type: rawExam.exam_type || rawExam.category?.name || "Standard",
-                total_time: rawExam.total_time,
-                passing_percentage: rawExam.passing_percentage,
-                audience: rawExam.audience || (rawExam.is_premium ? "premium" : "public"),
-                is_active: Boolean(rawExam.is_active),
-                is_premium: Boolean(rawExam.is_premium),
-                academic_year: rawExam.academic_year || null,
-                instructions: rawExam.instructions || [],
-                created_at: rawExam.created_at,
-                questions,
-              });
-          } catch (err: any) {
-            console.error(`[API Export] Failed to fetch exam ${examId}:`, err.message);
-            throw err; // Re-throw to fail the Promise.all
-          }
-        })
+      })();
+      return NextResponse.json(
+        { ok: false, error: `Backend exam export failed (${response.status}): ${message}` },
+        { status: response.status >= 400 && response.status < 600 ? response.status : 502 }
       );
     }
 
-    // Sort by id for determinism
-    exportedExams.sort((a, b) => a.id - b.id);
+    const payload = await response.json().catch(() => null);
+    if (!payload || !Array.isArray(payload.exams)) {
+      throw new Error("Backend admin export returned an invalid or incomplete JSON payload.");
+    }
 
-    const totalQuestions = exportedExams.reduce((sum, e) => sum + e.questions.length, 0);
+    const exportedExams: CleanExam[] = payload.exams.map((rawExam: any) => {
+      const rawQuestions = Array.isArray(rawExam.questions) ? rawExam.questions : [];
+      const questions = normalizeQuestions(rawQuestions.map((rawQuestion: any) => ({
+        ...rawQuestion,
+        id: rawQuestion.id ?? rawQuestion.database_id,
+        points: rawQuestion.points ?? rawQuestion.marks,
+        options: Array.isArray(rawQuestion.options)
+          ? rawQuestion.options.map((option: any, index: number) => ({
+              ...option,
+              id: option.id ?? option.database_id,
+              option_text: option.option_text ?? option.text ?? "",
+              order_number: option.order_number ?? index + 1,
+            }))
+          : [],
+      })));
+      if (questions.length !== rawQuestions.length) {
+        throw new Error(
+          `Exam ${rawExam.id ?? rawExam.database_id} contains ${rawQuestions.length} backend questions but only ${questions.length} could be normalized. Export was stopped to avoid losing questions.`
+        );
+      }
+
+      return {
+        id: Number(rawExam.id ?? rawExam.database_id),
+        exam_title: rawExam.exam_title || rawExam.title || rawExam.name || `Exam #${rawExam.id ?? rawExam.database_id}`,
+        description: rawExam.description || "",
+        category_id: rawExam.category_id,
+        category_name: rawExam.category_name || rawExam.category?.name,
+        department_id: rawExam.department_id ?? null,
+        department_name: rawExam.department_name || rawExam.department?.name,
+        course_id: rawExam.course_id ?? null,
+        curriculum_id: rawExam.curriculum_id ?? null,
+        exam_type: rawExam.exam_type || rawExam.category_name || "Standard",
+        total_time: rawExam.total_time,
+        passing_percentage: rawExam.passing_percentage,
+        audience: rawExam.audience || (rawExam.is_premium ? "premium" : "public"),
+        is_active: Boolean(rawExam.is_active),
+        is_premium: Boolean(rawExam.is_premium),
+        academic_year: rawExam.academic_year ?? null,
+        instructions: rawExam.instructions || [],
+        created_at: rawExam.created_at,
+        questions,
+      };
+    });
+
+    if (exportedExams.some((exam) => !Number.isInteger(exam.id) || exam.id <= 0)) {
+      throw new Error("Backend export included an exam without a valid database ID.");
+    }
+
+    // Department filtering is also verified locally; never include another
+    // department's exam even if the backend unexpectedly returns one.
+    const filteredExams = departmentId
+      ? exportedExams.filter((exam) => Number(exam.department_id) === Number(departmentId))
+      : exportedExams;
+
+    if (filteredExams.length !== exportedExams.length) {
+      throw new Error("Backend export returned exams outside the requested department. Export was stopped.");
+    }
+
+    if (uniqueExamIds.length > 0) {
+      const returnedIds = new Set(exportedExams.map((exam) => exam.id));
+      const missingIds = uniqueExamIds.filter((id) => !returnedIds.has(id));
+      if (missingIds.length > 0) {
+        throw new Error(`Incomplete export: requested exam IDs were not returned: ${missingIds.join(", ")}.`);
+      }
+    }
+
+    const expectedExamCount = Number(payload.total_exams);
+    if (Number.isFinite(expectedExamCount) && expectedExamCount !== exportedExams.length) {
+      throw new Error(
+        `Incomplete export: backend reported ${expectedExamCount} exams but returned ${exportedExams.length}.`
+      );
+    }
+
+    filteredExams.sort((a, b) => a.id - b.id);
+    const totalQuestions = filteredExams.reduce((sum, exam) => sum + exam.questions.length, 0);
 
     return NextResponse.json({
       version: "1.0",
-      exported_at: new Date().toISOString(),
-      total_exams: exportedExams.length,
+      schema_version: payload.schema_version || "1.0",
+      exported_at: payload.exported_at || new Date().toISOString(),
+      total_exams: filteredExams.length,
       total_questions: totalQuestions,
-      exams: exportedExams,
-      data: exportedExams,
+      exams: filteredExams,
+      // Keep the legacy alias for existing JSON import/export consumers.
+      data: filteredExams,
     });
   } catch (error: any) {
     console.error("[API Export] Error during export:", error.message);

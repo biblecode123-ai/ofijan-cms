@@ -909,8 +909,8 @@ const [examStats, setExamStats] = useState<any>(null);
       a.click();
       URL.revokeObjectURL(url);
       toast.success(`Exported ${data.total_exams} exams and ${data.total_questions} questions successfully`, { id: "export-exams" });
-    } catch (err) {
-      toast.error("Failed to export exams in JSON format", { id: "export-exams" });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export exams in JSON format", { id: "export-exams" });
     }
   };
 
@@ -926,9 +926,12 @@ const [examStats, setExamStats] = useState<any>(null);
       a.download = `${cleanTitle}_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(`Exported "${exam.exam_title}" (${data.total_questions} questions) successfully`, { id: `export-${exam.id}` });
-    } catch (err) {
-      toast.error(`Failed to export "${exam.exam_title}"`, { id: `export-${exam.id}` });
+      toast.success(
+        `Exported 1 exam and ${data.total_questions} questions from "${exam.exam_title}" successfully`,
+        { id: `export-${exam.id}` }
+      );
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to export "${exam.exam_title}"`, { id: `export-${exam.id}` });
     }
   };
 

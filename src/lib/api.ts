@@ -476,6 +476,13 @@ export async function fetchApi<T>(
     return {} as T;
   }
 
+  // Exam export deliberately returns both a top-level metadata envelope and a
+  // legacy "data" alias. Do not unwrap it: callers need total_exams,
+  // total_questions, schema_version, and the complete exams array.
+  if (endpoint.split("?")[0] === "/admin/exams/export") {
+    return data as T;
+  }
+
   // Handle Laravel API response format
   // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
   if (data && data.data != null) {
