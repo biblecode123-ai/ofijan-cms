@@ -272,9 +272,9 @@ export async function fetchApi<T>(
         endpoint.includes('create-json') ||
         endpoint.includes('/batch') ||
         endpoint.includes('/ai') ||
-        endpoint.includes('/admin/users') // Added to increase timeout for user listing
-          ? 120000
-          : 60000 // Increased default from 25000 to 60000
+        endpoint.includes('/admin/users') 
+          ? 300000 // Increased to 5 minutes to accommodate larger imports
+          : 60000 
       );
       console.log(`[API] Fetching ${endpoint} with timeout ${timeout}ms`);
       response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, timeout);
@@ -1038,8 +1038,18 @@ export const userApi = {
   delete: (id: string) => fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
   activate: (id: string) => fetchApi<User>(`/users/${id}/activate`, { method: "PUT" }),
   deactivate: (id: string) => fetchApi<User>(`/users/${id}/deactivate`, { method: "PUT" }),
-  changePassword: (id: string, data: { current_password?: string; password: string; password_confirmation: string }) =>
-    fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) }),
+  changePassword: async (id: string, data: { current_password?: string; password: string; password_confirmation: string }) => {
+    // Try POST first as API docs indicate POST /change-password
+    try {
+      return await fetchApi<User>(`/users/${id}/change-password`, { method: "POST", body: JSON.stringify(data) });
+    } catch (err: any) {
+      // Fallback to PUT if POST fails, or if it was explicitly a method error
+      if (err?.status === 405) {
+        return await fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) });
+      }
+      throw err;
+    }
+  },
   // Get all users with role info
   getEncoders: async (): Promise<User[]> => {
     try {

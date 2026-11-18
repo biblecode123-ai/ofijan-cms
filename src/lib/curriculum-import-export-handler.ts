@@ -634,8 +634,15 @@ export async function handleCurriculumImport(
       body: JSON.stringify(payload),
     });
 
-    const data = await backendRes.json();
-    return NextResponse.json(data, { status: backendRes.status });
+    if (backendRes.ok) {
+        const data = await backendRes.json();
+        return NextResponse.json(data, { status: backendRes.status });
+    } else if (backendRes.status === 405) {
+        console.warn(`[Curriculum Import] Backend returned 405 for POST, falling back to manual implementation.`);
+    } else {
+        const data = await backendRes.json();
+        return NextResponse.json(data, { status: backendRes.status });
+    }
   } catch (err: any) {
     console.warn("[Curriculum Import] Backend transactional call failed, attempting fallback:", err.message);
   }

@@ -88,11 +88,13 @@ interface UserStats {
 const UserRow = memo(({ 
   user, 
   onToggleStatus,
-  onDelete
+  onDelete,
+  onResetPassword
 }: { 
   user: User; 
   onToggleStatus: (id: string | number, active: boolean) => void;
   onDelete: (user: User) => void;
+  onResetPassword: (user: User) => void;
 }) => {
   const role = getRobustRoleSlug(user);
   const isActive = user.is_active !== false;
@@ -191,6 +193,9 @@ const UserRow = memo(({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40 rounded-xl shadow-lg border-stone-200">
             <DropdownMenuLabel className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest px-3 py-2">Actions</DropdownMenuLabel>
+            <DropdownMenuItem className="cursor-pointer focus:bg-stone-100/60" onClick={() => onResetPassword(user)}>
+              <Lock className="mr-2 h-4 w-4 text-[#A8A29E]" /> Reset Password
+            </DropdownMenuItem>
             <DropdownMenuItem className="cursor-pointer focus:bg-stone-100/60">
               <Edit3 className="mr-2 h-4 w-4 text-[#A8A29E]" /> Edit Profile
             </DropdownMenuItem>
@@ -276,18 +281,49 @@ export default function AdminUsersPage() {
   const usersRequestId = useRef(0);
 
   // Create user dialog
+  const [isResetPasswordDialogOpen, setIsResetPasswordDialogOpen] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [newUser, setNewUser] = useState({
-    name: "",
-    email: "",
-    password: "",
-    password_confirmation: "",
-      role: "encoder" as UserRole,
-      user_type: "encoder" as UserRole,
-      must_change_password: true,
-    });    const generatePassword = (): string => {
+    name: "", email: "", password: "", password_confirmation: "",
+    role: "encoder" as UserRole, user_type: "encoder", must_change_password: true,
+  });
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState("");
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+
+  const handleResetPasswordClick = (user: User) => {
+    setSelectedUser(user);
+    setResetPassword("");
+    setResetPasswordConfirm("");
+    setIsResetPasswordDialogOpen(true);
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUser) return;
+    if (resetPassword !== resetPasswordConfirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    try {
+      setIsResetting(true);
+      await userApi.changePassword(selectedUser.id, {
+        password: resetPassword,
+        password_confirmation: resetPasswordConfirm,
+      });
+      toast.success("Password reset successfully");
+      setIsResetPasswordDialogOpen(false);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to reset password");
+    } finally {
+      setIsResetting(false);
+    }
+  };
+  
+  const generatePassword = (): string => {
       const length = 14;
       const charset = {
         upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -308,6 +344,7 @@ export default function AdminUsersPage() {
       setNewUser((prev) => ({ ...prev, password, password_confirmation: password }));
       return password;
     };
+
 
   // Debounced search
   const debouncedSetSearch = useMemo(
@@ -788,6 +825,7 @@ export default function AdminUsersPage() {
                     user={user} 
                     onToggleStatus={handleToggleStatus}
                     onDelete={handleDeleteUser}
+                    onResetPassword={handleResetPasswordClick}
                   />
                 ))
               )}
@@ -812,7 +850,37 @@ export default function AdminUsersPage() {
         )}
       </div>
 
-      {/* Create User Dialog */}
+      {/* Reset Password Dialog */}
+      <Dialog open={isResetPasswordDialogOpen} onOpenChange={setIsResetPasswordDialogOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Reset Password</DialogTitle>
+            <DialogDescription>Reset password for {selectedUser?.name}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+             <Input 
+                type="password"
+                placeholder="New Password"
+                value={resetPassword}
+                onChange={e => setResetPassword(e.target.value)}
+                required
+             />
+             <Input 
+                type="password"
+                placeholder="Confirm New Password"
+                value={resetPasswordConfirm}
+                onChange={e => setResetPasswordConfirm(e.target.value)}
+                required
+             />
+             <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => setIsResetPasswordDialogOpen(false)}>Cancel</Button>
+                <Button type="submit" disabled={isResetting}>
+                   {isResetting ? "Resetting..." : "Reset Password"}
+                </Button>
+             </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
         <DialogContent className="sm:max-w-[500px] p-0 rounded-2xl overflow-hidden border-none shadow-2xl">
           <div className="bg-[#594fb6] p-6 text-white">
