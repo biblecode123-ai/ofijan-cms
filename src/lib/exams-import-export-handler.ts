@@ -224,14 +224,14 @@ export async function handleExamExport(
       );
     }
 
-    if (departmentId !== null && (!/^\\d+$/.test(departmentId) || Number(departmentId) <= 0)) {
+    if (departmentId !== null && (!/^\d+$/.test(departmentId) || Number(departmentId) <= 0)) {
       return NextResponse.json(
         { ok: false, error: "department_id must be a positive integer." },
         { status: 400 }
       );
     }
 
-    const baseApi = backendUrl.replace(/\\/api\\/?$/, "");
+    const baseApi = backendUrl.replace(/\/api\/?$/, "");
     const backendQuery = new URLSearchParams();
     if (departmentId) backendQuery.set("department_id", departmentId);
     uniqueExamIds.forEach((id) => backendQuery.append("exam_ids[]", String(id)));
