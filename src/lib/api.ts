@@ -1294,6 +1294,7 @@ function endpointsFailedError(fallbackMessage: string, lastError: unknown): Erro
 }
 
 export const departmentApi = {
+  getStatistics: () => fetchApi<any>("/admin/departments/statistics", { cache: "no-store" }),
   getAll: () => fetchAllPages<Department>("/departments"),
   getAllSimple: () => fetchAllPages<Department>("/departments"),
   getPaginated: (page: number = 1, perPage: number = 12, search?: string) =>
