@@ -75,7 +75,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts'],
+  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/courses', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts'],
   teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
@@ -417,6 +417,7 @@ const PUBLIC_ROUTES = [
   '/exams/daily-quizzes',
   '/exams/public',
   '/login',
+  '/staff-login',
   '/register',
   // Silent token refresh: the refresh POST carries its own refresh-token
   // credential, so it must bypass the frontend JWT gate (the backend validates
