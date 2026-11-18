@@ -401,6 +401,9 @@ export default function AdminDepartmentsPage() {
     try {
       toast.loading(`Exporting "${dept.name}"...`, { id: `export-${dept.id}` });
       const data = await examApi.export({ department_id: dept.id });
+      if (!data || !Array.isArray(data.exams) || !Number.isFinite(Number(data.total_exams)) || !Number.isFinite(Number(data.total_questions))) {
+        throw new Error("Export response is missing verified exam/question totals. No file was downloaded.");
+      }
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
