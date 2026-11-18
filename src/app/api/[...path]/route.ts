@@ -1383,7 +1383,12 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // Only check permissions if we have user info (JWT_SECRET is set)
     // Use normalizedPath to strip /v1 prefix so /v1/admin/users matches /admin permission
     if (user && userRole) {
-      const allowed = hasPermission(userRole, normalizedPath);
+      // Notifications are user-scoped (Laravel filters by request()->user()->id)
+      // and the backend route requires auth:sanctum but no staff role. The CMS
+      // proxy must not reject authenticated student/teacher/encoder tokens here.
+      const isUserScopedNotificationRoute =
+        normalizedPath === "/notifications" || normalizedPath.startsWith("/notifications/");
+      const allowed = isUserScopedNotificationRoute || hasPermission(userRole, normalizedPath);
       if (!allowed) {
         console.error('[SECURITY] Unauthorized access attempt', {
           userRole,
