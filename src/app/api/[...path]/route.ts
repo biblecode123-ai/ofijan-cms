@@ -1373,11 +1373,15 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       );
     }
 
-    // Validate token and extract user (only if token exists)
+  // Validate token and extract user (only if token exists)
     if (token) {
       const tokenValidation = validateToken(token);
       user = tokenValidation.user;
       userRole = user?.role?.toLowerCase();
+      // Store token safely if needed for backend calls
+      if (token) {
+        adminTokenStore.setToken(token);
+      }
     }
 
     // Only check permissions if we have user info (JWT_SECRET is set)

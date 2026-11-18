@@ -747,12 +747,10 @@ export const examImportApi = {
       body: formData,
     });
   },
-  previewUpdate: (file: File) => {
-    const formData = new FormData();
-    formData.append('json_file', file);
-    return fetchApi<any>('/admin/exams/preview-update', {
+  previewUpdate: (data: any) => {
+    return fetchApi<any>('/admin/exams/preview', {
       method: 'POST',
-      body: formData,
+      body: JSON.stringify(data),
     });
   },
   applyUpdate: (file: File, examId?: number) => {
