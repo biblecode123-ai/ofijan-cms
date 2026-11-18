@@ -1486,11 +1486,14 @@ export interface CurriculumValidationReport {
   errors: CurriculumValidationMessage[];
   warnings: CurriculumValidationMessage[];
   duplicates: CurriculumDuplicate[];
+  detected_department?: { id?: number; name: string; abbreviation?: string | null; is_new?: boolean } | null;
+  detected_curriculum?: string | null;
+  unsupported_fields?: { field: string; level: string; sample_value?: string; notes?: string }[];
   /** Per-strategy record projection returned by the backend preview. */
   strategy_preview?: Record<CurriculumImportStrategy, CurriculumStrategyProjection>;
 }
 
-export type CurriculumImportStrategy = "create" | "skip" | "update";
+export type CurriculumImportStrategy = "create" | "create_only" | "skip" | "update" | "update_existing" | "preview" | "preview_only";
 
 export interface CurriculumImportResult {
   success: boolean;
@@ -1498,17 +1501,23 @@ export interface CurriculumImportResult {
   created: CurriculumCounts;
   updated: CurriculumCounts;
   skipped: CurriculumCounts;
+  detected_department?: { id?: number; name: string; abbreviation?: string | null; is_new?: boolean } | null;
+  detected_curriculum?: string | null;
+  unsupported_fields?: { field: string; level: string; sample_value?: string; notes?: string }[];
+  preview_only?: boolean;
 }
 
 export const curriculumApi = {
   exportAll: () => fetchApi<any>("/curriculum/export"),
   exportCourse: (courseId: number) => fetchApi<any>(`/curriculum/export/${courseId}`),
   exportDepartment: (departmentId: number) => fetchApi<any>(`/curriculum/export/department/${departmentId}`),
-  validateImport: (payload: unknown) =>
-    fetchApi<CurriculumValidationReport>("/curriculum/import/validate", {
+  validateImport: (payload: unknown, departmentId?: number) => {
+    const qs = departmentId ? `?department_id=${departmentId}` : "";
+    return fetchApi<CurriculumValidationReport>(`/curriculum/import/validate${qs}`, {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
+    });
+  },
   import: (payload: unknown, strategy: CurriculumImportStrategy = "create", departmentId?: number) => {
     const qs = new URLSearchParams({ strategy });
     if (departmentId) qs.append("department_id", String(departmentId));

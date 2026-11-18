@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,12 +18,16 @@ import {
 import {
   AlertTriangle,
   ArrowLeft,
+  Building2,
   CheckCircle2,
+  Download,
   FileJson,
   FileUp,
+  GraduationCap,
   Info,
   Loader2,
   RefreshCw,
+  Sparkles,
   Upload,
   XCircle,
 } from "lucide-react";
@@ -37,18 +42,18 @@ const LEVELS: { key: keyof CurriculumCounts; label: string; plural: string }[] =
 const STRATEGIES: { value: CurriculumImportStrategy; title: string; description: string }[] = [
   {
     value: "create",
-    title: "Create new records",
-    description: "Inserts a fresh copy of every course, chapter, topic and subtopic in the file.",
-  },
-  {
-    value: "skip",
-    title: "Skip existing records",
-    description: "Keeps anything that already exists and only creates the missing branches.",
+    title: "Create Only (Recommended)",
+    description: "Inserts new courses and missing chapters/topics/subtopics. Reuses matching existing records without creating duplicates.",
   },
   {
     value: "update",
-    title: "Update existing records",
-    description: "Matches courses by code, children by name inside their parent, then updates those records.",
+    title: "Update Existing",
+    description: "Updates matching courses and chapters in-place (preserving all question linkages), and inserts any missing records.",
+  },
+  {
+    value: "preview",
+    title: "Preview Only (Dry Run)",
+    description: "Simulates the import and projects database changes without writing anything to the database.",
   },
 ];
 
@@ -62,7 +67,11 @@ function projectionSummary(projection: CurriculumStrategyProjection): string {
 
 function countCurriculum(document: any): CurriculumCounts {
   const totals: CurriculumCounts = { courses: 0, chapters: 0, topics: 0, subtopics: 0 };
-  const entries = Array.isArray(document?.curriculum) ? document.curriculum : [];
+  const entries = Array.isArray(document?.curriculum)
+    ? document.curriculum
+    : Array.isArray(document?.courses)
+    ? document.courses.map((c: any) => ({ course: c, chapters: c.chapters }))
+    : [];
 
   for (const entry of entries) {
     totals.courses += entry?.course ? 1 : 0;
@@ -80,7 +89,7 @@ function countCurriculum(document: any): CurriculumCounts {
 
 export default function CurriculumImportPage() {
   const searchParams = useSearchParams();
-  const departmentId = searchParams.get("departmentId");
+  const departmentId = searchParams.get("departmentId") || searchParams.get("department_id");
   const departmentName = searchParams.get("departmentName");
   const [fileName, setFileName] = useState<string | null>(null);
   const [document, setDocument] = useState<any | null>(null);
@@ -105,14 +114,9 @@ export default function CurriculumImportPage() {
   const readFile = async (file: File) => {
     const looksJson = file.name.toLowerCase().endsWith(".json") || file.type === "application/json";
     if (!looksJson) {
-      toast.error("Choose a .json file exported from this page.");
+      toast.error("Choose a .json curriculum file.");
       return;
     }
-    // Check file size if needed, currently no limit
-    // if (file.size > MAX_FILE_BYTES) {
-    //   toast.error("That file is larger than the 5 MB import limit.");
-    //   return;
-    // }
 
     let parsed: unknown;
     try {
@@ -129,10 +133,13 @@ export default function CurriculumImportPage() {
     setValidating(true);
 
     try {
-      const validation = await curriculumApi.validateImport(parsed);
+      const validation = await curriculumApi.validateImport(
+        parsed,
+        departmentId ? Number(departmentId) : undefined
+      );
       setReport(validation);
       if (validation.valid) {
-        toast.success("File validated");
+        toast.success("File validated successfully");
       } else {
         toast.error(`${validation.errors.length} validation ${validation.errors.length === 1 ? "error" : "errors"} found`);
       }
@@ -163,7 +170,7 @@ export default function CurriculumImportPage() {
 
     setImporting(true);
     try {
-      let response;
+      let response: CurriculumImportResult;
       if (departmentId) {
         response = await curriculumApi.importDepartment(
           Number(departmentId),
@@ -171,14 +178,23 @@ export default function CurriculumImportPage() {
           strategy
         );
       } else {
-        response = await curriculumApi.import(document, strategy);
+        response = await curriculumApi.import(
+          document,
+          strategy,
+          departmentId ? Number(departmentId) : undefined
+        );
       }
       setResult(response);
-      toast.success(
-        departmentName
-          ? `Curriculum imported into ${departmentName} successfully`
-          : "Curriculum imported successfully"
-      );
+
+      if (strategy === "preview") {
+        toast.info("Preview simulation complete (0 database changes written)");
+      } else {
+        toast.success(
+          departmentName || response.detected_department?.name
+            ? `Curriculum imported into ${departmentName || response.detected_department?.name} successfully`
+            : "Curriculum imported successfully"
+        );
+      }
     } catch (error: any) {
       toast.error(error?.message || "The import failed");
     } finally {
@@ -186,8 +202,42 @@ export default function CurriculumImportPage() {
     }
   };
 
+  const downloadReportJson = () => {
+    if (!result) return;
+    const reportData = {
+      filename: fileName,
+      imported_at: new Date().toISOString(),
+      strategy: result.strategy,
+      preview_only: Boolean(result.preview_only || strategy === "preview"),
+      detected_department: result.detected_department || report?.detected_department,
+      detected_curriculum: result.detected_curriculum || report?.detected_curriculum,
+      counts: {
+        created: result.created,
+        updated: result.updated,
+        skipped: result.skipped,
+      },
+      unsupported_fields: result.unsupported_fields || report?.unsupported_fields || [],
+      warnings: report?.warnings || [],
+    };
+
+    const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const deptSlug = (result.detected_department?.name || "curriculum")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    a.href = url;
+    a.download = `ofijan-import-report-${deptSlug}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Import report downloaded as JSON");
+  };
+
   const totals = report?.totals ?? (document ? countCurriculum(document) : null);
   const canImport = Boolean(document) && Boolean(report?.valid) && !importing;
+  const detectedDept = report?.detected_department;
+  const detectedCurriculum = report?.detected_curriculum;
 
   return (
     <div className="min-h-screen pb-20">
@@ -205,18 +255,20 @@ export default function CurriculumImportPage() {
             <FileUp className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-census-ink">Import curriculum JSON</h1>
+            <h1 className="text-2xl font-black tracking-tight text-census-ink">Import Curriculum JSON</h1>
             <p className="text-sm text-[#78716C] mt-1">
-              Upload a file exported from Ofijan CMS. Nothing is written until you validate the file and confirm.
+              Upload a comprehensive curriculum JSON document (Schema 1.0, 2.0, or Ministry Blueprint). Nothing is written until you validate and confirm.
             </p>
           </div>
         </div>
 
-        {/* Upload */}
+        {/* Upload Box */}
         <Card className="mt-6 rounded-2xl border-stone-200">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base font-black">1. Choose the file</CardTitle>
-            <CardDescription>Exported curriculum documents are named ofijan-curriculum-*.json.</CardDescription>
+            <CardTitle className="text-base font-black">1. Choose curriculum JSON file</CardTitle>
+            <CardDescription>
+              Supports full curriculum hierarchy: Department &rarr; Course &rarr; Chapter &rarr; Topic &rarr; Subtopic.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div
@@ -227,6 +279,7 @@ export default function CurriculumImportPage() {
               }}
               onDragLeave={(event) => {
                 event.preventDefault();
+                event.stopPropagation();
                 setDragging(false);
               }}
               onDrop={handleDrop}
@@ -252,9 +305,8 @@ export default function CurriculumImportPage() {
                   )}
                 </div>
                 <p className="text-sm font-bold text-census-ink">
-                  {fileName ?? "Drop a .json file here"}
+                  {fileName ?? "Drop a .json curriculum file here"}
                 </p>
-                <p className="text-xs text-[#A8A29E]"></p>
                 <Button
                   type="button"
                   variant="outline"
@@ -278,7 +330,7 @@ export default function CurriculumImportPage() {
                   ) : (
                     <XCircle className="h-3.5 w-3.5 text-red-500" />
                   )}
-                  {validating ? "Validating against the backend..." : report?.valid ? "Validated" : "Not ready to import"}
+                  {validating ? "Validating against database..." : report?.valid ? "Validated and ready" : "Validation errors found"}
                 </span>
                 <button type="button" onClick={reset} className="font-bold text-indigo-600 hover:underline">
                   Choose another file
@@ -288,14 +340,46 @@ export default function CurriculumImportPage() {
           </CardContent>
         </Card>
 
-        {/* Preview */}
+        {/* Detected Department & Program Badges */}
+        {document && (detectedDept || detectedCurriculum) && (
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {detectedDept && (
+              <div className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+                <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#A8A29E]">Detected Department</p>
+                  <p className="text-sm font-bold text-census-ink truncate">{detectedDept.name}</p>
+                  <span className={cn("text-[10px] font-semibold px-1.5 py-0.5 rounded", detectedDept.is_new ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")}>
+                    {detectedDept.is_new ? "New department (will be created)" : `Matched existing #${detectedDept.id}`}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {detectedCurriculum && (
+              <div className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+                <div className="h-9 w-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                  <GraduationCap className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#A8A29E]">Curriculum / Program</p>
+                  <p className="text-sm font-bold text-census-ink truncate">{detectedCurriculum}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Validation Review */}
         {document && totals && (
           <Card className="mt-5 rounded-2xl border-stone-200">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base font-black">2. Review the preview</CardTitle>
+              <CardTitle className="text-base font-black">2. Review detected hierarchy</CardTitle>
               <CardDescription>
                 {report?.schema_version
-                  ? `Schema version ${report.schema_version}. ${report.duplicates.length} potential duplicate${report.duplicates.length === 1 ? "" : "s"} found.`
+                  ? `Schema version ${report.schema_version}. ${report.duplicates.length} matching existing record${report.duplicates.length === 1 ? "" : "s"} identified.`
                   : "Waiting for validation..."}
               </CardDescription>
             </CardHeader>
@@ -318,7 +402,27 @@ export default function CurriculumImportPage() {
                     {report.warnings.length} warning{report.warnings.length === 1 ? "" : "s"}
                   </div>
                   <div className={cn("rounded-xl border px-3 py-2 text-sm font-bold", report.duplicates.length ? "border-amber-200 bg-amber-50 text-amber-700" : "border-stone-200 bg-stone-100/40 text-[#78716C]")}>
-                    {report.duplicates.length} potential duplicate{report.duplicates.length === 1 ? "" : "s"}
+                    {report.duplicates.length} matching existing record{report.duplicates.length === 1 ? "" : "s"}
+                  </div>
+                </div>
+              )}
+
+              {/* Unsupported Fields Banner */}
+              {report?.unsupported_fields && report.unsupported_fields.length > 0 && (
+                <div className="rounded-xl border border-stone-300 bg-stone-50 p-4">
+                  <p className="text-sm font-black text-census-ink flex items-center gap-1.5">
+                    <Info className="h-4 w-4 text-stone-600" /> Additional metadata detected in JSON
+                  </p>
+                  <p className="text-xs text-[#78716C] mt-1">
+                    These optional attributes are reported for verification and will not be stored in the database:
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {report.unsupported_fields.map((f, i) => (
+                      <span key={i} className="inline-flex items-center gap-1 rounded-md bg-stone-200 px-2 py-0.5 text-xs font-semibold text-stone-800" title={f.notes}>
+                        <span className="font-mono">{f.field}</span>
+                        {f.sample_value && <span className="text-stone-500 text-[10px]">({f.sample_value.slice(0, 20)})</span>}
+                      </span>
+                    ))}
                   </div>
                 </div>
               )}
@@ -326,7 +430,7 @@ export default function CurriculumImportPage() {
               {report && report.errors.length > 0 && (
                 <div className="rounded-xl border border-red-200 bg-red-50/60 p-4">
                   <p className="text-sm font-black text-red-800 flex items-center gap-1.5">
-                    <XCircle className="h-4 w-4" /> Fix these before importing
+                    <XCircle className="h-4 w-4" /> Errors to fix before importing
                   </p>
                   <ul className="mt-2 space-y-1.5 max-h-64 overflow-auto">
                     {report.errors.slice(0, 100).map((error, index) => (
@@ -336,16 +440,13 @@ export default function CurriculumImportPage() {
                       </li>
                     ))}
                   </ul>
-                  {report.errors.length > 100 && (
-                    <p className="mt-2 text-xs text-red-700/70">Showing the first 100 errors.</p>
-                  )}
                 </div>
               )}
 
               {report && report.warnings.length > 0 && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
                   <p className="text-sm font-black text-amber-800 flex items-center gap-1.5">
-                    <AlertTriangle className="h-4 w-4" /> Warnings
+                    <AlertTriangle className="h-4 w-4" /> Validation Warnings
                   </p>
                   <ul className="mt-2 space-y-1.5 max-h-48 overflow-auto">
                     {report.warnings.slice(0, 50).map((warning, index) => (
@@ -359,12 +460,12 @@ export default function CurriculumImportPage() {
               )}
 
               {report && report.duplicates.length > 0 && (
-                <div className="rounded-xl border border-amber-200 bg-white p-4">
+                <div className="rounded-xl border border-stone-200 bg-white p-4">
                   <p className="text-sm font-black text-census-ink flex items-center gap-1.5">
-                    <Info className="h-4 w-4 text-amber-600" /> Already in the database
+                    <Info className="h-4 w-4 text-indigo-600" /> Existing matching records in database
                   </p>
                   <p className="text-xs text-[#78716C] mt-1">
-                    The chosen strategy decides what happens to these records.
+                    Your chosen strategy below determines whether matching records are skipped or updated in-place.
                   </p>
                   <ul className="mt-2 space-y-1.5 max-h-48 overflow-auto">
                     {report.duplicates.slice(0, 50).map((duplicate, index) => (
@@ -383,12 +484,14 @@ export default function CurriculumImportPage() {
           </Card>
         )}
 
-        {/* Strategy + confirm */}
+        {/* Strategy Selection & Confirmation */}
         {document && report?.valid && !result && (
           <Card className="mt-5 rounded-2xl border-stone-200">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base font-black">3. Choose what to do with existing records</CardTitle>
-              <CardDescription>Existing curriculum is never overwritten unless you pick "Update existing records".</CardDescription>
+              <CardTitle className="text-base font-black">3. Select import behavior</CardTitle>
+              <CardDescription>
+                Existing question bank linkages are 100% preserved in all modes.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-3">
@@ -415,7 +518,7 @@ export default function CurriculumImportPage() {
                 ))}
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-1">
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={reset} disabled={importing} className="rounded-xl font-bold">
                   Cancel
                 </Button>
@@ -425,24 +528,37 @@ export default function CurriculumImportPage() {
                   disabled={!canImport}
                   className="rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold"
                 >
-                  {importing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
-                  {importing ? "Importing..." : "Confirm import"}
+                  {importing ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : strategy === "preview" ? (
+                    <Sparkles className="mr-1.5 h-4 w-4" />
+                  ) : (
+                    <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                  )}
+                  {importing
+                    ? "Importing..."
+                    : strategy === "preview"
+                    ? "Run preview simulation"
+                    : "Confirm import"}
                 </Button>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {/* Result */}
+        {/* Import Results View */}
         {result && (
           <Card className="mt-5 rounded-2xl border-emerald-200 bg-emerald-50/50">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-black text-emerald-800 flex items-center gap-2">
                 <CheckCircle2 className="h-5 w-5" />
-                Curriculum imported successfully
+                {strategy === "preview" || result.preview_only
+                  ? "Curriculum preview simulation complete"
+                  : "Curriculum imported successfully across all database tables"}
               </CardTitle>
               <CardDescription className="text-emerald-700/80">
-                Strategy: {result.strategy}
+                Strategy: <span className="font-semibold">{result.strategy}</span>
+                {result.detected_department && ` • Department: ${result.detected_department.name}`}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -460,27 +576,39 @@ export default function CurriculumImportPage() {
                     {LEVELS.map((level) => (
                       <tr key={level.key}>
                         <td className="px-4 py-2 font-bold text-census-ink">{level.plural}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{result.created[level.key] ?? 0}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{result.updated[level.key] ?? 0}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{result.skipped[level.key] ?? 0}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-emerald-700 font-bold">{result.created[level.key] ?? 0}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-blue-700 font-bold">{result.updated[level.key] ?? 0}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-stone-500">{result.skipped[level.key] ?? 0}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
 
-              <div className="flex items-center justify-end gap-2">
-                <Button type="button" variant="outline" onClick={reset} className="rounded-xl font-bold">
-                  <RefreshCw className="mr-1.5 h-4 w-4" />
-                  Import another file
-                </Button>
-                <Link
-                  href="/admin/curriculum"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700"
+              <div className="flex items-center justify-between gap-2 pt-2 flex-wrap">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={downloadReportJson}
+                  className="rounded-xl font-bold border-emerald-300 text-emerald-800 hover:bg-emerald-100"
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                  View curriculum
-                </Link>
+                  <Download className="mr-1.5 h-4 w-4" />
+                  Download import report as JSON
+                </Button>
+
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="outline" onClick={reset} className="rounded-xl font-bold">
+                    <RefreshCw className="mr-1.5 h-4 w-4" />
+                    Import another file
+                  </Button>
+                  <Link
+                    href="/admin/curriculum"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    View curriculum
+                  </Link>
+                </div>
               </div>
             </CardContent>
           </Card>

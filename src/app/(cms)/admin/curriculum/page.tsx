@@ -276,7 +276,8 @@ export default function CurriculumPage() {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importDoc, setImportDoc] = useState<any | null>(null);
   const [importReport, setImportReport] = useState<CurriculumValidationReport | null>(null);
-  const [importStrategy, setImportStrategy] = useState<CurriculumImportStrategy>("create");
+  const [importResult, setImportResult] = useState<any | null>(null);
+  const [importStrategy, setImportStrategy] = useState<CurriculumImportStrategy>("create_only");
   const [importValidating, setImportValidating] = useState(false);
   const [importSubmitting, setImportSubmitting] = useState(false);
   const importFileInputRef = useRef<HTMLInputElement>(null);
@@ -286,7 +287,8 @@ export default function CurriculumPage() {
     setImportFile(null);
     setImportDoc(null);
     setImportReport(null);
-    setImportStrategy("create");
+    setImportResult(null);
+    setImportStrategy("create_only");
     setImportValidating(false);
     setImportSubmitting(false);
     setImportDialogOpen(true);
@@ -301,11 +303,12 @@ export default function CurriculumPage() {
     setImportFile(file);
     setImportValidating(true);
     setImportReport(null);
+    setImportResult(null);
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
       setImportDoc(parsed);
-      const rep = await curriculumApi.validateImport(parsed);
+      const rep = await curriculumApi.validateImport(parsed, importDept?.id);
       setImportReport(rep);
       if (rep.valid) {
         toast.success(`Validated: ${rep.totals.courses} courses found in file`);
@@ -327,11 +330,15 @@ export default function CurriculumPage() {
     try {
       const res = await curriculumApi.importDepartment(importDept.id, importDoc, importStrategy);
       if (res && res.success !== false) {
-        toast.success(
-          `Successfully imported into ${importDept.name}! (${res.created?.courses || 0} created, ${res.updated?.courses || 0} updated)`
-        );
-        setImportDialogOpen(false);
-        fetchItems("department", undefined, page);
+        setImportResult(res);
+        if (importStrategy === "preview" || importStrategy === "preview_only") {
+          toast.info("Preview completed — zero database changes made.");
+        } else {
+          toast.success(
+            `Successfully imported into ${importDept.name}! (${res.created?.courses || 0} created, ${res.updated?.courses || 0} updated)`
+          );
+          fetchItems("department", undefined, page);
+        }
       } else {
         throw new Error((res as any)?.message || "Import failed");
       }
@@ -1025,6 +1032,30 @@ export default function CurriculumPage() {
                       </button>
                     )}
                   </div>
+                  <Link href="/admin/curriculum/import">
+                    <Button
+                      variant="outline"
+                      className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                    >
+                      <Upload className="mr-1.5 h-4 w-4" />
+                      Import JSON
+                    </Button>
+                  </Link>
+
+                  <Button
+                    variant="outline"
+                    onClick={handleExportAll}
+                    disabled={exportingAll}
+                    className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                  >
+                    {exportingAll ? (
+                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="mr-1.5 h-4 w-4" />
+                    )}
+                    {exportingAll ? "Exporting..." : "Export All"}
+                  </Button>
+
                   {canAdd && (
                     <Button
                       onClick={openCreate}
