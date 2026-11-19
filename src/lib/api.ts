@@ -1045,7 +1045,19 @@ export const userApi = {
     } catch (err: any) {
       // Fallback to PUT if POST fails, or if it was explicitly a method error
       if (err?.status === 405) {
-        return await fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) });
+        try {
+          return await fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) });
+        } catch (putErr: any) {
+          if (putErr?.status === 405) {
+             // Fallback to POST with method override header
+             return await fetchApi<User>(`/users/${id}/change-password`, { 
+               method: "POST", 
+               headers: { 'X-HTTP-Method-Override': 'PUT' },
+               body: JSON.stringify(data) 
+             });
+          }
+          throw putErr;
+        }
       }
       throw err;
     }
@@ -1422,23 +1434,25 @@ export const courseApi = {
       if (params?.search) query.append('search', params.search);
       if (params?.per_page) query.append('per_page', String(params.per_page));
       const qs = query.toString();
-      return fetchApi<any>(`/courses/department/${params.department_id}${qs ? `?${qs}` : ''}`);
+      // Updated route to match backend
+      return fetchApi<any>(`/curriculum/department/${params.department_id}/courses${qs ? `?${qs}` : ''}`);
     }
     const query = new URLSearchParams();
     if (params?.department_id) query.append('department_id', String(params.department_id));
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    return fetchApi<any>(`/courses${qs ? `?${qs}` : ''}`);
+    // Updated route to match backend
+    return fetchApi<any>(`/curriculum/courses${qs ? `?${qs}` : ''}`);
   },
   getByDepartment: (departmentId: number) =>
-    fetchApi<Course[]>(`/courses/department/${departmentId}`),
-  getById: (id: number) => fetchApi<Course>(`/courses/${id}`),
+    fetchApi<Course[]>(`/curriculum/department/${departmentId}/courses`),
+  getById: (id: number) => fetchApi<Course>(`/curriculum/courses/${id}`),
   create: (data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
-    fetchApi<Course>("/courses", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Course>("/curriculum/courses", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
-    fetchApi<Course>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
+    fetchApi<Course>(`/curriculum/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/curriculum/courses/${id}`, { method: "DELETE" }),
 };
 
 export const chapterApi = {
@@ -1448,16 +1462,17 @@ export const chapterApi = {
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    return fetchApi<any>(`/chapters${qs ? `?${qs}` : ''}`);
+    // Updated route to match backend
+    return fetchApi<any>(`/curriculum/chapters${qs ? `?${qs}` : ''}`);
   },
   getByCourse: (courseId: number) =>
-    fetchApi<Chapter[]>(`/chapters/course/${courseId}`),
-  getById: (id: number) => fetchApi<Chapter>(`/chapters/${id}`),
+    fetchApi<Chapter[]>(`/curriculum/chapters/course/${courseId}`),
+  getById: (id: number) => fetchApi<Chapter>(`/curriculum/chapters/${id}`),
   create: (data: Partial<Chapter>) =>
-    fetchApi<Chapter>("/chapters", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Chapter>("/curriculum/chapters", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Chapter>) =>
-    fetchApi<Chapter>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
+    fetchApi<Chapter>(`/curriculum/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/curriculum/chapters/${id}`, { method: "DELETE" }),
 };
 
 export const subtopicApi = {
@@ -1466,16 +1481,17 @@ export const subtopicApi = {
     if (params?.topic_id) query.append('topic_id', String(params.topic_id));
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    return fetchApi<any>(`/subtopics${qs ? `?${qs}` : ''}`);
+    // Updated route to match backend
+    return fetchApi<any>(`/curriculum/subtopics${qs ? `?${qs}` : ''}`);
   },
   getByTopic: (topicId: number) =>
-    fetchApi<any[]>(`/subtopics/topic/${topicId}`),
-  getById: (id: number) => fetchApi<any>(`/subtopics/${id}`),
+    fetchApi<any[]>(`/curriculum/subtopics/topic/${topicId}`),
+  getById: (id: number) => fetchApi<any>(`/curriculum/subtopics/${id}`),
   create: (data: any) =>
-    fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<any>("/curriculum/subtopics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<any>) =>
-    fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
+    fetchApi<any>(`/curriculum/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/curriculum/subtopics/${id}`, { method: "DELETE" }),
 };
 
 // ============ CURRICULUM IMPORT / EXPORT ============
@@ -1720,11 +1736,13 @@ export const topicApi = {
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    return fetchApi<any>(`/topics${qs ? `?${qs}` : ''}`);
+    // Updated route to match backend
+    return fetchApi<any>(`/curriculum/topics${qs ? `?${qs}` : ''}`);
   },
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
-      const response = await fetchApi<any>("/topics?per_page=500");
+      // Updated route to match backend
+      const response = await fetchApi<any>("/curriculum/topics?per_page=500");
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;
@@ -1734,13 +1752,13 @@ export const topicApi = {
       return [];
     }
   },
-  getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
-  getByChapter: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
+  getById: (id: number) => fetchApi<Topic>(`/curriculum/topics/${id}`),
+  getByChapter: (chapterId: number) => fetchApi<any>(`/curriculum/topics/chapter/${chapterId}`),
   create: (data: Partial<Topic>) =>
-    fetchApi<Topic>("/topics", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Topic>("/curriculum/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
-    fetchApi<Topic>(`/admin/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/admin/topics/${id}`, { method: "DELETE" }),
+    fetchApi<Topic>(`/curriculum/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/curriculum/topics/${id}`, { method: "DELETE" }),
   getByCategory: (categoryId: number) => fetchApi<Topic[]>(`/topics/category/${categoryId}`),
   getByDifficulty: (difficulty: string) => fetchApi<Topic[]>(`/topics/difficulty/${difficulty}`),
   getActive: () => fetchApi<Topic[]>("/topics/active"),
