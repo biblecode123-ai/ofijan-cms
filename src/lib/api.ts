@@ -767,7 +767,7 @@ export const examImportApi = {
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
     // Uses fetchApi to go through the proxy on client side, avoiding CORS
-    return fetchApi<AuthResponse>('/login', {
+    return fetchApi<AuthResponse>('/staff-login', {
       method: "POST",
       body: JSON.stringify(credentials),
     });
@@ -1565,7 +1565,7 @@ export const curriculumApi = {
     });
   },
   importDepartment: (departmentId: number, payload: unknown, strategy: CurriculumImportStrategy = "create") =>
-    fetchApi<CurriculumImportResult>(`/curriculum/import/department/${departmentId}?strategy=${strategy}`, {
+    fetchApi<CurriculumImportResult>(`/curriculum/import?strategy=${encodeURIComponent(strategy)}&department_id=${departmentId}`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),

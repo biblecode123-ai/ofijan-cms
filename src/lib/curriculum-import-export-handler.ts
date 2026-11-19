@@ -624,9 +624,9 @@ export async function handleCurriculumImport(
   try {
     const queryParts = [`strategy=${encodeURIComponent(strategy)}`];
     if (targetDeptId) queryParts.push(`department_id=${encodeURIComponent(targetDeptId)}`);
-    const endpoint = targetDeptId
-      ? `${baseApi}/api/v1/curriculum/import/department/${encodeURIComponent(targetDeptId)}?${queryParts.join("&")}`
-      : `${baseApi}/api/v1/curriculum/import?${queryParts.join("&")}`;
+    // The backend import API uses one transactional endpoint. Department
+    // scope is passed as department_id; there is no department-specific route.
+    const endpoint = `${baseApi}/api/v1/curriculum/import?${queryParts.join("&")}`;
 
     const backendRes = await fetch(endpoint, {
       method: "POST",
@@ -634,15 +634,18 @@ export async function handleCurriculumImport(
       body: JSON.stringify(payload),
     });
 
-    if (backendRes.ok) {
-        const data = await backendRes.json();
-        return NextResponse.json(data, { status: backendRes.status });
-    } else if (backendRes.status === 405) {
-        console.warn(`[Curriculum Import] Backend returned 405 for POST, falling back to manual implementation.`);
-    } else {
-        const data = await backendRes.json();
-        return NextResponse.json(data, { status: backendRes.status });
+    const data = await backendRes.json().catch(() => ({}));
+    if (backendRes.status === 404 || backendRes.status === 405) {
+      // Never fall back to the legacy per-record importer: it is not
+      // transactional and can match courses outside the target department.
+      return NextResponse.json({
+        success: false,
+        code: "CURRICULUM_IMPORT_ENDPOINT_UNAVAILABLE",
+        message: "The backend does not currently expose the transactional curriculum import endpoint. No curriculum records were changed. Deploy the matching backend import implementation before retrying.",
+        backend_status: backendRes.status,
+      }, { status: 501 });
     }
+    return NextResponse.json(data, { status: backendRes.status });
   } catch (err: any) {
     console.warn("[Curriculum Import] Backend transactional call failed, attempting fallback:", err.message);
   }

@@ -95,7 +95,7 @@ export default function LoginPage() {
       let response;
       
       // Make login API request through proxy
-      response = await fetch(`${API_BASE_URL}/login`, {
+      response = await fetch(`${API_BASE_URL}/v1/staff-login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
