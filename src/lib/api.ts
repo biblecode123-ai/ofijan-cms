@@ -1061,6 +1061,15 @@ export const userApi = {
       body: JSON.stringify(data) 
     });
   },
+  // Admin-only reset for another user's password; does not require their current password.
+  resetUserPassword: (
+    userId: string | number,
+    data: { password: string; password_confirmation: string }
+  ) =>
+    fetchApi<{ message: string }>(`/users/${userId}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   // Get all users with role info
   getEncoders: async (): Promise<User[]> => {
     try {
