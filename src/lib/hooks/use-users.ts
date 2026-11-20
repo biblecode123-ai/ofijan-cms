@@ -117,7 +117,7 @@ export function useChangePassword() {
   
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: { current_password?: string; password: string; password_confirmation: string } }) =>
-      userApi.changePassword(id, data),
+      userApi.changePassword(data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["users", variables.id] });
     },

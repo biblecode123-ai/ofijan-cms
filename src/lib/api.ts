@@ -33,6 +33,10 @@ async function fetchWithTimeout(
   }
 }
 
+const getBaseUrl = (useV1: boolean) => isClient
+  ? (useV1 ? '/api/v1' : '/api')
+  : `${LARAVEL_API_URL}/${useV1 ? 'api/v1' : 'api'}`;
+
 // Intelligent backend fetch with fallback
 async function fetchWithFallback(
   primaryUrl: string,
@@ -238,11 +242,21 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchApi<T>(
+export async function fetchApiV0<T>(
   endpoint: string,
   options: RequestInit = {},
   cacheMode?: keyof typeof CACHE_PRESETS,
   retryCount: number = 0
+): Promise<T> {
+  return fetchApi<T>(endpoint, options, cacheMode, retryCount, false);
+}
+
+export async function fetchApi<T>(
+  endpoint: string,
+  options: RequestInit = {},
+  cacheMode?: keyof typeof CACHE_PRESETS,
+  retryCount: number = 0,
+  useV1: boolean = true
 ): Promise<T> {
   const token = getToken();
   
@@ -277,14 +291,15 @@ export async function fetchApi<T>(
           : 60000 
       );
       console.log(`[API] Fetching ${endpoint} with timeout ${timeout}ms`);
-      response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, timeout);
+      response = await fetchWithTimeout(`${getBaseUrl(useV1)}${endpoint}`, { ...options, headers, ...cacheOptions }, timeout);
       backendUsed = 'proxy';
     } else {
       // Server-side: use direct URL with fallback logic
-      const fallbackBase = process.env.BACKEND_FALLBACK_URL || LARAVEL_API_URL;
+      const baseUrl = getBaseUrl(useV1);
+      const fallbackBase = (process.env.BACKEND_FALLBACK_URL || LARAVEL_API_URL) + (useV1 ? '/api/v1' : '/api');
       const result = await fetchWithFallback(
-        `${LARAVEL_API_URL}/api/v1${endpoint}`,
-        `${fallbackBase}/api/v1${endpoint}`,
+        `${baseUrl}${endpoint}`,
+        `${fallbackBase}${endpoint}`,
         { ...options, headers, ...cacheOptions },
         endpoint
       );
@@ -1038,29 +1053,13 @@ export const userApi = {
   delete: (id: string) => fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
   activate: (id: string) => fetchApi<User>(`/users/${id}/activate`, { method: "PUT" }),
   deactivate: (id: string) => fetchApi<User>(`/users/${id}/deactivate`, { method: "PUT" }),
-  changePassword: async (id: string, data: { current_password?: string; password: string; password_confirmation: string }) => {
-    // Try POST first as API docs indicate POST /change-password
-    try {
-      return await fetchApi<User>(`/users/${id}/change-password`, { method: "POST", body: JSON.stringify(data) });
-    } catch (err: any) {
-      // Fallback to PUT if POST fails, or if it was explicitly a method error
-      if (err?.status === 405) {
-        try {
-          return await fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) });
-        } catch (putErr: any) {
-          if (putErr?.status === 405) {
-             // Fallback to POST with method override header
-             return await fetchApi<User>(`/users/${id}/change-password`, { 
-               method: "POST", 
-               headers: { 'X-HTTP-Method-Override': 'PUT' },
-               body: JSON.stringify(data) 
-             });
-          }
-          throw putErr;
-        }
-      }
-      throw err;
-    }
+  changePassword: async (userId: string | number, data: { current_password?: string; password: string; password_confirmation: string }) => {
+    // Correct endpoint for password reset is /change-password
+    // The backend expects current_password to be provided
+    return await fetchApi<User>(`/change-password`, { 
+      method: "POST", 
+      body: JSON.stringify(data) 
+    });
   },
   // Get all users with role info
   getEncoders: async (): Promise<User[]> => {
@@ -1742,7 +1741,7 @@ export const topicApi = {
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
       // Updated route to match backend
-      const response = await fetchApi<any>("/curriculum/topics?per_page=500");
+      const response = await fetchApiV0<any>("/curriculum/topics?per_page=500");
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;
@@ -1752,13 +1751,13 @@ export const topicApi = {
       return [];
     }
   },
-  getById: (id: number) => fetchApi<Topic>(`/curriculum/topics/${id}`),
-  getByChapter: (chapterId: number) => fetchApi<any>(`/curriculum/topics/chapter/${chapterId}`),
+  getById: (id: number) => fetchApiV0<Topic>(`/curriculum/topics/${id}`),
+  getByChapter: (chapterId: number) => fetchApiV0<any>(`/curriculum/topics/chapter/${chapterId}`),
   create: (data: Partial<Topic>) =>
-    fetchApi<Topic>("/curriculum/topics", { method: "POST", body: JSON.stringify(data) }),
+    fetchApiV0<Topic>("/curriculum/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
-    fetchApi<Topic>(`/curriculum/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/curriculum/topics/${id}`, { method: "DELETE" }),
+    fetchApiV0<Topic>(`/curriculum/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApiV0<void>(`/curriculum/topics/${id}`, { method: "DELETE" }),
   getByCategory: (categoryId: number) => fetchApi<Topic[]>(`/topics/category/${categoryId}`),
   getByDifficulty: (difficulty: string) => fetchApi<Topic[]>(`/topics/difficulty/${difficulty}`),
   getActive: () => fetchApi<Topic[]>("/topics/active"),

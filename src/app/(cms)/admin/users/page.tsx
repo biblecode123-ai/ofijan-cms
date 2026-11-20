@@ -68,7 +68,9 @@ import {
   BadgeX,
   Send,
   Calendar,
-  Activity
+  Activity,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -282,6 +284,8 @@ export default function AdminUsersPage() {
 
   // Create user dialog
   const [isResetPasswordDialogOpen, setIsResetPasswordDialogOpen] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showResetConfirmPassword, setShowResetConfirmPassword] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -310,7 +314,7 @@ export default function AdminUsersPage() {
     }
     try {
       setIsResetting(true);
-      await userApi.changePassword(selectedUser.id, {
+      await userApi.changePassword({
         password: resetPassword,
         password_confirmation: resetPasswordConfirm,
       });
@@ -857,21 +861,41 @@ export default function AdminUsersPage() {
             <DialogTitle>Reset Password</DialogTitle>
             <DialogDescription>Reset password for {selectedUser?.name}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
-             <Input 
-                type="password"
-                placeholder="New Password"
-                value={resetPassword}
-                onChange={e => setResetPassword(e.target.value)}
-                required
-             />
-             <Input 
-                type="password"
-                placeholder="Confirm New Password"
-                value={resetPasswordConfirm}
-                onChange={e => setResetPasswordConfirm(e.target.value)}
-                required
-             />
+           <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+             <div className="relative">
+               <Input 
+                  type={showResetPassword ? "text" : "password"}
+                  placeholder="New Password"
+                  value={resetPassword}
+                  onChange={e => setResetPassword(e.target.value)}
+                  required
+                  className="pr-10"
+               />
+               <button
+                 type="button"
+                 onClick={() => setShowResetPassword(!showResetPassword)}
+                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+               >
+                 {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+               </button>
+             </div>
+             <div className="relative">
+               <Input 
+                  type={showResetConfirmPassword ? "text" : "password"}
+                  placeholder="Confirm New Password"
+                  value={resetPasswordConfirm}
+                  onChange={e => setResetPasswordConfirm(e.target.value)}
+                  required
+                  className="pr-10"
+               />
+               <button
+                 type="button"
+                 onClick={() => setShowResetConfirmPassword(!showResetConfirmPassword)}
+                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+               >
+                 {showResetConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+               </button>
+             </div>
              <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => setIsResetPasswordDialogOpen(false)}>Cancel</Button>
                 <Button type="submit" disabled={isResetting}>
