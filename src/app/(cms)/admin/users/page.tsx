@@ -314,7 +314,7 @@ export default function AdminUsersPage() {
     }
     try {
       setIsResetting(true);
-      await userApi.changePassword({
+      await userApi.resetUserPassword(selectedUser.id, {
         password: resetPassword,
         password_confirmation: resetPasswordConfirm,
       });
