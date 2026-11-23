@@ -202,6 +202,28 @@ export default function CurriculumImportPage() {
     }
   };
 
+  const downloadValidationErrors = () => {
+    if (!report) return;
+    const payload = {
+      filename: fileName,
+      exported_at: new Date().toISOString(),
+      schema_version: report.schema_version,
+      valid: report.valid,
+      total_errors: report.errors.length,
+      errors: report.errors,
+      total_warnings: report.warnings.length,
+      warnings: report.warnings,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "ofijan-curriculum-validation-" + new Date().toISOString().slice(0, 10) + ".json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Complete validation report downloaded");
+  };
+
   const downloadReportJson = () => {
     if (!result) return;
     const reportData = {
@@ -432,8 +454,17 @@ export default function CurriculumImportPage() {
                   <p className="text-sm font-black text-red-800 flex items-center gap-1.5">
                     <XCircle className="h-4 w-4" /> Errors to fix before importing
                   </p>
-                  <ul className="mt-2 space-y-1.5 max-h-64 overflow-auto">
-                    {report.errors.slice(0, 100).map((error, index) => (
+                  <div className="mt-2 flex items-center justify-between gap-3 flex-wrap">
+                    <p className="text-xs text-red-700">
+                      Showing all {report.errors.length} errors returned by the backend.
+                    </p>
+                    <Button type="button" size="sm" variant="outline" onClick={downloadValidationErrors} className="rounded-lg border-red-300 text-red-800 hover:bg-red-100">
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Download all errors
+                    </Button>
+                  </div>
+                  <ul className="mt-2 space-y-1.5 max-h-96 overflow-auto">
+                    {report.errors.map((error, index) => (
                       <li key={`${error.path}-${index}`} className="text-xs">
                         <code className="font-mono font-bold text-red-700">{error.path}</code>
                         <span className="text-red-700/90"> — {error.message}</span>
