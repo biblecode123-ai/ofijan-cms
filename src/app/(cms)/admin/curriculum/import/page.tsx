@@ -65,13 +65,50 @@ function projectionSummary(projection: CurriculumStrategyProjection): string {
   return `Will create ${totalRecords(projection.created)}, update ${totalRecords(projection.updated)} and skip ${totalRecords(projection.skipped)} records`;
 }
 
+function normalizeEntry(item: any): any {
+  if (!item) return { course: {}, chapters: [] };
+  if (item.course && typeof item.course === 'object') {
+    return {
+      course: item.course,
+      chapters: item.chapters || item.course.chapters || []
+    };
+  }
+  if (item.name || item.code || item.title) {
+    const { chapters, topics, subtopics, ...courseProps } = item;
+    return {
+      course: courseProps,
+      chapters: chapters || []
+    };
+  }
+  return { course: item.course || {}, chapters: item.chapters || [] };
+}
+
+function normalizeCurriculumEntries(payload: any): any[] {
+  if (!payload) return [];
+  if (Array.isArray(payload)) {
+    return payload.map(item => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.curriculum)) {
+    return payload.curriculum.map((item: any) => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.courses)) {
+    return payload.courses.map((item: any) => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.course_list)) {
+    return payload.course_list.map((item: any) => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.data)) {
+    return payload.data.map((item: any) => normalizeEntry(item));
+  }
+  if (payload.course || payload.name || payload.code || payload.title) {
+    return [normalizeEntry(payload)];
+  }
+  return [];
+}
+
 function countCurriculum(document: any): CurriculumCounts {
   const totals: CurriculumCounts = { courses: 0, chapters: 0, topics: 0, subtopics: 0 };
-  const entries = Array.isArray(document?.curriculum)
-    ? document.curriculum
-    : Array.isArray(document?.courses)
-    ? document.courses.map((c: any) => ({ course: c, chapters: c.chapters }))
-    : [];
+  const entries = normalizeCurriculumEntries(document);
 
   for (const entry of entries) {
     totals.courses += entry?.course ? 1 : 0;
@@ -304,7 +341,7 @@ export default function CurriculumImportPage() {
                     <Upload className="h-5 w-5 text-indigo-600" />
                   )}
                 </div>
-                <p className="text-sm font-bold text-census-ink">
+                <p className="text-sm font-bold text-census-ink break-all px-2 max-w-full">
                   {fileName ?? "Drop a .json curriculum file here"}
                 </p>
                 <Button

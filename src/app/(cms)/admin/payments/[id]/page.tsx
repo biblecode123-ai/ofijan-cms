@@ -147,7 +147,8 @@ export default function AdminPaymentDetailPage() {
   }
 
   const { student, plan, payment, receipt, admin_action, audit_log, rejection_reasons } = detail;
-  const canAct = payment.status === "pending" || payment.status === "re_upload_requested";
+  const isChapa = payment.payment_method?.toLowerCase() === "chapa";
+  const canAct = (payment.status === "pending" || payment.status === "re_upload_requested") && !isChapa;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-10">
@@ -356,7 +357,7 @@ export default function AdminPaymentDetailPage() {
                 </div>
               )}
 
-              {!canAct && (
+              {!canAct && !isChapa && (
                 <div className="p-4 bg-stone-100/60 rounded-xl text-center">
                   <p className="text-sm text-[#78716C]">
                     This request was already reviewed.
@@ -367,6 +368,14 @@ export default function AdminPaymentDetailPage() {
                       <p className="text-[#78716C]">{payment.admin_note}</p>
                     </div>
                   )}
+                </div>
+              )}
+              {isChapa && (
+                <div className="p-4 bg-blue-50 rounded-xl border border-blue-200 text-center">
+                  <p className="text-sm font-bold text-blue-900">Automatic Verification</p>
+                  <p className="text-xs text-blue-700 mt-1">
+                    This is a Chapa payment and is verified automatically. Manual approval is not required.
+                  </p>
                 </div>
               )}
 

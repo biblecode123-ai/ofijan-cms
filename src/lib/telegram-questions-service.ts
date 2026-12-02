@@ -9,7 +9,7 @@ export interface FetchedTelegramQuestion {
   question_text: string;
   explanation?: string;
   options: Array<{
-    id?: number;
+    id?: number | string;
     option_text: string;
     is_correct: boolean | number;
     option_label?: string | null;
@@ -17,6 +17,8 @@ export interface FetchedTelegramQuestion {
   department_id?: number;
   exam_id?: number;
   exam_title?: string;
+  text?: string;
+  title?: string;
 }
 
 /**

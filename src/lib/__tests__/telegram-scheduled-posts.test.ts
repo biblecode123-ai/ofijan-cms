@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { NextRequest } from "next/server";
 import { telegramPostsStore, isPermanentTelegramError } from "@/lib/telegram-posts-store";
 import { sendTelegramPost } from "@/lib/telegram-sender";
 import { GET as runCron } from "@/app/api/cron/telegram-quiz/route";
@@ -75,7 +76,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
     expect(duePosts).toHaveLength(0);
 
     // Run cron request
-    const req = new Request("http://localhost:3000/api/cron/telegram-quiz");
+    const req = new NextRequest("http://localhost:3000/api/cron/telegram-quiz");
     const res = await runCron(req);
     const body = await res.json();
 
@@ -107,7 +108,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
       status: "scheduled",
     });
 
-    const req = new Request("http://localhost:3000/api/cron/telegram-quiz");
+    const req = new NextRequest("http://localhost:3000/api/cron/telegram-quiz");
     const res = await runCron(req);
     const body = await res.json();
 
@@ -136,7 +137,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
     });
 
     // Run cron first time
-    await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     const telegramCallsAfterFirst = fetchMock.mock.calls.filter((c: any[]) =>
       String(c[0]).includes("api.telegram.org")
     );
@@ -146,7 +147,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
     expect(afterFirstRun?.status).toBe("published");
 
     // Run cron second time
-    await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     const telegramCallsAfterSecond = fetchMock.mock.calls.filter((c: any[]) =>
       String(c[0]).includes("api.telegram.org")
     );
@@ -168,7 +169,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
 
     // Run scheduler 5 times in succession
     for (let i = 0; i < 5; i++) {
-      await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+      await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     }
 
     const telegramCalls = fetchMock.mock.calls.filter((c: any[]) =>
@@ -218,7 +219,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
     expect(canceled?.status).toBe("canceled");
 
     // Run cron
-    const res = await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    const res = await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     const body = await res.json();
 
     expect(body.scheduled_posts.processed).toBe(0);
@@ -253,7 +254,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
     });
 
     // Run scheduler now
-    const res = await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    const res = await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     const body = await res.json();
 
     expect(body.scheduled_posts.processed).toBe(0);
@@ -283,7 +284,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
       status: "scheduled",
     });
 
-    const res = await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    const res = await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     const body = await res.json();
 
     expect(body.scheduled_posts.processed).toBe(1);
@@ -324,7 +325,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
       return defaultMockImplementation()(url);
     });
 
-    const res = await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    const res = await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     const body = await res.json();
 
     expect(body.scheduled_posts.processed).toBe(1);
@@ -366,7 +367,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
       return defaultMockImplementation()(url);
     });
 
-    const res = await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    const res = await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
     const body = await res.json();
 
     expect(body.scheduled_posts.processed).toBe(1);
@@ -381,7 +382,7 @@ describe("Telegram Scheduled Posting Automation (13 Test Cases)", () => {
       String(c[0]).includes("api.telegram.org")
     ).length;
 
-    await runCron(new Request("http://localhost:3000/api/cron/telegram-quiz"));
+    await runCron(new NextRequest("http://localhost:3000/api/cron/telegram-quiz"));
 
     const callsAfter = fetchMock.mock.calls.filter((c: any[]) =>
       String(c[0]).includes("api.telegram.org")

@@ -498,6 +498,13 @@ export async function fetchApi<T>(
     return data as T;
   }
 
+  // The question quality list paginates in meta.total without meta.last_page, so
+  // the generic Laravel unwrapping below would drop its pagination envelope.
+  // Keep the wrapper (callers still accept either shape) so pages can page.
+  if (endpoint.split("?")[0] === "/questions/quality") {
+    return data as T;
+  }
+
   // Handle Laravel API response format
   // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
   if (data && data.data != null) {
@@ -777,6 +784,54 @@ export const examImportApi = {
       body: formData,
     });
   },
+  departmentPreview: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    formData.append('department_id', String(departmentId));
+    return fetchApi<any>(`/admin/departments/${departmentId}/exams/preview-import`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  departmentApply: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    formData.append('department_id', String(departmentId));
+    return fetchApi<any>(`/admin/departments/${departmentId}/exams/apply-import`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+};
+
+export const questionBankImportApi = {
+  /**
+   * Dry run: resolves every question against the backend curriculum and
+   * reports counts, mapping coverage, duplicates and per-question errors.
+   * Never writes.
+   */
+  validate: (payload: {
+    department_id: number;
+    department_name?: string;
+    strategy?: string;
+    document: any;
+  }) =>
+    fetchApi<any>('/questions/import/validate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  /** Validates again, then creates/updates questions in one backend pass. */
+  import: (payload: {
+    department_id: number;
+    department_name?: string;
+    strategy?: string;
+    document: any;
+  }) =>
+    fetchApi<any>('/questions/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const authApi = {
@@ -1435,26 +1490,65 @@ export interface Chapter {
 }
 
 export const courseApi = {
-  getAll: (params?: { department_id?: number; search?: string; per_page?: number; region?: string }) => {
-    if (params?.department_id && params?.region) {
-      const query = new URLSearchParams();
-      query.append('region', params.region);
-      if (params?.search) query.append('search', params.search);
-      if (params?.per_page) query.append('per_page', String(params.per_page));
-      const qs = query.toString();
-      // Updated route to match backend
-      return fetchApi<any>(`/curriculum/department/${params.department_id}/courses${qs ? `?${qs}` : ''}`);
-    }
+  getAll: async (params?: { department_id?: number; search?: string; per_page?: number; page?: number; region?: string }) => {
     const query = new URLSearchParams();
-    if (params?.department_id) query.append('department_id', String(params.department_id));
+    if (params?.region) query.append('region', params.region);
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
+    if (params?.page) query.append('page', String(params.page));
     const qs = query.toString();
-    // Updated route to match backend
-    return fetchApi<any>(`/curriculum/courses${qs ? `?${qs}` : ''}`);
+
+    if (params?.department_id) {
+      const deptId = params.department_id;
+      const endpoints = [
+        `/curriculum/department/${deptId}/courses${qs ? `?${qs}` : ''}`,
+        `/courses?department_id=${deptId}${qs ? `&${qs}` : ''}`,
+        `/courses/department/${deptId}${qs ? `?${qs}` : ''}`,
+        `/departments/${deptId}/courses${qs ? `?${qs}` : ''}`,
+        `/curriculum/courses?department_id=${deptId}${qs ? `&${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All course endpoints for department ${deptId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/courses${qs ? `?${qs}` : ''}`,
+      `/courses${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All course list endpoints failed`, lastError);
   },
-  getByDepartment: (departmentId: number) =>
-    fetchApi<Course[]>(`/curriculum/department/${departmentId}/courses`),
+  getByDepartment: async (departmentId: number) => {
+    const endpoints = [
+      `/curriculum/department/${departmentId}/courses`,
+      `/courses?department_id=${departmentId}`,
+      `/courses/department/${departmentId}`,
+      `/departments/${departmentId}/courses`,
+      `/curriculum/courses?department_id=${departmentId}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Course[]>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All course endpoints for department ${departmentId} failed`, lastError);
+  },
   getById: (id: number) => fetchApi<Course>(`/curriculum/courses/${id}`),
   create: (data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
     fetchApi<Course>("/curriculum/courses", { method: "POST", body: JSON.stringify(data) }),
@@ -1464,17 +1558,61 @@ export const courseApi = {
 };
 
 export const chapterApi = {
-  getAll: (params?: { course_id?: number; search?: string; per_page?: number }) => {
+  getAll: async (params?: { course_id?: number; search?: string; per_page?: number }) => {
     const query = new URLSearchParams();
-    if (params?.course_id) query.append('course_id', String(params.course_id));
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    // Updated route to match backend
-    return fetchApi<any>(`/curriculum/chapters${qs ? `?${qs}` : ''}`);
+
+    if (params?.course_id) {
+      const courseId = params.course_id;
+      const endpoints = [
+        `/curriculum/chapters/course/${courseId}${qs ? `?${qs}` : ''}`,
+        `/chapters?course_id=${courseId}${qs ? `&${qs}` : ''}`,
+        `/chapters/course/${courseId}${qs ? `?${qs}` : ''}`,
+        `/courses/${courseId}/chapters${qs ? `?${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All chapter endpoints for course ${courseId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/chapters${qs ? `?${qs}` : ''}`,
+      `/chapters${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All chapter list endpoints failed`, lastError);
   },
-  getByCourse: (courseId: number) =>
-    fetchApi<Chapter[]>(`/curriculum/chapters/course/${courseId}`),
+  getByCourse: async (courseId: number) => {
+    const endpoints = [
+      `/curriculum/chapters/course/${courseId}`,
+      `/chapters?course_id=${courseId}`,
+      `/chapters/course/${courseId}`,
+      `/courses/${courseId}/chapters`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Chapter[]>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All chapter endpoints for course ${courseId} failed`, lastError);
+  },
   getById: (id: number) => fetchApi<Chapter>(`/curriculum/chapters/${id}`),
   create: (data: Partial<Chapter>) =>
     fetchApi<Chapter>("/curriculum/chapters", { method: "POST", body: JSON.stringify(data) }),
@@ -1484,16 +1622,60 @@ export const chapterApi = {
 };
 
 export const subtopicApi = {
-  getAll: (params?: { topic_id?: number; per_page?: number }) => {
+  getAll: async (params?: { topic_id?: number; per_page?: number }) => {
     const query = new URLSearchParams();
-    if (params?.topic_id) query.append('topic_id', String(params.topic_id));
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    // Updated route to match backend
-    return fetchApi<any>(`/curriculum/subtopics${qs ? `?${qs}` : ''}`);
+
+    if (params?.topic_id) {
+      const topicId = params.topic_id;
+      const endpoints = [
+        `/curriculum/subtopics/topic/${topicId}${qs ? `?${qs}` : ''}`,
+        `/subtopics?topic_id=${topicId}${qs ? `&${qs}` : ''}`,
+        `/subtopics/topic/${topicId}${qs ? `?${qs}` : ''}`,
+        `/topics/${topicId}/subtopics${qs ? `?${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All subtopic endpoints for topic ${topicId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/subtopics${qs ? `?${qs}` : ''}`,
+      `/subtopics${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All subtopic list endpoints failed`, lastError);
   },
-  getByTopic: (topicId: number) =>
-    fetchApi<any[]>(`/curriculum/subtopics/topic/${topicId}`),
+  getByTopic: async (topicId: number) => {
+    const endpoints = [
+      `/curriculum/subtopics/topic/${topicId}`,
+      `/subtopics?topic_id=${topicId}`,
+      `/subtopics/topic/${topicId}`,
+      `/topics/${topicId}/subtopics`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any[]>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All subtopic endpoints for topic ${topicId} failed`, lastError);
+  },
   getById: (id: number) => fetchApi<any>(`/curriculum/subtopics/${id}`),
   create: (data: any) =>
     fetchApi<any>("/curriculum/subtopics", { method: "POST", body: JSON.stringify(data) }),
@@ -1508,6 +1690,9 @@ export interface CurriculumValidationMessage {
   path: string;
   message: string;
 }
+
+export type CurriculumTopic = Topic;
+export type SubTopic = any;
 
 export interface CurriculumDuplicate {
   path: string;
@@ -1544,6 +1729,8 @@ export type CurriculumImportStrategy = "create" | "create_only" | "skip" | "upda
 export interface CurriculumImportResult {
   success: boolean;
   strategy: CurriculumImportStrategy;
+  /** Present on error payloads returned instead of thrown. */
+  message?: string;
   created: CurriculumCounts;
   updated: CurriculumCounts;
   skipped: CurriculumCounts;
@@ -1553,10 +1740,39 @@ export interface CurriculumImportResult {
   preview_only?: boolean;
 }
 
+/** Shape of the export documents produced by the curriculum store. */
+export interface CurriculumExportTotals {
+  courses: number;
+  chapters: number;
+  topics: number;
+  subtopics: number;
+}
+
+export interface CurriculumExportDocument {
+  type: string;
+  schema_version: string;
+  scope: "all" | "course" | "department";
+  department?: { id: number; name: string } | null;
+  course?: {
+    id: number;
+    department_id?: number;
+    code?: string | null;
+    name: string;
+  } | null;
+  totals: CurriculumExportTotals;
+  curriculum: unknown[];
+  /** Error payloads returned by the export route instead of a document. */
+  success?: boolean;
+  message?: string;
+  error?: string;
+}
+
 export const curriculumApi = {
-  exportAll: () => fetchApi<any>("/curriculum/export"),
-  exportCourse: (courseId: number) => fetchApi<any>(`/curriculum/export/${courseId}`),
-  exportDepartment: (departmentId: number) => fetchApi<any>(`/curriculum/export/department/${departmentId}`),
+  exportAll: () => fetchApi<CurriculumExportDocument>("/curriculum/export"),
+  exportCourse: (courseId: number) =>
+    fetchApi<CurriculumExportDocument>(`/curriculum/export/${courseId}`),
+  exportDepartment: (departmentId: number) =>
+    fetchApi<CurriculumExportDocument>(`/curriculum/export/department/${departmentId}`),
   validateImport: (payload: unknown, departmentId?: number) => {
     const qs = departmentId ? `?department_id=${departmentId}` : "";
     return fetchApi<CurriculumValidationReport>(`/curriculum/import/validate${qs}`, {
@@ -1577,6 +1793,24 @@ export const curriculumApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  departmentCourses: (departmentId: number) => courseApi.getByDepartment(departmentId),
+  getCourses: (departmentId: number) => courseApi.getByDepartment(departmentId),
+  getChapters: (courseId: number) => chapterApi.getByCourse(courseId),
+  getChapterTopics: (chapterId: number) => topicApi.getByChapter(chapterId),
+  getSubTopics: (topicId: number) => subtopicApi.getByTopic(topicId),
+  createCurriculum: (data: any) => fetchApi<any>("/curriculum", { method: "POST", body: JSON.stringify(data) }),
+  createCourse: (data: any) => courseApi.create(data),
+  updateCourse: (id: number, data: any) => courseApi.update(id, data),
+  deleteCourse: (id: number) => courseApi.delete(id),
+  createChapter: (data: any) => chapterApi.create(data),
+  updateChapter: (id: number, data: any) => chapterApi.update(id, data),
+  deleteChapter: (id: number) => chapterApi.delete(id),
+  createTopic: (data: any) => topicApi.create(data),
+  updateTopic: (id: number, data: any) => topicApi.update(id, data),
+  deleteTopic: (id: number) => topicApi.delete(id),
+  createSubTopic: (data: any) => subtopicApi.create(data),
+  updateSubTopic: (id: number, data: any) => subtopicApi.update(id, data),
+  deleteSubTopic: (id: number) => subtopicApi.delete(id),
 };
 
 
@@ -1709,6 +1943,11 @@ export interface Topic {
   is_active: boolean;
   tags?: string[];
   created_at: string;
+  /** Returned by the curriculum endpoints (store-backed) but not by /topics. */
+  order_index?: number;
+  description?: string;
+  /** Attached client-side after /subtopics/topic/{id} is loaded for a topic. */
+  sub_topics?: SubTopic[];
 }
 
 export interface TopicGroupedWithStats {
@@ -1738,14 +1977,43 @@ export interface TopicGroupedWithStats {
 }
 
 export const topicApi = {
-  getAll: (params?: { chapter_id?: number; search?: string; per_page?: number }) => {
+  getAll: async (params?: { chapter_id?: number; search?: string; per_page?: number }) => {
     const query = new URLSearchParams();
-    if (params?.chapter_id) query.append('chapter_id', String(params.chapter_id));
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    // Updated route to match backend
-    return fetchApi<any>(`/curriculum/topics${qs ? `?${qs}` : ''}`);
+
+    if (params?.chapter_id) {
+      const chapterId = params.chapter_id;
+      const endpoints = [
+        `/curriculum/topics/chapter/${chapterId}${qs ? `?${qs}` : ''}`,
+        `/topics?chapter_id=${chapterId}${qs ? `&${qs}` : ''}`,
+        `/topics/chapter/${chapterId}${qs ? `?${qs}` : ''}`,
+        `/chapters/${chapterId}/topics${qs ? `?${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All topic endpoints for chapter ${chapterId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/topics${qs ? `?${qs}` : ''}`,
+      `/topics${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All topic list endpoints failed`, lastError);
   },
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
@@ -1761,7 +2029,23 @@ export const topicApi = {
     }
   },
   getById: (id: number) => fetchApiV0<Topic>(`/curriculum/topics/${id}`),
-  getByChapter: (chapterId: number) => fetchApiV0<any>(`/curriculum/topics/chapter/${chapterId}`),
+  getByChapter: async (chapterId: number) => {
+    const endpoints = [
+      `/curriculum/topics/chapter/${chapterId}`,
+      `/topics?chapter_id=${chapterId}`,
+      `/topics/chapter/${chapterId}`,
+      `/chapters/${chapterId}/topics`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApiV0<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All topic endpoints for chapter ${chapterId} failed`, lastError);
+  },
   create: (data: Partial<Topic>) =>
     fetchApiV0<Topic>("/curriculum/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
@@ -2009,6 +2293,26 @@ export interface QuestionQualityStatistics {
   missing_topic: number;
 }
 
+/**
+ * One row of GET /questions/quality (the paginated quality list). It carries the
+ * question id and text plus course/chapter/topic names and quality labels; it
+ * does not include question_type, exam, difficulty, status or timestamps.
+ */
+export interface QuestionQualityListItem {
+  id: number;
+  question: string | null;
+  course: string | null;
+  chapter: string | null;
+  topic: string | null;
+  labels: Array<string | QuestionQualityLabel>;
+  is_complete: boolean;
+}
+
+export interface QuestionQualityListResponse {
+  data: QuestionQualityListItem[];
+  meta?: { current_page?: number; per_page?: number; total?: number };
+}
+
 export const questionQualityApi = {
   getAll: (params?: { search?: string; quality?: string[]; page?: number; limit?: number }) => {
     const searchParams = new URLSearchParams();
@@ -2120,6 +2424,8 @@ export interface Exam {
   total_time: number;
   is_premium?: boolean;
   audience?: 'public' | 'premium' | 'tutorial';
+  /** Present on the student-facing /exams/available payload. */
+  user_attempted?: boolean;
   passing_percentage?: number;
   points_per_question?: number;
   /** League attached to quiz-category exams (backend exams.league_id, nullable). */

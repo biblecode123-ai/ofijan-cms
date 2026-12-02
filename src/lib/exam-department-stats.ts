@@ -176,10 +176,12 @@ export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, Qu
   const byExam: Record<number, any[]> = {};
 
   for (const q of allQuestions ?? []) {
-    const relatedExams = Array.isArray(q?.exams) ? q.exams : [];
-    const relatedIds = relatedExams
-      .map((exam: any) => Number(exam?.id ?? exam?.exam_id))
-      .filter((id: number) => Number.isSafeInteger(id) && id > 0);
+    const relatedExams: any[] = Array.isArray(q?.exams) ? q.exams : [];
+    const relatedIds: number[] = [];
+    for (const exam of relatedExams) {
+      const id = Number(exam?.id ?? exam?.exam_id);
+      if (Number.isSafeInteger(id) && id > 0) relatedIds.push(id);
+    }
 
     if (relatedIds.length === 0) {
       const rel = Array.isArray(q?.exam) ? q.exam[0] : q?.exam;

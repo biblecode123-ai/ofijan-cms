@@ -30,9 +30,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EditExamDialog } from "@/components/admin/EditExamDialog";
+import { DepartmentExamImportDialog } from "@/components/admin/DepartmentExamImportDialog";
+import { DepartmentQuestionImportDialog } from "@/components/admin/DepartmentQuestionImportDialog";
 import { toast } from "sonner";
-import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download } from "lucide-react";
-import { departmentApi, collegeApi, categoryApi, examApi } from "@/lib/api";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download, FileUp, FileJson, CheckCircle, AlertTriangle } from "lucide-react";
+import { departmentApi, collegeApi, categoryApi, examApi, examImportApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { buildMetadataBreakdown, type QuestionStats, type DepartmentQuestionSummary } from "@/lib/exam-department-stats";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
@@ -89,6 +91,13 @@ export default function AdminDepartmentsPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [importDepartment, setImportDepartment] = useState<Department | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+
+  // Corrected question-bank import (curriculum-mapped JSON), separate from the
+  // exam synchronisation dialog above.
+  const [questionImportDepartment, setQuestionImportDepartment] = useState<Department | null>(null);
+  const [isQuestionImportOpen, setIsQuestionImportOpen] = useState(false);
 
   // Surfaces WHY the college dropdown is empty (e.g. a 401/404 on /colleges)
   // instead of silently looking like there are no colleges to pick.
@@ -799,6 +808,24 @@ export default function AdminDepartmentsPage() {
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8"
+                                onClick={() => { setImportDepartment(item); setIsImportOpen(true); }}
+                                title="Import Updated Exams"
+                              >
+                                <FileUp className="h-4 w-4 text-[#594fb6]" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => { setQuestionImportDepartment(item); setIsQuestionImportOpen(true); }}
+                                title="Import Question Bank JSON"
+                              >
+                                <FileJson className="h-4 w-4 text-emerald-600" />
+                              </Button>
+                               <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
                                 onClick={() => setExpandedDeptId(isExpanded ? null : item.id)}
                                 title="View exams and question metadata"
                               >
@@ -1176,6 +1203,23 @@ export default function AdminDepartmentsPage() {
         open={isEditExamOpen} 
         onOpenChange={setIsEditExamOpen} 
         onSaved={fetchDepartments} 
+      />
+      <DepartmentExamImportDialog
+        department={importDepartment}
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        onImported={() => {
+          fetchDepartments();
+        }}
+      />
+      <DepartmentQuestionImportDialog
+        department={questionImportDepartment}
+        departments={departments.map((dept) => ({ id: dept.id, name: dept.name }))}
+        open={isQuestionImportOpen}
+        onOpenChange={setIsQuestionImportOpen}
+        onImported={() => {
+          fetchDepartments();
+        }}
       />
     </div>
   );

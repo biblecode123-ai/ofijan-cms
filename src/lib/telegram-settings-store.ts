@@ -25,9 +25,11 @@ export interface CachedQuestionOption {
 export interface CachedQuestion {
   id: number;
   question_text: string;
-  department_id: number;
+  department_id?: number;
   explanation?: string;
   options: CachedQuestionOption[];
+  /** Exam relationship some cached payloads carry alongside the question. */
+  exam?: { department_id?: number; [key: string]: any };
 }
 
 export interface TelegramSettingsCache {

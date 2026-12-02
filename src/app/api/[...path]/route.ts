@@ -12,11 +12,15 @@ import {
   handleExamValidateJson,
   handleExamPreviewUpdate,
   handleExamApplyUpdate,
+  handleDepartmentExamPreview,
+  handleDepartmentExamApply,
 } from "@/lib/exams-import-export-handler";
 import {
   handleCurriculumExport,
   handleCurriculumValidate,
   handleCurriculumImport,
+  handleCurriculumApi,
+  handleCurriculumAudit,
 } from "@/lib/curriculum-import-export-handler";
 import { fetchQuestionForDepartment } from "@/lib/telegram-questions-service";
 
@@ -1472,42 +1476,46 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       fullPath === "/admin/exams/apply-update" ||
       fullPath === "/exams/apply-update" ||
       fullPath === "/admin/exams/import" ||
-      fullPath === "/exams/import")
+      fullPath === "/admin/exams/import")
   ) {
     const searchParams = request.nextUrl.searchParams;
     const targetExamId = searchParams.get("exam_id") ? Number(searchParams.get("exam_id")) : undefined;
     return handleExamApplyUpdate(request, backendUrl, authHeader, targetExamId);
   }
 
-  // ── Curriculum Import / Export Handlers ────────────────────────────────────
-  if (
-    request.method === "GET" &&
-    (normalizedPath.startsWith("/curriculum/export") ||
-      normalizedPath.startsWith("/admin/curriculum/export") ||
-      fullPath.startsWith("/curriculum/export") ||
-      fullPath.startsWith("/admin/curriculum/export"))
-  ) {
-    return handleCurriculumExport(request, backendUrl, authHeader);
+  // Department-level exam preview & apply import
+  const deptPreviewMatch = normalizedPath.match(/^\/admin\/departments\/(\d+)\/exams\/preview-import\/?$/) || fullPath.match(/^\/admin\/departments\/(\d+)\/exams\/preview-import\/?$/);
+  if (request.method === "POST" && deptPreviewMatch) {
+    const deptId = Number(deptPreviewMatch[1]);
+    return handleDepartmentExamPreview(request, backendUrl, authHeader, deptId);
   }
 
-  if (
-    request.method === "POST" &&
-    (normalizedPath === "/curriculum/import/validate" ||
-      normalizedPath === "/admin/curriculum/import/validate" ||
-      fullPath === "/curriculum/import/validate" ||
-      fullPath === "/admin/curriculum/import/validate")
-  ) {
-    return handleCurriculumValidate(request, backendUrl, authHeader);
+  const deptApplyMatch = normalizedPath.match(/^\/admin\/departments\/(\d+)\/exams\/apply-import\/?$/) || fullPath.match(/^\/admin\/departments\/(\d+)\/exams\/apply-import\/?$/);
+  if (request.method === "POST" && deptApplyMatch) {
+    const deptId = Number(deptApplyMatch[1]);
+    return handleDepartmentExamApply(request, backendUrl, authHeader, deptId);
   }
 
+  // ── Curriculum Import / Export / CRUD Handlers ─────────────────────────────
   if (
-    request.method === "POST" &&
-    (normalizedPath.startsWith("/curriculum/import") ||
-      normalizedPath.startsWith("/admin/curriculum/import") ||
-      fullPath.startsWith("/curriculum/import") ||
-      fullPath.startsWith("/admin/curriculum/import"))
+    normalizedPath.startsWith("/curriculum") ||
+    fullPath.startsWith("/curriculum") ||
+    normalizedPath.startsWith("/admin/curriculum") ||
+    fullPath.startsWith("/admin/curriculum")
   ) {
-    return handleCurriculumImport(request, backendUrl, authHeader);
+    if (request.method === "GET" && (normalizedPath.includes("/audit") || fullPath.includes("/audit"))) {
+      return handleCurriculumAudit(request, backendUrl, authHeader);
+    }
+    if (request.method === "GET" && (normalizedPath.includes("/export") || fullPath.includes("/export"))) {
+      return handleCurriculumExport(request, backendUrl, authHeader);
+    }
+    if (request.method === "POST" && (normalizedPath.includes("/import/validate") || fullPath.includes("/import/validate"))) {
+      return handleCurriculumValidate(request, backendUrl, authHeader);
+    }
+    if (request.method === "POST" && (normalizedPath.includes("/import") || fullPath.includes("/import"))) {
+      return handleCurriculumImport(request, backendUrl, authHeader);
+    }
+    return handleCurriculumApi(request);
   }
 
   // Forward to appropriate backend - endpoints are under /api

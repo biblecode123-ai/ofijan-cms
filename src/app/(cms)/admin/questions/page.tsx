@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { questionApi, topicApi, examApi, questionQualityApi, type Question, type Topic, type Exam, type QuestionQualityStatistics } from "@/lib/api";
+import { questionApi, topicApi, examApi, questionQualityApi, type Question, type Topic, type Exam, type QuestionQualityStatistics, type QuestionQualityListItem, type QuestionQualityLabel } from "@/lib/api";
 import { SafeHTML } from "@/components/ui/safe-html";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +14,12 @@ import { Plus, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw, L
 import { aiService } from "@/lib/ai-service";
 
 // AI Question Actions Component
-function AIQuestionActions({ question }: { question: Question }) {
+type QuestionActionsTarget = {
+  question_text: string | null;
+  difficulty?: string | null;
+};
+
+function AIQuestionActions({ question }: { question: QuestionActionsTarget }) {
   const [isImproving, setIsImproving] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -22,13 +27,13 @@ function AIQuestionActions({ question }: { question: Question }) {
     setIsImproving(true);
     try {
       const response = await aiService.enhanceContent(
-        question.question_text.replace(/<[^>]*>/g, ''),
+        (question.question_text ?? "").replace(/<[^>]*>/g, ''),
         'question',
         {
           type: 'question',
           userRole: 'admin',
           subject: 'general',
-          difficulty: question.difficulty
+          difficulty: question.difficulty ?? undefined
         }
       );
       
@@ -48,13 +53,13 @@ function AIQuestionActions({ question }: { question: Question }) {
     setIsGenerating(true);
     try {
       const response = await aiService.generateSimilarQuestions(
-        question.question_text.replace(/<[^>]*>/g, ''),
+        (question.question_text ?? "").replace(/<[^>]*>/g, ''),
         3,
         {
           type: 'question',
           userRole: 'admin',
           subject: 'general',
-          difficulty: question.difficulty
+          difficulty: question.difficulty ?? undefined
         }
       );
       
@@ -119,8 +124,27 @@ const QuestionsCharts = dynamic(
   }
 );
 
-interface QuestionWithQuality extends Question {
-  quality_labels?: string[];
+/**
+ * A row rendered in the questions table. The quality list endpoint this page
+ * loads returns id, question text, topic name and labels only, so the fields it
+ * does not send stay optional instead of being invented.
+ */
+interface AdminQuestionRow {
+  id: number;
+  question_text: string | null;
+  question_type: string | null;
+  exam_id?: number;
+  exam_title?: string | null;
+  topic_id?: number;
+  topic_name?: string | null;
+  difficulty?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+  labels: string[];
+}
+
+function normalizeQualityLabel(label: string | QuestionQualityLabel): string {
+  return typeof label === "string" ? label : label.label;
 }
 
 function QualityBadge({ label }: { label: string }) {
@@ -134,7 +158,7 @@ function QualityBadge({ label }: { label: string }) {
 
 export default function AdminQuestionsPage() {
   const router = useRouter();
-  const [questions, setQuestions] = useState<QuestionWithQuality[]>([]);
+  const [questions, setQuestions] = useState<AdminQuestionRow[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
@@ -161,13 +185,12 @@ export default function AdminQuestionsPage() {
   const { data: qualityData } = useQuery({
     queryKey: ['quality-data'],
     queryFn: async () => {
-      const result = await questionQualityApi.getAll({ page: 1, limit: 500 });
-      const data = result?.data || result || [];
-      const items = Array.isArray(data) ? data : [];
+      const result = await questionQualityApi.getAll({ page: 1, limit: 100 });
+      const items: QuestionQualityListItem[] = Array.isArray(result?.data) ? result.data : [];
       const map: Record<number, string[]> = {};
       for (const item of items) {
-        if (item.question_id && Array.isArray(item.labels)) {
-          map[item.question_id] = item.labels.map((l: any) => l.label || l);
+        if (item.id && Array.isArray(item.labels)) {
+          map[item.id] = item.labels.map(normalizeQualityLabel);
         }
       }
       return map;
@@ -178,41 +201,68 @@ export default function AdminQuestionsPage() {
   const qualityMap = qualityData || {};
 
   // React Query for questions - cached with proper pagination
-  const { data: questionsData, isLoading: questionsLoading, error: questionsError, refetch: refetchQuestions } = useQuery({
+  const { data: questionsData, isLoading: questionsLoading, error: questionsError } = useQuery({
     queryKey: ['questions', pagination.page, searchQuery, qualityFilters],
-    queryFn: async () => {
-      let rawData: any[];
+    queryFn: async (): Promise<{ questions: AdminQuestionRow[]; total: number; totalPages: number }> => {
       try {
-        const result = await questionQualityApi.getAll({ 
-          search: searchQuery, 
+        const result = await questionQualityApi.getAll({
+          search: searchQuery,
           quality: qualityFilters.length > 0 ? qualityFilters : undefined,
           page: pagination.page,
-          limit: pagination.limit
+          limit: pagination.limit,
         });
-        const responseData = result?.data || result;
-        rawData = Array.isArray(responseData) ? responseData : [];
+        const items: QuestionQualityListItem[] = Array.isArray(result?.data)
+          ? result.data
+          : Array.isArray(result)
+            ? result
+            : [];
+        const rows: AdminQuestionRow[] = items.map((item) => ({
+          id: item.id,
+          question_text: item.question ?? null,
+          // The quality list does not report the question type.
+          question_type: null,
+          topic_name: item.topic ?? null,
+          labels: (item.labels ?? []).map(normalizeQualityLabel),
+        }));
+        // The endpoint paginates server-side, so trust its total, not the page length.
+        const reportedTotal = Number(Array.isArray(result) ? undefined : result?.meta?.total);
+        const total = Number.isFinite(reportedTotal) ? reportedTotal : rows.length;
+        return {
+          questions: rows,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / pagination.limit)),
+        };
       } catch {
+        // Fall back to the plain question list when the quality endpoint fails.
         const data = await questionApi.getAll();
-        rawData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
-        if (!Array.isArray(rawData)) rawData = [];
-
-        if (searchQuery) {
-          rawData = rawData.filter(
-            (q: any) =>
-              q.question_text.toLowerCase().includes(searchQuery.toLowerCase()) ||
-              q.id.toString().includes(searchQuery)
-          );
-        }
+        const all: Question[] = Array.isArray(data) ? data : [];
+        const filtered = searchQuery
+          ? all.filter(
+              (q) =>
+                (q.question_text ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+                String(q.id).includes(searchQuery)
+            )
+          : all;
+        return {
+          questions: filtered
+            .slice((pagination.page - 1) * pagination.limit, pagination.page * pagination.limit)
+            .map((q) => ({
+              id: q.id,
+              question_text: q.question_text ?? null,
+              question_type: q.question_type ?? null,
+              exam_id: q.exam_id ?? undefined,
+              exam_title: q.exam?.exam_title ?? null,
+              topic_id: q.topic_id ?? undefined,
+              topic_name: q.topic?.name ?? null,
+              difficulty: q.difficulty ?? null,
+              status: q.status ?? null,
+              created_at: q.created_at ?? null,
+              labels: [],
+            })),
+          total: filtered.length,
+          totalPages: Math.max(1, Math.ceil(filtered.length / pagination.limit)),
+        };
       }
-
-      const total = rawData.length;
-      const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = rawData.slice(
-        (pagination.page - 1) * pagination.limit,
-        pagination.page * pagination.limit
-      );
-
-      return { questions: paginatedData, total, totalPages };
     },
     staleTime: 2 * 60 * 1000, // 2 minutes
   });
@@ -260,7 +310,7 @@ export default function AdminQuestionsPage() {
 
   const queryClient = useQueryClient();
 
-  const handleApprove = async (question: Question) => {
+  const handleApprove = async (question: { id: number }) => {
     try {
       await questionApi.approve(question.id);
       toast.success("Question approved");
@@ -270,7 +320,7 @@ export default function AdminQuestionsPage() {
     }
   };
 
-  const handleReject = async (question: Question) => {
+  const handleReject = async (question: { id: number }) => {
     try {
       await questionApi.reject(question.id);
       toast.success("Question rejected");
@@ -280,7 +330,7 @@ export default function AdminQuestionsPage() {
     }
   };
 
-  const handleDelete = async (question: Question) => {
+  const handleDelete = async (question: { id: number }) => {
     if (!confirm(`Are you sure you want to delete this question?`)) return;
     
     try {
@@ -308,11 +358,11 @@ export default function AdminQuestionsPage() {
     );
   };
 
-  const getQualityLabels = (question: QuestionWithQuality): string[] => {
-    return qualityMap[question.id] || question.quality_labels || [];
+  const getQualityLabels = (question: AdminQuestionRow): string[] => {
+    return question.labels.length > 0 ? question.labels : qualityMap[question.id] ?? [];
   };
 
-  const columns: Column<QuestionWithQuality>[] = [
+  const columns: Column<AdminQuestionRow>[] = [
     {
       key: "id",
       header: "ID",
@@ -328,10 +378,12 @@ export default function AdminQuestionsPage() {
       key: "exam_id",
       header: "Exam",
       render: (q) => {
-        const exam = exams.find(e => e.id === (q.exam_id || q.exam?.id));
+        const examTitle =
+          (q.exam_id ? exams.find(e => e.id === q.exam_id)?.exam_title : undefined) || q.exam_title;
+        if (!examTitle) return <span className="text-slate-400 text-xs">—</span>;
         return (
           <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 max-w-[150px] truncate">
-            {exam?.exam_title || q.exam?.exam_title || `ID: ${q.exam_id || "N/A"}`}
+            {examTitle}
           </Badge>
         );
       },
@@ -340,10 +392,12 @@ export default function AdminQuestionsPage() {
       key: "topic_id",
       header: "Topic",
       render: (q) => {
-        const topic = topics.find(t => t.id === q.topic_id);
+        const topicName =
+          (q.topic_id ? topics.find(t => t.id === q.topic_id)?.name : undefined) || q.topic_name;
+        if (!topicName) return <span className="text-slate-400 text-xs">—</span>;
         return (
           <Badge variant="secondary" className="bg-slate-100 text-slate-700">
-            {topic?.name || `Topic ${q.topic_id || "N/A"}`}
+            {topicName}
           </Badge>
         );
       },
@@ -357,7 +411,7 @@ export default function AdminQuestionsPage() {
         return (
           <div className={`max-w-md ${hasIssues ? "border-l-2 border-red-300 pl-2" : ""}`}>
             <div className="truncate font-medium text-slate-900">
-              <SafeHTML html={q.question_text} />
+              {q.question_text ? <SafeHTML html={q.question_text} /> : <span className="text-slate-400">—</span>}
             </div>
           </div>
         );
@@ -368,7 +422,7 @@ export default function AdminQuestionsPage() {
       header: "Type",
       render: (q) => (
         <Badge variant="outline" className="capitalize">
-          {q.question_type.replace("_", " ")}
+          {q.question_type ? q.question_type.replace(/_/g, " ") : "—"}
         </Badge>
       ),
     },

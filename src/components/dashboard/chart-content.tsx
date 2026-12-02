@@ -1,5 +1,6 @@
 "use client";
 
+import { safeRender } from "@/lib/utils/safe-render";
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingUp, TrendingDown } from "lucide-react";

@@ -5,7 +5,13 @@ import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { courseApi, departmentApi, curriculumApi, type Department } from "@/lib/api";
+import {
+  courseApi,
+  departmentApi,
+  curriculumApi,
+  type CurriculumExportDocument,
+  type Department,
+} from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
@@ -26,10 +32,52 @@ const LEVELS: { key: "courses" | "chapters" | "topics" | "subtopics"; plural: st
 
 type Counts = Record<"courses" | "chapters" | "topics" | "subtopics", number>;
 
-function countCurriculum(document: any): Counts {
-  const totals: Counts = { courses: 0, chapters: 0, topics: 0, subtopics: 0 };
+function normalizeEntry(item: any): any {
+  if (!item) return { course: {}, chapters: [] };
+  if (item.course && typeof item.course === 'object') {
+    return {
+      course: item.course,
+      chapters: item.chapters || item.course.chapters || []
+    };
+  }
+  if (item.name || item.code || item.title) {
+    const { chapters, topics, subtopics, ...courseProps } = item;
+    return {
+      course: courseProps,
+      chapters: chapters || []
+    };
+  }
+  return { course: item.course || {}, chapters: item.chapters || [] };
+}
 
-  for (const entry of Array.isArray(document?.curriculum) ? document.curriculum : []) {
+function normalizeCurriculumEntries(payload: any): any[] {
+  if (!payload) return [];
+  if (Array.isArray(payload)) {
+    return payload.map(item => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.curriculum)) {
+    return payload.curriculum.map((item: any) => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.courses)) {
+    return payload.courses.map((item: any) => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.course_list)) {
+    return payload.course_list.map((item: any) => normalizeEntry(item));
+  }
+  if (Array.isArray(payload.data)) {
+    return payload.data.map((item: any) => normalizeEntry(item));
+  }
+  if (payload.course || payload.name || payload.code || payload.title) {
+    return [normalizeEntry(payload)];
+  }
+  return [];
+}
+
+function countCurriculum(document: CurriculumExportDocument): Counts {
+  const totals: Counts = { courses: 0, chapters: 0, topics: 0, subtopics: 0 };
+  const entries = normalizeCurriculumEntries(document);
+
+  for (const entry of entries) {
     totals.courses += entry?.course ? 1 : 0;
     for (const chapter of Array.isArray(entry?.chapters) ? entry.chapters : []) {
       totals.chapters += 1;
@@ -121,8 +169,8 @@ export default function CurriculumExportPage() {
     setBusy("all");
     try {
       const document = await curriculumApi.exportAll();
-      if (!document || typeof document !== "object" || (document as any).success === false) {
-        throw new Error((document as any)?.message || "Failed to export curriculum");
+      if (!document || typeof document !== "object" || document.success === false) {
+        throw new Error(document?.message || document?.error || "Failed to export curriculum");
       }
       const filename = `ofijan-curriculum-${new Date().toISOString().slice(0, 10)}.json`;
       downloadJson(document, filename);
@@ -146,8 +194,8 @@ export default function CurriculumExportPage() {
     setBusy("course");
     try {
       const document = await curriculumApi.exportCourse(courseId);
-      if (!document || typeof document !== "object" || (document as any).success === false) {
-        throw new Error((document as any)?.message || "Failed to export course");
+      if (!document || typeof document !== "object" || document.success === false) {
+        throw new Error(document?.message || document?.error || "Failed to export course");
       }
       const courseName = sortedCourses.find((course) => course.id === courseId)?.name;
       const slug = String(courseName || `course-${courseId}`)
@@ -176,8 +224,8 @@ export default function CurriculumExportPage() {
     setBusy("department");
     try {
       const document = await curriculumApi.exportDepartment(departmentId);
-      if (!document || typeof document !== "object" || (document as any).success === false) {
-        throw new Error((document as any)?.message || "Failed to export department");
+      if (!document || typeof document !== "object" || document.success === false) {
+        throw new Error(document?.message || document?.error || "Failed to export department");
       }
       const dept = sortedDepartments.find((d) => d.id === departmentId);
       const deptName = dept?.name || `department-${departmentId}`;

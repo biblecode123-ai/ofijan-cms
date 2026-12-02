@@ -1633,7 +1633,7 @@ export default function TelegramSettingsPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            const newOpts = postForm.poll_options.filter((_, i) => i !== idx);
+                            const newOpts = postForm.poll_options.filter((_opt: any, i: number) => i !== idx);
                             setPostForm({
                               ...postForm,
                               poll_options: newOpts,

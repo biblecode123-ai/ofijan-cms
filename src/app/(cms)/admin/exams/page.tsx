@@ -315,10 +315,12 @@ const [examStats, setExamStats] = useState<any>(null);
           examModeApi.getAll(),
         ]);
         
-        const deptList = Array.isArray(deptData) ? deptData : (deptData?.data && Array.isArray(deptData.data) ? deptData.data : []);
+        const deptPayload: any = deptData;
+        const deptList = Array.isArray(deptData) ? deptData : (deptPayload?.data && Array.isArray(deptPayload.data) ? deptPayload.data : []);
         setDepartments(deptList);
         
-        const modeList = Array.isArray(modeData) ? modeData : (modeData?.data && Array.isArray(modeData.data) ? modeData.data : []);
+        const modePayload: any = modeData;
+        const modeList = Array.isArray(modeData) ? modeData : (modePayload?.data && Array.isArray(modePayload.data) ? modePayload.data : []);
         setExamModes(modeList);
       } catch (err) {
         console.warn("Failed to fetch metadata for edit dialog", err);
