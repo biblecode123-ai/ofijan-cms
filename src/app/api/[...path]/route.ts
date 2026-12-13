@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 import { normalizeProxyPath } from "@/lib/proxy/normalize-path";
 import { telegramPostsStore } from "@/lib/telegram-posts-store";
-import { telegramSettingsStore } from "@/lib/telegram-settings-store";
+import { telegramSettingsStore, mergeDepartmentConfig } from "@/lib/telegram-settings-store";
 import { adminTokenStore } from "@/lib/admin-token-store";
 import { sendTelegramPost } from "@/lib/telegram-sender";
 import {
@@ -955,23 +955,35 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       if (rawBody) {
         try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
       }
+      telegramSettingsStore.reload();
       telegramSettingsStore.updateDepartment(deptId, payload);
-      // Attempt to forward to backend in background
+      // Also save to the backend, and report whether that worked. The CMS copy
+      // (saved above) is what the scheduler uses either way.
       const authHeader = request.headers.get('authorization') || adminTokenStore.getAuthHeader();
-      fetch(`${LARAVEL_API_URL}/api/v1/admin/telegram/departments/${deptId}/settings`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
-        body: rawBody,
-      }).catch(() => null);
+      let backendSynced = false;
+      try {
+        const backendRes = await fetch(`${LARAVEL_API_URL}/api/v1/admin/telegram/departments/${deptId}/settings`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(authHeader ? { Authorization: authHeader } : {}),
+          },
+          body: rawBody,
+          signal: AbortSignal.timeout(8000),
+        });
+        backendSynced = backendRes.ok;
+      } catch {
+        backendSynced = false;
+      }
 
       return NextResponse.json({
         ok: true,
         success: true,
-        message: 'Department Telegram settings updated successfully',
+        backend_synced: backendSynced,
+        message: backendSynced
+          ? 'Department Telegram settings updated successfully'
+          : 'Settings saved in the CMS (backend copy could not be updated). The scheduler will use these settings.',
         data: telegramSettingsStore.getDepartment(deptId),
       }, { status: 200 });
     } catch (e: any) {
@@ -1000,23 +1012,14 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       }
     } catch { /* ignore */ }
 
+    telegramSettingsStore.reload();
     const storeDepts = telegramSettingsStore.getAllDepartments();
     let merged: any[] = [];
 
     if (backendDepts.length > 0) {
-      merged = backendDepts.map((d: any) => {
-        const dId = d.id || d.department_id;
-        const s = telegramSettingsStore.getDepartment(dId);
-        return {
-          ...s,
-          ...d,
-          chat_id: d.chat_id || d.telegram_chat_id || s?.chat_id || '',
-          send_time: d.send_time || s?.send_time || '08:00:00',
-          questions_per_day: d.questions_per_day ?? s?.questions_per_day ?? 5,
-          daily_quiz_enabled: d.daily_quiz_enabled !== undefined ? d.daily_quiz_enabled : (s?.daily_quiz_enabled ?? true),
-          enabled: d.enabled !== undefined ? d.enabled : (s?.enabled ?? true),
-        };
-      });
+      merged = backendDepts.map((d: any) =>
+        mergeDepartmentConfig(d, telegramSettingsStore.getDepartment(d.id || d.department_id))
+      );
       // Include any store departments not in backendDepts
       for (const s of storeDepts) {
         if (!merged.some((m: any) => String(m.id || m.department_id) === String(s.department_id))) {

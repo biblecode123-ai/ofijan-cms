@@ -1,3 +1,6 @@
+import fs from "fs";
+import path from "path";
+
 /**
  * Telegram Scheduled Posts Data Store & State Machine
  *
@@ -42,7 +45,19 @@ export interface TelegramPost {
   updated_at: string;
 }
 
-// Global module-level store (survives warm serverless invocations and dev runtime)
+const MAX_STORED_POSTS = 1000;
+const STUCK_PROCESSING_MS = 10 * 60 * 1000;
+
+function isTestEnv(): boolean {
+  return process.env.NODE_ENV === "test" || !!process.env.VITEST;
+}
+
+/**
+ * Posts are saved to a JSON file (TELEGRAM_DATA_DIR or the app folder) so that
+ * scheduled posts survive restarts and are visible to every server process.
+ * Previously they lived only in memory: a restart silently dropped every
+ * scheduled post, and fake demo posts were re-created on each start.
+ */
 class TelegramPostsStore {
   private posts: Map<number, TelegramPost> = new Map();
   private nextId = 1;
@@ -51,9 +66,46 @@ class TelegramPostsStore {
   private departmentSentToday: Set<string> = new Set();
 
   constructor() {
-    // Only seed default demo posts in non-test runtime
-    if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
-      this.seedDefaultPosts();
+    this.sync();
+  }
+
+  private get filePath(): string {
+    return path.join(process.env.TELEGRAM_DATA_DIR || process.cwd(), ".telegram-posts-cache.json");
+  }
+
+  /** Load the latest saved posts (another process may have changed them). */
+  private sync(): void {
+    if (isTestEnv()) return;
+    try {
+      if (!fs.existsSync(this.filePath)) return;
+      const parsed = JSON.parse(fs.readFileSync(this.filePath, "utf-8"));
+      if (parsed && Array.isArray(parsed.posts)) {
+        this.posts = new Map(parsed.posts.map((p: TelegramPost) => [Number(p.id), p]));
+        this.nextId = Math.max(Number(parsed.nextId) || 1, ...parsed.posts.map((p: TelegramPost) => Number(p.id) + 1), 1);
+      }
+    } catch (e: any) {
+      console.warn("[TelegramPostsStore] could not read posts file:", e?.message);
+    }
+  }
+
+  private commit(): void {
+    if (isTestEnv()) return;
+    try {
+      if (this.posts.size > MAX_STORED_POSTS) {
+        // Drop the oldest finished posts first; never drop pending ones.
+        const finished = Array.from(this.posts.values())
+          .filter((p) => p.status === "published" || p.status === "failed" || p.status === "canceled")
+          .sort((a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime());
+        for (const p of finished) {
+          if (this.posts.size <= MAX_STORED_POSTS) break;
+          this.posts.delete(p.id);
+        }
+      }
+      const tmp = `${this.filePath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ nextId: this.nextId, posts: Array.from(this.posts.values()) }), "utf-8");
+      fs.renameSync(tmp, this.filePath);
+    } catch (e: any) {
+      console.error("[TelegramPostsStore] could not save posts file:", e?.message);
     }
   }
 
@@ -117,6 +169,7 @@ class TelegramPostsStore {
     status?: TelegramPostStatus;
     department_id?: string | number;
   }): TelegramPost[] {
+    this.sync();
     let list = Array.from(this.posts.values());
 
     if (filter?.status) {
@@ -135,10 +188,12 @@ class TelegramPostsStore {
   }
 
   public getPostById(id: number): TelegramPost | undefined {
+    this.sync();
     return this.posts.get(Number(id));
   }
 
   public createPost(data: Partial<TelegramPost>): TelegramPost {
+    this.sync();
     const id = this.nextId++;
     const now = new Date().toISOString();
     const scheduledAt = data.scheduled_at || now;
@@ -171,10 +226,12 @@ class TelegramPostsStore {
     };
 
     this.posts.set(id, post);
+    this.commit();
     return post;
   }
 
   public updatePost(id: number, data: Partial<TelegramPost>): TelegramPost | null {
+    this.sync();
     const existing = this.posts.get(Number(id));
     if (!existing) return null;
 
@@ -197,16 +254,21 @@ class TelegramPostsStore {
     }
 
     this.posts.set(existing.id, updated);
+    this.commit();
     return updated;
   }
 
   public deletePost(id: number): boolean {
+    this.sync();
     const numId = Number(id);
     this.activeLocks.delete(numId);
-    return this.posts.delete(numId);
+    const deleted = this.posts.delete(numId);
+    this.commit();
+    return deleted;
   }
 
   public cancelPost(id: number): TelegramPost | null {
+    this.sync();
     const post = this.posts.get(Number(id));
     if (!post) return null;
     if (post.status === "published") {
@@ -217,10 +279,12 @@ class TelegramPostsStore {
     post.updated_at = new Date().toISOString();
     this.activeLocks.delete(post.id);
     this.posts.set(post.id, post);
+    this.commit();
     return post;
   }
 
   public retryPost(id: number): TelegramPost | null {
+    this.sync();
     const post = this.posts.get(Number(id));
     if (!post) return null;
     if (post.status === "published") {
@@ -234,6 +298,7 @@ class TelegramPostsStore {
     post.updated_at = new Date().toISOString();
     this.activeLocks.delete(post.id);
     this.posts.set(post.id, post);
+    this.commit();
     return post;
   }
 
@@ -248,8 +313,20 @@ class TelegramPostsStore {
    * Transitions claimed posts to 'processing' to guarantee single-execution.
    */
   public claimDuePosts(currentTime: Date = new Date()): TelegramPost[] {
+    this.sync();
     const currentMs = currentTime.getTime();
     const claimed: TelegramPost[] = [];
+
+    // Recover posts left in "processing" by a crashed run.
+    for (const post of this.posts.values()) {
+      if (
+        post.status === "processing" &&
+        !this.activeLocks.has(post.id) &&
+        Date.now() - new Date(post.updated_at).getTime() > STUCK_PROCESSING_MS
+      ) {
+        post.status = "scheduled";
+      }
+    }
 
     for (const post of this.posts.values()) {
       if (post.status !== "scheduled") {
@@ -276,6 +353,7 @@ class TelegramPostsStore {
       }
     }
 
+    if (claimed.length > 0) this.commit();
     return claimed;
   }
 
@@ -283,6 +361,7 @@ class TelegramPostsStore {
    * Release active lock and record successful publication.
    */
   public markPublished(id: number | string, telegramMessageId?: any): TelegramPost | null {
+    this.sync();
     const numId = Number(id);
     this.activeLocks.delete(numId);
     const post = this.posts.get(numId);
@@ -301,6 +380,7 @@ class TelegramPostsStore {
     post.error_message = null;
     post.updated_at = now;
     this.posts.set(numId, post);
+    this.commit();
     return post;
   }
 
@@ -312,6 +392,7 @@ class TelegramPostsStore {
     errorMessage: string,
     isPermanent: boolean = false
   ): TelegramPost | null {
+    this.sync();
     const numId = Number(id);
     this.activeLocks.delete(numId);
     const post = this.posts.get(numId);
@@ -335,6 +416,7 @@ class TelegramPostsStore {
     }
 
     this.posts.set(numId, post);
+    this.commit();
     return post;
   }
 

@@ -332,8 +332,12 @@ export default function TelegramSettingsPage() {
 
     try {
       setSavingDept(true);
-      await telegramApi.updateSettings(deptId, editForm);
-      toast.success("Department Telegram settings updated successfully");
+      const res: any = await telegramApi.updateSettings(deptId, editForm);
+      if (res?.backend_synced === false) {
+        toast.warning("Saved in the CMS. The backend copy couldn't be updated, but the scheduler will use these settings.");
+      } else {
+        toast.success("Department Telegram settings updated successfully");
+      }
       setEditingDept(null);
       fetchData();
     } catch (e: any) {
@@ -590,20 +594,14 @@ export default function TelegramSettingsPage() {
           <span className="font-bold text-sm">Auto-Scheduler Active</span>
         </div>
         <p className="text-xs text-emerald-800 leading-relaxed">
-          Questions are posted <strong>automatically</strong> — no "Send Now" click needed.
-          The scheduler runs every minute and dispatches quizzes to each department at the
-          exact <strong>Send Time</strong> and <strong>Timezone</strong> you configure below
-          (in the "Edit" dialog). Set <em>Questions Per Day</em> to control how many questions
-          are sent per session.
+          Questions are posted <strong>automatically, once a day</strong> per department — no
+          "Send Now" click needed. At each department&apos;s <strong>Send Time</strong> (in its
+          <strong> Timezone</strong>) the scheduler sends <em>Questions Per Day</em> questions
+          (max 20), rotating so the same questions aren&apos;t repeated. If the server was down at
+          the send time, it catches up within 3 hours. This needs a server cron job calling
+          <code className="mx-1">/api/cron/telegram-quiz</code> every minute with the
+          <code className="mx-1">CRON_SECRET</code>. Use <em>Send Now</em> on a department to test.
         </p>
-        <a
-          href="/api/cron/telegram-quiz"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 text-xs underline text-emerald-700 hover:text-emerald-900 whitespace-nowrap"
-        >
-          Test Cron →
-        </a>
       </div>
 
       {/* Metrics Row */}
@@ -1367,11 +1365,12 @@ export default function TelegramSettingsPage() {
                 <Input
                   type="number"
                   min={1}
-                  max={50}
+                  max={20}
                   value={editForm.questions_per_day || 5}
                   onChange={(e) => {
                     const parsed = parseInt(e.target.value, 10);
-                    setEditForm({ ...editForm, questions_per_day: isNaN(parsed) ? 1 : parsed });
+                    // Telegram allows ~20 messages per minute in a group.
+                    setEditForm({ ...editForm, questions_per_day: isNaN(parsed) ? 1 : Math.min(20, Math.max(1, parsed)) });
                   }}
                   className="text-xs"
                 />

@@ -74,3 +74,9 @@ token.txt
 
 # Local tooling state (Freebuff desktop)
 .freebuff/
+
+# Telegram scheduler runtime state
+.telegram-dispatch-log.json
+.telegram-posts-cache.json
+.telegram-cron.lock
+*.tmp
