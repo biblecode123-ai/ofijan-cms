@@ -107,6 +107,8 @@ const ADMIN_ALLOWLIST = [
   '/admin/colleges',
   '/admin/departments',
   '/admin/curriculum',
+  // Question → curriculum mapping (export / validate / apply / undo) — proxied to Laravel.
+  '/admin/question-mapping',
   '/admin/universities',
   '/admin/milestones',
   '/admin/leagues',

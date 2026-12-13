@@ -32,8 +32,9 @@ import {
 import { EditExamDialog } from "@/components/admin/EditExamDialog";
 import { DepartmentExamImportDialog } from "@/components/admin/DepartmentExamImportDialog";
 import { DepartmentQuestionImportDialog } from "@/components/admin/DepartmentQuestionImportDialog";
+import { DepartmentCurriculumMappingDialog } from "@/components/admin/DepartmentCurriculumMappingDialog";
 import { toast } from "sonner";
-import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download, FileUp, FileJson, CheckCircle, AlertTriangle } from "lucide-react";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download, FileUp, FileJson, CheckCircle, AlertTriangle, ListTree } from "lucide-react";
 import { departmentApi, collegeApi, categoryApi, examApi, examImportApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { buildMetadataBreakdown, type QuestionStats, type DepartmentQuestionSummary } from "@/lib/exam-department-stats";
@@ -98,6 +99,8 @@ export default function AdminDepartmentsPage() {
   // exam synchronisation dialog above.
   const [questionImportDepartment, setQuestionImportDepartment] = useState<Department | null>(null);
   const [isQuestionImportOpen, setIsQuestionImportOpen] = useState(false);
+  const [mappingDepartment, setMappingDepartment] = useState<Department | null>(null);
+  const [isMappingOpen, setIsMappingOpen] = useState(false);
 
   // Surfaces WHY the college dropdown is empty (e.g. a 401/404 on /colleges)
   // instead of silently looking like there are no colleges to pick.
@@ -822,6 +825,15 @@ export default function AdminDepartmentsPage() {
                               >
                                 <FileJson className="h-4 w-4 text-emerald-600" />
                               </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => { setMappingDepartment(item); setIsMappingOpen(true); }}
+                                title="Curriculum mapping (course, chapter, topic, sub-topic)"
+                              >
+                                <ListTree className="h-4 w-4 text-amber-600" />
+                              </Button>
                                <Button
                                 variant="ghost"
                                 size="icon"
@@ -1209,6 +1221,14 @@ export default function AdminDepartmentsPage() {
         open={isImportOpen}
         onOpenChange={setIsImportOpen}
         onImported={() => {
+          fetchDepartments();
+        }}
+      />
+      <DepartmentCurriculumMappingDialog
+        department={mappingDepartment}
+        open={isMappingOpen}
+        onOpenChange={setIsMappingOpen}
+        onApplied={() => {
           fetchDepartments();
         }}
       />
