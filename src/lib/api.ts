@@ -804,6 +804,101 @@ export const examImportApi = {
   },
 };
 
+// ─── Question → curriculum mapping (backend: /api/v1/admin/question-mapping) ──
+// Export a department's real curriculum + questions, check a mapped file
+// (dry run), apply it (only course/chapter/topic/sub-topic IDs change), undo.
+export type QuestionMappingRowStatus = 'will_update' | 'unchanged' | 'skipped' | 'error';
+
+export interface QuestionMappingIds {
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+}
+
+export interface QuestionMappingRow {
+  row: number;
+  question_id: number | null;
+  status: QuestionMappingRowStatus;
+  message: string | null;
+  current?: QuestionMappingIds;
+  new?: QuestionMappingIds;
+  confidence?: string | null;
+  note?: string | null;
+}
+
+export interface QuestionMappingSummary {
+  total: number;
+  will_update: number;
+  unchanged: number;
+  skipped: number;
+  errors: number;
+  updated?: number;
+}
+
+export interface QuestionMappingReport {
+  ok: boolean;
+  message?: string | null;
+  file_name?: string | null;
+  file_errors: string[];
+  summary: QuestionMappingSummary | null;
+  rows: QuestionMappingRow[];
+  rows_truncated: boolean;
+  batch_id?: number | null;
+}
+
+export interface QuestionMappingBatch {
+  id: number;
+  department_id: number;
+  source: string;
+  file_name: string | null;
+  status: 'applied' | 'reverted' | 'partially_reverted';
+  total_rows: number;
+  updated_count: number;
+  unchanged_count: number;
+  skipped_count: number;
+  error_count: number;
+  created_at: string;
+  reverted_at: string | null;
+}
+
+export const questionMappingApi = {
+  exportDepartment: (departmentId: number) =>
+    fetchApi<any>(`/admin/question-mapping/departments/${departmentId}/export`, { timeout: 300000 } as any),
+
+  validate: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return fetchApi<QuestionMappingReport>(`/admin/question-mapping/departments/${departmentId}/validate`, {
+      method: 'POST',
+      body: formData,
+      timeout: 300000,
+    } as any);
+  },
+
+  apply: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return fetchApi<QuestionMappingReport>(`/admin/question-mapping/departments/${departmentId}/apply`, {
+      method: 'POST',
+      body: formData,
+      timeout: 300000,
+    } as any);
+  },
+
+  // fetchApi unwraps { data: [...] }, so this resolves to the batch array.
+  batches: (departmentId?: number) =>
+    fetchApi<QuestionMappingBatch[]>(
+      `/admin/question-mapping/batches${departmentId ? `?department_id=${departmentId}` : ''}`
+    ),
+
+  revert: (batchId: number) =>
+    fetchApi<{ ok: boolean; reverted: number; conflicts: number[]; already: number }>(
+      `/admin/question-mapping/batches/${batchId}/revert`,
+      { method: 'POST' }
+    ),
+};
+
 export const questionBankImportApi = {
   /**
    * Dry run: resolves every question against the backend curriculum and
