@@ -358,8 +358,12 @@ export default function EncoderQuestionsPage() {
               <div className="animate-in slide-in-from-bottom-2 duration-300">
                 <QuestionEditor 
                   examId={selectedExamId}
+                  inModal
+                  onSaved={({ addAnother }) => {
+                    // The dialog stays open for the next question; refresh the list behind it.
+                    if (addAnother) fetchQuestions(1, searchQuery);
+                  }}
                   onSuccess={() => {
-                    toast.success("Question created successfully!");
                     setIsCreateDialogOpen(false);
                     setSelectedExamId(0);
                     fetchQuestions(1, searchQuery);

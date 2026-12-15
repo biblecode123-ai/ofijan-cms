@@ -536,3 +536,33 @@ export function extractSavedId(response: unknown): number | null {
   const n = Number(id);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
+
+/**
+ * True when the answer part of two drafts is the same. On edit the editor
+ * leaves options and matching pairs out of the update when they haven't
+ * changed, because the backend deletes and recreates them on every update,
+ * which gives the options new ids and breaks any shuffle rule that points
+ * at them.
+ */
+export function answersEqual(a: QuestionDraft, b: QuestionDraft): boolean {
+  if (a.type !== b.type) return false;
+  const opts = (d: QuestionDraft) => d.options.filter((o) => o.text.trim()).map((o) => [o.text.trim(), !!o.correct]);
+  const matching = (d: QuestionDraft) => ({
+    format: d.matchingFormat,
+    choices: d.matchingChoices.filter((c) => c.text.trim()).map((c) => c.text.trim()),
+    items: d.matchingItems
+      .filter((i) => i.text.trim())
+      .map((i) => [i.text.trim(), d.matchingChoices.find((c) => c.key === i.answerKey)?.text.trim() ?? null]),
+  });
+  switch (a.type) {
+    case "multiple_choice":
+    case "true_false":
+      return JSON.stringify(opts(a)) === JSON.stringify(opts(b));
+    case "blank":
+      return a.blankAnswer.trim() === b.blankAnswer.trim();
+    case "matching":
+      return JSON.stringify(matching(a)) === JSON.stringify(matching(b));
+    default:
+      return true;
+  }
+}

@@ -3397,7 +3397,10 @@ export interface Passage {
 
 export const instructionApi = {
   getAll: (contextType?: string, contextId?: number) => 
-    fetchApi<Instruction[]>(`/instructions${contextType ? `?context_type=${contextType}&context_id=${contextId}` : ''}`),
+    fetchApi<Instruction[]>(`/instructions${contextType ? `?context_type=${encodeURIComponent(contextType)}&context_id=${contextId}` : ''}`),
+  /** Instructions of one kind, such as the global ones (which have no context). */
+  getByType: (type: Instruction["type"]) =>
+    fetchApi<Instruction[]>(`/instructions?type=${encodeURIComponent(type)}`),
   getById: (id: number) => fetchApi<Instruction>(`/instructions/${id}`),
   create: (data: Partial<Instruction>) => fetchApi<Instruction>('/instructions', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Instruction>) => fetchApi<Instruction>(`/instructions/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
