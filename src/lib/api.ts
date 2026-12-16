@@ -2036,6 +2036,77 @@ function reviewExportQuery(filters: { scope?: "all" | "unmapped"; course_id?: nu
   return params;
 }
 
+export type QuestionQualityMetric =
+  | "missing_text" | "invalid_options" | "missing_answer" | "missing_explanation" | "short_explanation"
+  | "fully_mapped" | "partially_mapped" | "unmapped" | "multiple_places" | "invalid_places" | "places_awaiting_review"
+  | "verified_answer" | "unverified_answer" | "answer_needs_correction" | "needs_academic_review"
+  | "review_pending" | "review_flagged" | "review_approved" | "review_rejected" | "review_skipped" | "review_invalid";
+
+export interface QuestionQualityFilters {
+  department_id?: number;
+  course_id?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  sub_topic_id?: number;
+  exam_id?: number;
+  batch_id?: number;
+  question_type?: string;
+  review_status?: QuestionReviewItemStatus;
+}
+
+export interface QuestionQualitySummary {
+  filters: QuestionQualityFilters;
+  generated_at: string;
+  total: number;
+  completeness: {
+    with_text: number; missing_text: number; options_apply: number; with_valid_options: number; invalid_options: number;
+    answer_needed: number; with_answer: number; missing_answer: number; answer_not_needed: number;
+    with_explanation: number; missing_explanation: number;
+  };
+  classification: {
+    fully_mapped: number; partially_mapped: number; unmapped: number; multiple_places: number;
+    invalid_places: number; places_awaiting_review: number;
+  };
+  verification: {
+    verified_answer: number; unverified_answer: number; answer_needs_correction: number;
+    complete_explanation: number; short_explanation: number; needs_academic_review: number;
+  };
+  workflow: {
+    exported_packages: number; exported_questions: number; imported_questions: number; awaiting_approval: number;
+    flagged: number; approved: number; rejected: number; skipped: number; failed_validation: number;
+    batches: { in_review: number; completed: number; cancelled: number };
+  };
+  by_course: Array<{ course_id: number | null; course_name: string; total: number; missing_answer: number; missing_explanation: number; fully_mapped: number; needs_academic_review: number }>;
+  by_type: Record<string, number>;
+  by_difficulty: Record<string, number>;
+  definitions: Record<string, string>;
+}
+
+export interface QuestionQualityRow {
+  id: number;
+  preview: string;
+  question_type: string | null;
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  difficulty: string | null;
+}
+
+function qualityQuery(filters: QuestionQualityFilters, extra: Record<string, string | number | undefined> = {}) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...filters, ...extra })) {
+    if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+  }
+  return params.toString();
+}
+
+export const questionQualityDashboardApi = {
+  summary: (filters: QuestionQualityFilters, fresh = false) =>
+    fetchApi<QuestionQualitySummary>(`/admin/question-quality/summary?${qualityQuery(filters, { fresh: fresh ? 1 : undefined })}`, { cache: "no-store" }),
+  questions: (filters: QuestionQualityFilters, metric: QuestionQualityMetric, page = 1, perPage = 25) =>
+    fetchApi<Paginated<QuestionQualityRow>>(`/admin/question-quality/questions?${qualityQuery(filters, { metric, page, per_page: perPage })}`, { cache: "no-store" }),
+};
+
 export const questionReviewApi = {
   exportSummary: (departmentId: number, filters: Parameters<typeof reviewExportQuery>[0] = {}) =>
     fetchApi<QuestionReviewExportSummary>(
@@ -2765,8 +2836,18 @@ export const questionQualityApi = {
     const query = searchParams.toString();
     return fetchApi<any>(`/questions/quality${query ? `?${query}` : ""}`);
   },
-  getStatistics: () =>
-    fetchApi<QuestionQualityStatistics>("/questions/quality/statistics"),
+  // The backend answers complete_questions / incomplete_questions; map them to
+  // the names the questions page reads (it showed "-" before).
+  getStatistics: async (): Promise<QuestionQualityStatistics> => {
+    const raw = await fetchApi<any>("/questions/quality/statistics");
+    return {
+      complete: Number(raw?.complete ?? raw?.complete_questions ?? 0),
+      incomplete: Number(raw?.incomplete ?? raw?.incomplete_questions ?? 0),
+      missing_correct_answer: Number(raw?.missing_correct_answer ?? 0),
+      missing_explanation: Number(raw?.missing_explanation ?? 0),
+      missing_topic: Number(raw?.missing_topic ?? 0),
+    };
+  },
 };
 
 // ============ AI CONTENT READINESS ============

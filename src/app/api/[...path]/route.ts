@@ -113,6 +113,7 @@ const ADMIN_ALLOWLIST = [
   '/admin/question-mapping',
   // Department question review packages and AI processing batches.
   '/admin/question-review',
+  '/admin/question-quality',
   '/admin/universities',
   '/admin/milestones',
   '/admin/leagues',
