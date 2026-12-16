@@ -6053,3 +6053,45 @@ export const streakMilestoneApi = {
     fetchApi<void>(`/admin/streak-milestones/${id}`, { method: "DELETE" }),
 };
 
+
+// ============ ADMIN RESULTS (one quiz) ============
+// GET /admin/results?exam_id= (role admin). Rows and summary come from the
+// backend's AdminResultsService; scores are the backend's own numbers.
+export interface AdminResultRow {
+  id: number;
+  student: { id: number; name?: string | null; email?: string | null; department_name?: string | null };
+  status: string;
+  score: number | null;
+  correct_answers: number | null;
+  total_questions: number | null;
+  start_time: string | null;
+  completed_at: string | null;
+  time_taken_seconds: number | null;
+  auto_submitted: boolean;
+}
+
+export interface AdminResultsSummary {
+  total_attempts: number;
+  unique_students: number;
+  completed_attempts: number;
+  in_progress_attempts: number;
+  average_score: number | null;
+}
+
+export interface AdminResultsPage {
+  results: AdminResultRow[];
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+  summary: AdminResultsSummary;
+}
+
+export const adminResultsApi = {
+  forExam: (examId: number, params?: { page?: number; per_page?: number }) => {
+    const query = new URLSearchParams({ exam_id: String(examId), sort: "score", direction: "desc" });
+    query.set("page", String(params?.page ?? 1));
+    query.set("per_page", String(params?.per_page ?? 25));
+    return fetchApi<AdminResultsPage>(`/admin/results?${query.toString()}`, { cache: "no-store" });
+  },
+};

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useRef } from "react";
+import { fromAddisInputValue, toAddisInputValue } from "@/lib/addis-time";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examModeApi, examImportApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
@@ -1688,21 +1689,21 @@ const [examStats, setExamStats] = useState<any>(null);
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="grid gap-2">
-                        <Label htmlFor="edit_active_from">Available From</Label>
+                        <Label htmlFor="edit_active_from">Available From (Addis Ababa time)</Label>
                         <Input
                           id="edit_active_from"
                           type="datetime-local"
-                          value={editingExam.active_from ? editingExam.active_from.slice(0, 16) : ""}
-                          onChange={(e) => setEditingExam({ ...editingExam, active_from: e.target.value || null })}
+                          value={toAddisInputValue(editingExam.active_from)}
+                          onChange={(e) => setEditingExam({ ...editingExam, active_from: fromAddisInputValue(e.target.value) })}
                         />
                       </div>
                       <div className="grid gap-2">
-                        <Label htmlFor="edit_active_until">Available Until</Label>
+                        <Label htmlFor="edit_active_until">Available Until (Addis Ababa time)</Label>
                         <Input
                           id="edit_active_until"
                           type="datetime-local"
-                          value={editingExam.active_until ? editingExam.active_until.slice(0, 16) : ""}
-                          onChange={(e) => setEditingExam({ ...editingExam, active_until: e.target.value || null })}
+                          value={toAddisInputValue(editingExam.active_until)}
+                          onChange={(e) => setEditingExam({ ...editingExam, active_until: fromAddisInputValue(e.target.value) })}
                         />
                       </div>
                     </div>
