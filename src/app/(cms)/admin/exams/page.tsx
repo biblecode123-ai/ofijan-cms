@@ -4,9 +4,8 @@ import React, { useEffect, useState, useMemo, useRef } from "react";
 import { fromAddisInputValue, toAddisInputValue } from "@/lib/addis-time";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examModeApi, examImportApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, departmentApi, quizEngineAdminApi, examModeApi, examImportApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
-import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
 import { QUESTION_COUNT_TAB_OPTIONS } from "@/components/charts/question-count-filter";
 import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
@@ -74,7 +73,6 @@ export default function AdminExamsPage() {
   // Use centralized admin data context for consistent data
   const { exams, categories, stats, loading, error, refetch, dashboard } = useAdminExamsPage();
   const [allExamsCount, setAllExamsCount] = useState(0);
-  const [allQuestionsCount, setAllQuestionsCount] = useState(0);
 const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
@@ -87,8 +85,9 @@ const [examStats, setExamStats] = useState<any>(null);
   const [questionTab, setQuestionTab] = useState<string>("all");
   // Department clustering toggle — replaces the flat table with a grouped view.
   const [groupByDepartment, setGroupByDepartment] = useState(false);
-  // Full question corpus for per-exam / per-department question-metadata stats.
-  const [questions, setQuestions] = useState<any[]>([]);
+  // Compact server-calculated metadata; question rows are not downloaded for
+  // the grouped exam view.
+  const [questionsByExam, setQuestionsByExam] = useState<Record<number, any>>({});
   const [questionCounts, setQuestionCounts] = useState<Record<number, number | null>>({});
   const [pagination, setPagination] = useState({
     page: 1,
@@ -330,21 +329,26 @@ const [examStats, setExamStats] = useState<any>(null);
     fetchMetadata();
   }, []);
 
-  // Fetch the question corpus once — powers the department-clustered view's
-  // per-exam question-metadata breakdown (explanation, answer, topic, …).
+  // The backend returns one compact aggregate row per exam. This replaces
+  // downloading the entire question bank (including options and relations)
+  // merely to show metadata indicators in the grouped view.
   useEffect(() => {
-    questionApi
-      .getAllNoPagination()
-      .then((data) => {
-        console.log("[Debug] Fetched questions:", data.length);
-        if (data.length > 0) console.log("[Debug] Sample question:", data[0]);
-        setQuestions(Array.isArray(data) ? data : []);
+    let cancelled = false;
+    departmentApi.getStatistics()
+      .then((response: any) => {
+        const rows = Array.isArray(response) ? response : (Array.isArray(response?.data) ? response.data : []);
+        if (cancelled) return;
+        const byExam: Record<number, any> = {};
+        rows.forEach((department: any) => {
+          (department?.exams || []).forEach((exam: any) => {
+            byExam[Number(exam.exam_id)] = exam.questions;
+          });
+        });
+        setQuestionsByExam(byExam);
       })
-      .catch((err) => console.warn("Failed to fetch questions for department clustering", err));
+      .catch((err: any) => console.warn("Failed to fetch aggregated exam question metadata", err));
+    return () => { cancelled = true; };
   }, []);
-
-  // Question stats grouped by exam id, recomputed when the corpus changes.
-  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
 
   // Update pagination when filtered results change
   useEffect(() => {
@@ -409,17 +413,6 @@ const [examStats, setExamStats] = useState<any>(null);
       } catch (fallbackErr) {
         setAllExamsCount(0);
       }
-    }
-  };
-
-  const fetchAllQuestionsCount = async () => {
-    try {
-      const allQuestions = await questionApi.getAll();
-      const count = Array.isArray(allQuestions) ? allQuestions.length : ((allQuestions as any)?.data?.length || 0);
-      setAllQuestionsCount(count);
-    } catch (err) {
-      console.error("Failed to fetch all questions count:", err);
-      setAllQuestionsCount(0);
     }
   };
 
@@ -492,7 +485,7 @@ const [examStats, setExamStats] = useState<any>(null);
 
   useEffect(() => {
     // First fetch counts, then stats (since stats depends on count)
-    Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
+    Promise.resolve().then(() => {
       fetchExamStats();
     });
     // Data comes from context via useAdminExamsPage()
