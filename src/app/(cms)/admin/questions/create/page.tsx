@@ -20,6 +20,8 @@ export default function AdminCreateQuestionPage() {
   const [loading, setLoading] = useState(true);
   const [exams, setExams] = useState<Exam[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<number>(0);
+  // The editor opens only when "Open question editor" is pressed.
+  const [editorOpen, setEditorOpen] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -45,15 +47,17 @@ export default function AdminCreateQuestionPage() {
     </div>
   );
 
-  if (selectedExamId > 0) {
+  if (editorOpen && selectedExamId > 0) {
     return (
-      <QuestionEditor 
-        examId={selectedExamId}
-        onSuccess={() => {
-          router.push("/admin/questions");
-        }}
-        onCancel={() => setSelectedExamId(0)}
-      />
+      <div className="min-h-screen bg-[#f9fafb] p-4 sm:p-8">
+        <QuestionEditor
+          examId={selectedExamId}
+          onSuccess={() => {
+            router.push("/admin/questions");
+          }}
+          onCancel={() => setEditorOpen(false)}
+        />
+      </div>
     );
   }
 
@@ -84,10 +88,10 @@ export default function AdminCreateQuestionPage() {
             </select>
             <Button 
               disabled={selectedExamId === 0} 
-              onClick={() => {}}
+              onClick={() => setEditorOpen(true)}
               className="w-full"
             >
-              Open Question Editor
+              Open question editor
             </Button>
           </CardContent>
         </Card>
