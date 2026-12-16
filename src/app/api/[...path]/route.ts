@@ -1735,7 +1735,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     responseHeaders.set("X-Content-Type-Options", "nosniff");
     responseHeaders.set("X-Frame-Options", "DENY");
     responseHeaders.set("X-XSS-Protection", "1; mode=block");
-    responseHeaders.set("X-API-Proxy-URL", url); // <--- Add this
 
 
       // Forward Set-Cookie headers from Laravel backend for session persistence
