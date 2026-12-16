@@ -28,6 +28,7 @@ import {
 import { safeRender } from "@/lib/utils/safe-render";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
 import { ShortNoteContent } from "@/components/short-notes/view/BlockRenderer";
+import { ShortNoteWorkflowPanel } from "@/components/short-notes/ShortNoteWorkflowPanel";
 
 interface ShortNoteData {
   id: number;
@@ -194,6 +195,8 @@ export default function ViewShortNotePage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left column — main info */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Review state, curriculum places and version history */}
+          <ShortNoteWorkflowPanel noteId={Number(note.id)} departmentId={note.department_id ?? null} />
           {/* Details card */}
           <Card className="border-t-4 border-t-amber-500">
             <CardHeader>

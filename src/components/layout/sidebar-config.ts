@@ -45,6 +45,7 @@ import {
   Copy,
   Quote,
   ShieldAlert,
+  FileJson,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -95,6 +96,8 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
               { title: "Duplicate Cleanup", href: "/admin/exams/duplicates", icon: Copy },
+              { title: "AI Processing Batches", href: "/admin/question-review", icon: Bot },
+              { title: "Question Quality", href: "/admin/question-quality", icon: Activity },
               { title: "Categories", href: "/admin/categories", icon: List },
             ],
           },
@@ -128,6 +131,8 @@ export const adminSidebarConfig: SidebarConfig = [
         items: [
           { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
           { title: "Short Notes", href: "/admin/short-notes", icon: BookMarked },
+          { title: "Short Notes Review", href: "/admin/short-notes/review", icon: ClipboardCheck },
+          { title: "Short Notes Import/Export", href: "/admin/short-notes/import-export", icon: FileJson },
         ],
       },
     ],

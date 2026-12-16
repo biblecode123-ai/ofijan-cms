@@ -1819,6 +1819,539 @@ export interface CurriculumVersionComparison {
   };
 }
 
+// ── Question curriculum places and revision history (staff only) ──────────
+export type QuestionMappingRole = "primary" | "secondary";
+export type QuestionMappingStatus = "suggested" | "approved" | "rejected" | "removed";
+
+export interface QuestionCurriculumMapping {
+  id: number;
+  question_id: number;
+  department_id: number | null;
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+  role: QuestionMappingRole;
+  status: QuestionMappingStatus;
+  source: string;
+  confidence: number | string | null;
+  note: string | null;
+  course_name: string | null;
+  chapter_name: string | null;
+  topic_name: string | null;
+  sub_topic_name: string | null;
+  created_at?: string;
+}
+
+export interface QuestionRevisionSummary {
+  id: number;
+  question_id: number;
+  revision_number: number;
+  status: string;
+  source: string;
+  reason: string | null;
+  changed_fields: string[] | null;
+  batch_id: number | null;
+  submitted_by: number | null;
+  reviewed_by: number | null;
+  reviewed_at: string | null;
+  created_at: string;
+  is_current: boolean;
+}
+
+export interface QuestionRevisionSnapshot {
+  question_text?: string | null;
+  question_type?: string | null;
+  explanation?: string | null;
+  answer?: string | null;
+  options?: { id: number; label: string | null; text: string | null; is_correct: boolean }[];
+  matching_pairs?: { left: string | null; right: string | null }[];
+  blank_answer?: string | null;
+  essay_reference?: string | null;
+  difficulty?: string | null;
+  domain?: string | null;
+  bloom_level?: string | null;
+  [key: string]: unknown;
+}
+
+export interface QuestionRevisionComparison {
+  from: { id: number; revision_number: number; snapshot: QuestionRevisionSnapshot };
+  to: { id: number | null; revision_number: number | null; label: string | null; snapshot: QuestionRevisionSnapshot };
+  changed_fields: string[];
+}
+
+export const questionCurriculumApi = {
+  list: (questionId: number, includeRemoved = false) =>
+    fetchApi<QuestionCurriculumMapping[]>(
+      `/questions/${questionId}/curriculum-mappings${includeRemoved ? "?include_removed=1" : ""}`,
+      { cache: "no-store" }
+    ),
+  add: (
+    questionId: number,
+    data: { department_id?: number; course_id?: number; chapter_id?: number; topic_id: number; sub_topic_id?: number; note?: string }
+  ) =>
+    fetchApi<QuestionCurriculumMapping>(`/questions/${questionId}/curriculum-mappings`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  update: (
+    questionId: number,
+    mappingId: number,
+    data: { role?: "primary"; status?: QuestionMappingStatus; note?: string | null }
+  ) =>
+    fetchApi<QuestionCurriculumMapping>(`/questions/${questionId}/curriculum-mappings/${mappingId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  revisions: (questionId: number) =>
+    fetchApi<QuestionRevisionSummary[]>(`/questions/${questionId}/revisions`, { cache: "no-store" }),
+  revision: (questionId: number, revisionId: number) =>
+    fetchApi<QuestionRevisionSummary & { snapshot: QuestionRevisionSnapshot }>(
+      `/questions/${questionId}/revisions/${revisionId}`,
+      { cache: "no-store" }
+    ),
+  /** `to` is another revision id, or "current" for the question as it is now. */
+  compare: (questionId: number, fromId: number, to: number | "current" = "current") =>
+    fetchApi<QuestionRevisionComparison>(
+      `/questions/${questionId}/revisions/compare?from=${fromId}&to=${encodeURIComponent(String(to))}`,
+      { cache: "no-store" }
+    ),
+};
+
+// ── Department question review: AI processing batches (admin only) ───────
+export interface QuestionReviewExportSummary {
+  department: { id: number; name: string };
+  questions: number;
+  protected_questions_left_out: number;
+  per_page: number;
+  pages: number;
+}
+
+export interface QuestionReviewPackageDocument {
+  manifest: Record<string, any> & { batch_code: string; page: { number: number; of: number } };
+  curriculum: Record<string, any>;
+  questions: any[];
+  instructions: string;
+}
+
+export interface QuestionReviewPreview {
+  file_errors: string[];
+  file_warnings: string[];
+  summary: {
+    questions_in_file: number;
+    unchanged: number;
+    to_review: number;
+    with_errors: number;
+    with_warnings: number;
+    stale: number;
+    content_changes: number;
+    place_changes: number;
+    flags: number;
+  } | null;
+  items: Array<{
+    position: number;
+    question_id: number | null;
+    action: string | null;
+    errors: string[];
+    warnings: string[];
+    is_stale: boolean;
+    changed_fields: string[];
+    places: any[];
+    quality_flags: string[];
+  }>;
+}
+
+export type QuestionReviewBatchStatus = "in_review" | "completed" | "cancelled";
+export type QuestionReviewItemStatus = "pending" | "approved" | "rejected" | "skipped" | "flagged" | "invalid";
+export type QuestionReviewDecision = "approve" | "reject" | "skip" | "flag";
+
+export interface QuestionReviewBatch {
+  id: number;
+  department_id: number;
+  department?: { id: number; name: string } | null;
+  batch_code: string;
+  file_name: string | null;
+  status: QuestionReviewBatchStatus;
+  total_items: number;
+  unchanged_items: number;
+  error_items: number;
+  warning_items: number;
+  stale_items: number;
+  pending_items: number;
+  approved_items: number;
+  rejected_items: number;
+  skipped_items: number;
+  flagged_items: number;
+  created_at: string;
+  completed_at: string | null;
+  actions?: Record<string, number>;
+}
+
+export interface QuestionReviewItem {
+  id: number;
+  batch_id: number;
+  question_id: number;
+  action: "update" | "flag" | "keep";
+  status: QuestionReviewItemStatus;
+  revision_id: number | null;
+  is_stale: boolean;
+  changed_fields: string[] | null;
+  places: Array<{ course_id: number; chapter_id: number; topic_id: number; sub_topic_id: number | null; role: string; confidence: number | null }> | null;
+  quality_flags: string[] | null;
+  confidence: number | null;
+  note: string | null;
+  errors: string[] | null;
+  warnings: string[] | null;
+  review_note: string | null;
+  reviewed_at: string | null;
+  question?: { preview: string; type: string } | null;
+}
+
+export interface QuestionReviewItemDetail {
+  item: QuestionReviewItem;
+  current: QuestionRevisionSnapshot | null;
+  proposed: QuestionRevisionSnapshot | null;
+  proposed_revision: { id: number; revision_number: number; status: string } | null;
+  changed_fields: string[];
+  changed_since_upload: boolean;
+  current_places: Array<{ course_id: number | null; chapter_id: number | null; topic_id: number | null; sub_topic_id: number | null; role: string }>;
+  proposed_places: QuestionReviewItem["places"];
+}
+
+interface Paginated<T> {
+  data: T[];
+  current_page: number;
+  last_page: number;
+  total: number;
+  per_page: number;
+}
+
+function reviewExportQuery(filters: { scope?: "all" | "unmapped"; course_id?: number; include_protected?: boolean; page?: number; per_page?: number }) {
+  const params = new URLSearchParams();
+  if (filters.scope) params.set("scope", filters.scope);
+  if (filters.course_id) params.set("course_id", String(filters.course_id));
+  if (filters.include_protected) params.set("include_protected", "1");
+  if (filters.page) params.set("page", String(filters.page));
+  if (filters.per_page) params.set("per_page", String(filters.per_page));
+  return params;
+}
+
+export type QuestionQualityMetric =
+  | "missing_text" | "invalid_options" | "missing_answer" | "missing_explanation" | "short_explanation"
+  | "fully_mapped" | "partially_mapped" | "unmapped" | "multiple_places" | "invalid_places" | "places_awaiting_review"
+  | "verified_answer" | "unverified_answer" | "answer_needs_correction" | "needs_academic_review"
+  | "review_pending" | "review_flagged" | "review_approved" | "review_rejected" | "review_skipped" | "review_invalid";
+
+export interface QuestionQualityFilters {
+  department_id?: number;
+  course_id?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  sub_topic_id?: number;
+  exam_id?: number;
+  batch_id?: number;
+  question_type?: string;
+  review_status?: QuestionReviewItemStatus;
+}
+
+export interface QuestionQualitySummary {
+  filters: QuestionQualityFilters;
+  generated_at: string;
+  total: number;
+  completeness: {
+    with_text: number; missing_text: number; options_apply: number; with_valid_options: number; invalid_options: number;
+    answer_needed: number; with_answer: number; missing_answer: number; answer_not_needed: number;
+    with_explanation: number; missing_explanation: number;
+  };
+  classification: {
+    fully_mapped: number; partially_mapped: number; unmapped: number; multiple_places: number;
+    invalid_places: number; places_awaiting_review: number;
+  };
+  verification: {
+    verified_answer: number; unverified_answer: number; answer_needs_correction: number;
+    complete_explanation: number; short_explanation: number; needs_academic_review: number;
+  };
+  workflow: {
+    exported_packages: number; exported_questions: number; imported_questions: number; awaiting_approval: number;
+    flagged: number; approved: number; rejected: number; skipped: number; failed_validation: number;
+    batches: { in_review: number; completed: number; cancelled: number };
+  };
+  by_course: Array<{ course_id: number | null; course_name: string; total: number; missing_answer: number; missing_explanation: number; fully_mapped: number; needs_academic_review: number }>;
+  by_type: Record<string, number>;
+  by_difficulty: Record<string, number>;
+  definitions: Record<string, string>;
+}
+
+export interface QuestionQualityRow {
+  id: number;
+  preview: string;
+  question_type: string | null;
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  difficulty: string | null;
+}
+
+function qualityQuery(filters: QuestionQualityFilters, extra: Record<string, string | number | undefined> = {}) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...filters, ...extra })) {
+    if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+  }
+  return params.toString();
+}
+
+// ---------------------------------------------------------------------------
+// Short Notes review workflow, curriculum places, history and JSON import.
+// Staff can view, set places and send for review; only an admin publishes,
+// sends back, archives, applies revisions or imports (the backend enforces it).
+// ---------------------------------------------------------------------------
+
+export type ShortNoteStatus = "draft" | "in_review" | "published" | "archived";
+
+export interface ShortNotePlace {
+  course_id: number;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+  role: "primary" | "secondary";
+  label?: string;
+  course_name?: string | null;
+  chapter_name?: string | null;
+  topic_name?: string | null;
+  sub_topic_name?: string | null;
+}
+
+export interface ShortNoteRevisionSummary {
+  id: number;
+  revision_number: number;
+  status: "applied" | "proposed" | "rejected" | "accepted";
+  note_status: string | null;
+  title: string | null;
+  source: string;
+  reason: string | null;
+  created_by: number | null;
+  created_by_name?: string | null;
+  decided_by?: number | null;
+  decided_by_name?: string | null;
+  decided_at?: string | null;
+  created_at: string | null;
+}
+
+export interface ShortNoteWorkflowDetail {
+  note: {
+    id: number;
+    title: string;
+    description: string | null;
+    learning_objectives: string | null;
+    content: string | null;
+    status: ShortNoteStatus;
+    is_active: boolean;
+    department_id: number | null;
+    revision_number: number;
+    author: { id: number | null; name: string | null };
+    submitted_by: { id: number | null; name: string | null };
+    submitted_at: string | null;
+    reviewer: { id: number | null; name: string | null };
+    reviewed_at: string | null;
+    review_note: string | null;
+    has_file: boolean;
+  };
+  places: ShortNotePlace[];
+  revisions: ShortNoteRevisionSummary[];
+  related_question_count: number;
+}
+
+export interface ShortNoteRevisionDetail extends ShortNoteRevisionSummary {
+  description: string | null;
+  content: string | null;
+  learning_objectives: string | null;
+  places: ShortNotePlace[];
+  current: { title: string; description: string | null; content: string | null; learning_objectives: string | null; places: ShortNotePlace[] };
+}
+
+export interface ShortNoteQueueRow {
+  id: number;
+  title: string;
+  status: ShortNoteStatus | null;
+  department_id: number | null;
+  department?: { id: number; name: string } | null;
+  course?: { id: number; name: string } | null;
+  revision_number: number;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  updated_at: string;
+  proposed_revisions: number;
+}
+
+export interface ShortNoteQueue {
+  items: ShortNoteQueueRow[];
+  total: number;
+  current_page: number;
+  last_page: number;
+  counts: Record<string, number>;
+  proposed_notes: number;
+}
+
+export interface ShortNoteImportRow {
+  index: number;
+  id: number | null;
+  title: string | null;
+  action: "create" | "update" | "propose" | "unchanged" | "error";
+  errors: string[];
+  warnings: string[];
+  places: ShortNotePlace[];
+}
+
+export interface ShortNoteImportPreview {
+  ok: boolean;
+  file_errors: string[];
+  summary: { total: number; create: number; update: number; propose: number; unchanged: number; error: number };
+  rows: ShortNoteImportRow[];
+}
+
+export interface ShortNoteStateResult {
+  id: number;
+  status: ShortNoteStatus;
+  revision_number: number;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+const noteActionPost = <T,>(path: string, body: Record<string, unknown> = {}) =>
+  fetchApi<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+export const shortNoteWorkflowApi = {
+  queue: (filters: { status?: ShortNoteStatus | "proposed"; department_id?: number; search?: string; page?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.department_id) params.set("department_id", String(filters.department_id));
+    if (filters.search) params.set("search", filters.search);
+    if (filters.page) params.set("page", String(filters.page));
+    return fetchApi<ShortNoteQueue>(`/admin/short-notes/queue?${params}`, { cache: "no-store" });
+  },
+  detail: (noteId: number) => fetchApi<ShortNoteWorkflowDetail>(`/admin/short-notes/${noteId}/workflow`, { cache: "no-store" }),
+  revision: (noteId: number, revisionId: number) =>
+    fetchApi<ShortNoteRevisionDetail>(`/admin/short-notes/${noteId}/revisions/${revisionId}`, { cache: "no-store" }),
+  setPlaces: (noteId: number, places: Array<Partial<ShortNotePlace>>) =>
+    fetchApi<{ places: ShortNotePlace[] }>(`/admin/short-notes/${noteId}/places`, { method: "PUT", body: JSON.stringify({ places }) }),
+  submit: (noteId: number, note?: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/submit`, note ? { note } : {}),
+  publish: (noteId: number, note?: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/publish`, note ? { note } : {}),
+  returnForChanges: (noteId: number, note: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/return`, { note }),
+  archive: (noteId: number, note?: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/archive`, note ? { note } : {}),
+  applyRevision: (noteId: number, revisionId: number) =>
+    noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/revisions/${revisionId}/apply`),
+  rejectRevision: (noteId: number, revisionId: number, note?: string) =>
+    noteActionPost<unknown>(`/admin/short-notes/${noteId}/revisions/${revisionId}/reject`, note ? { note } : {}),
+  relatedQuestions: (noteId: number, page = 1) =>
+    fetchApi<{ items: Array<{ id: number; question_type: string | null; question_text: string | null }>; total: number; current_page?: number; last_page?: number }>(
+      `/admin/short-notes/${noteId}/related-questions?page=${page}`,
+      { cache: "no-store" }
+    ),
+  exportDepartment: async (departmentId: number, filters: { status?: ShortNoteStatus; course_id?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.course_id) params.set("course_id", String(filters.course_id));
+    return fetchApi<any>(`/admin/short-notes/departments/${departmentId}/export?${params}`, { cache: "no-store", timeout: 300000 } as any);
+  },
+  /** Sent as a file so the note HTML reaches the server exactly as written. */
+  previewImport: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<ShortNoteImportPreview>(`/admin/short-notes/departments/${departmentId}/import/preview`, {
+      method: "POST",
+      body: form,
+      timeout: 300000,
+    } as any);
+  },
+  importFile: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<{ created: number[]; updated: number[]; proposed: Array<{ note_id: number; revision_id: number }>; unchanged: number }>(
+      `/admin/short-notes/departments/${departmentId}/import`,
+      { method: "POST", body: form, timeout: 300000 } as any
+    );
+  },
+};
+
+export const questionQualityDashboardApi = {
+  summary: (filters: QuestionQualityFilters, fresh = false) =>
+    fetchApi<QuestionQualitySummary>(`/admin/question-quality/summary?${qualityQuery(filters, { fresh: fresh ? 1 : undefined })}`, { cache: "no-store" }),
+  questions: (filters: QuestionQualityFilters, metric: QuestionQualityMetric, page = 1, perPage = 25) =>
+    fetchApi<Paginated<QuestionQualityRow>>(`/admin/question-quality/questions?${qualityQuery(filters, { metric, page, per_page: perPage })}`, { cache: "no-store" }),
+};
+
+export const questionReviewApi = {
+  exportSummary: (departmentId: number, filters: Parameters<typeof reviewExportQuery>[0] = {}) =>
+    fetchApi<QuestionReviewExportSummary>(
+      `/admin/question-review/departments/${departmentId}/export/summary?${reviewExportQuery(filters)}`,
+      { cache: "no-store" }
+    ),
+  /** The package as JSON (the CMS proxy only passes JSON); the page zips it. */
+  exportPackage: async (departmentId: number, filters: Parameters<typeof reviewExportQuery>[0] = {}) => {
+    const params = reviewExportQuery(filters);
+    params.set("format", "json");
+    const raw = await fetchApi<any>(`/admin/question-review/departments/${departmentId}/export?${params}`, {
+      cache: "no-store",
+      timeout: 300000,
+    } as any);
+    return (raw?.manifest ? raw : raw?.data) as QuestionReviewPackageDocument;
+  },
+  /** Check a filled package (ZIP or JSON file) without saving anything. */
+  preview: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<QuestionReviewPreview>(`/admin/question-review/departments/${departmentId}/preview`, {
+      method: "POST",
+      body: form,
+      timeout: 300000,
+    } as any);
+  },
+  import: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<{ batch: QuestionReviewBatch; created: boolean; file_warnings: string[] }>(
+      `/admin/question-review/departments/${departmentId}/import`,
+      { method: "POST", body: form, timeout: 300000 } as any
+    );
+  },
+  batches: (filters: { department_id?: number; status?: QuestionReviewBatchStatus } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.department_id) params.set("department_id", String(filters.department_id));
+    if (filters.status) params.set("status", filters.status);
+    return fetchApi<Paginated<QuestionReviewBatch>>(`/admin/question-review/batches?${params}`, { cache: "no-store" });
+  },
+  batch: (batchId: number) =>
+    fetchApi<QuestionReviewBatch>(`/admin/question-review/batches/${batchId}`, { cache: "no-store" }),
+  items: (
+    batchId: number,
+    filters: { status?: QuestionReviewItemStatus; action?: string; stale?: boolean; with_warnings?: boolean; page?: number; per_page?: number } = {}
+  ) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.action) params.set("action", filters.action);
+    if (filters.stale !== undefined) params.set("stale", filters.stale ? "1" : "0");
+    if (filters.with_warnings) params.set("with_warnings", "1");
+    if (filters.page) params.set("page", String(filters.page));
+    params.set("per_page", String(filters.per_page ?? 50));
+    return fetchApi<Paginated<QuestionReviewItem>>(`/admin/question-review/batches/${batchId}/items?${params}`, { cache: "no-store" });
+  },
+  item: (batchId: number, itemId: number) =>
+    fetchApi<QuestionReviewItemDetail>(`/admin/question-review/batches/${batchId}/items/${itemId}`, { cache: "no-store" }),
+  decide: (batchId: number, data: { item_ids: number[]; decision: QuestionReviewDecision; allow_stale?: boolean; note?: string }) =>
+    fetchApi<{ done: number; refused: Record<string, string>; batch: QuestionReviewBatch }>(
+      `/admin/question-review/batches/${batchId}/decide`,
+      { method: "POST", body: JSON.stringify(data), timeout: 300000 } as any
+    ),
+  approveAll: (batchId: number) =>
+    fetchApi<{ approved: number; left_for_review: number; failed: Record<string, string>; batch: QuestionReviewBatch }>(
+      `/admin/question-review/batches/${batchId}/approve-all`,
+      { method: "POST", timeout: 300000 } as any
+    ),
+  cancel: (batchId: number) =>
+    fetchApi<QuestionReviewBatch>(`/admin/question-review/batches/${batchId}/cancel`, { method: "POST" }),
+};
+
 export const curriculumVersionApi = {
   list: (departmentId: number) =>
     fetchApi<CurriculumVersionSummary[]>(`/curriculum/versions/department/${departmentId}`),
@@ -2477,8 +3010,18 @@ export const questionQualityApi = {
     const query = searchParams.toString();
     return fetchApi<any>(`/questions/quality${query ? `?${query}` : ""}`);
   },
-  getStatistics: () =>
-    fetchApi<QuestionQualityStatistics>("/questions/quality/statistics"),
+  // The backend answers complete_questions / incomplete_questions; map them to
+  // the names the questions page reads (it showed "-" before).
+  getStatistics: async (): Promise<QuestionQualityStatistics> => {
+    const raw = await fetchApi<any>("/questions/quality/statistics");
+    return {
+      complete: Number(raw?.complete ?? raw?.complete_questions ?? 0),
+      incomplete: Number(raw?.incomplete ?? raw?.incomplete_questions ?? 0),
+      missing_correct_answer: Number(raw?.missing_correct_answer ?? 0),
+      missing_explanation: Number(raw?.missing_explanation ?? 0),
+      missing_topic: Number(raw?.missing_topic ?? 0),
+    };
+  },
 };
 
 // ============ AI CONTENT READINESS ============

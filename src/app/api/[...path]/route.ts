@@ -82,8 +82,8 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
   admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/courses', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts'],
-  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
-  encoder: ['/encoder', '/content', '/questions'],
+  teacher: ['/teacher', '/admin/short-notes', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
+  encoder: ['/encoder', '/content', '/questions', '/admin/short-notes'],
   student: ['/student', '/my-exams', '/my-results']
 };
 
@@ -111,6 +111,11 @@ const ADMIN_ALLOWLIST = [
   '/admin/curriculum',
   // Question → curriculum mapping (export / validate / apply / undo) — proxied to Laravel.
   '/admin/question-mapping',
+  // Department question review packages and AI processing batches.
+  '/admin/question-review',
+  '/admin/question-quality',
+  // Short Notes review queue, places, history and JSON import/export.
+  '/admin/short-notes',
   '/admin/universities',
   '/admin/milestones',
   '/admin/leagues',
@@ -1730,7 +1735,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     responseHeaders.set("X-Content-Type-Options", "nosniff");
     responseHeaders.set("X-Frame-Options", "DENY");
     responseHeaders.set("X-XSS-Protection", "1; mode=block");
-    responseHeaders.set("X-API-Proxy-URL", url); // <--- Add this
 
 
       // Forward Set-Cookie headers from Laravel backend for session persistence
