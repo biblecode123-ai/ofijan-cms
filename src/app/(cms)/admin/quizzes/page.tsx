@@ -1,10 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { 
   categoryApi, 
   examApi, 
   userApi,
+  adminLeagueApi,
+  adminResultsApi,
+  type AdminResultsPage,
+  type League,
   type Exam, 
   type ExamCategory,
   type User as ApiUser
@@ -17,7 +22,18 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  formatAddis,
+  fromAddisInputValue,
+  quizWindowState,
+  toAddisInputValue,
+  type QuizWindowState,
+} from "@/lib/addis-time";
 import { toast } from "sonner";
 import { 
   Plus, 
@@ -29,9 +45,34 @@ import {
   Clock,
   Users,
   Send,
+  CalendarClock,
+  BarChart3,
 } from "lucide-react";
 
+const WINDOW_BADGE: Record<QuizWindowState, { label: string; className: string; dot: string }> = {
+  open: { label: "Open now", className: "bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50", dot: "bg-emerald-500" },
+  always: { label: "Live, no window", className: "bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50", dot: "bg-emerald-500" },
+  scheduled: { label: "Scheduled", className: "bg-sky-50 text-sky-700 border-sky-100 hover:bg-sky-50", dot: "bg-sky-500" },
+  closed: { label: "Closed", className: "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-100", dot: "bg-slate-400" },
+  hidden: { label: "Hidden", className: "bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50", dot: "bg-amber-500" },
+};
+
+interface ScheduleForm {
+  active_from: string; // datetime-local value, Addis Ababa time
+  active_until: string;
+  league_id: string; // "" = no league
+  is_active: boolean;
+}
+
+function formatDuration(seconds: number | null): string {
+  if (seconds == null) return "-";
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
 export default function AdminQuizzesPage() {
+  const router = useRouter();
   const [quizzes, setQuizzes] = useState<Exam[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,6 +99,18 @@ export default function AdminQuizzesPage() {
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [isSendingBroadcast, setIsSendingBroadcast] = useState(false);
   const [userFilter, setUserFilter] = useState<'all' | 'premium' | 'free'>('all');
+
+  // Schedule dialog state (open/close window, league, live/hidden)
+  const [scheduleQuiz, setScheduleQuiz] = useState<Exam | null>(null);
+  const [scheduleForm, setScheduleForm] = useState<ScheduleForm>({ active_from: "", active_until: "", league_id: "", is_active: true });
+  const [leagues, setLeagues] = useState<League[]>([]);
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+
+  // Results dialog state
+  const [resultsQuiz, setResultsQuiz] = useState<Exam | null>(null);
+  const [resultsPage, setResultsPage] = useState<AdminResultsPage | null>(null);
+  const [isResultsLoading, setIsResultsLoading] = useState(false);
+  const [resultsError, setResultsError] = useState<string | null>(null);
 
   const fetchQuizzes = async (page = 1, search = "") => {
     try {
@@ -254,7 +307,68 @@ export default function AdminQuizzesPage() {
     }
   };
 
-  // Quiz creation is done via Exams page - not here
+  const handleSchedule = (quiz: Exam) => {
+    setScheduleQuiz(quiz);
+    setScheduleForm({
+      active_from: toAddisInputValue(quiz.active_from),
+      active_until: toAddisInputValue(quiz.active_until),
+      league_id: quiz.league_id ? String(quiz.league_id) : "",
+      is_active: Boolean(quiz.is_active),
+    });
+    if (leagues.length === 0) {
+      adminLeagueApi
+        .getLeagues()
+        .then((res: any) => setLeagues(Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []))
+        .catch(() => setLeagues([]));
+    }
+  };
+
+  const saveSchedule = async () => {
+    if (!scheduleQuiz) return;
+    const activeFrom = fromAddisInputValue(scheduleForm.active_from);
+    const activeUntil = fromAddisInputValue(scheduleForm.active_until);
+    if (activeFrom && activeUntil && Date.parse(activeUntil) <= Date.parse(activeFrom)) {
+      toast.error("The closing time must be after the opening time.");
+      return;
+    }
+    try {
+      setIsSavingSchedule(true);
+      await examApi.update(scheduleQuiz.id, {
+        active_from: activeFrom,
+        active_until: activeUntil,
+        league_id: scheduleForm.league_id ? Number(scheduleForm.league_id) : null,
+        is_active: scheduleForm.is_active,
+      });
+      toast.success("Quiz schedule saved");
+      setScheduleQuiz(null);
+      fetchQuizzes(pagination.page, searchQuery);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save the schedule");
+    } finally {
+      setIsSavingSchedule(false);
+    }
+  };
+
+  const loadResults = async (quiz: Exam, page = 1) => {
+    try {
+      setIsResultsLoading(true);
+      setResultsError(null);
+      setResultsPage(await adminResultsApi.forExam(quiz.id, { page }));
+    } catch (err: any) {
+      setResultsPage(null);
+      setResultsError(err?.message || "Failed to load results");
+    } finally {
+      setIsResultsLoading(false);
+    }
+  };
+
+  const handleResults = (quiz: Exam) => {
+    setResultsQuiz(quiz);
+    setResultsPage(null);
+    loadResults(quiz);
+  };
+
+  // New quizzes are created in the exam editor with the Quiz category.
 
   const columns: Column<Exam>[] = [
     {
@@ -278,12 +392,18 @@ export default function AdminQuizzesPage() {
       ),
     },
     {
-      key: "quiz_date",
-      header: "Quiz Date",
+      key: "active_from",
+      header: "Window (Addis Ababa time)",
       render: (q) => (
-        <div className="flex items-center text-slate-600 text-sm">
-          <Calendar className="w-3.5 h-3.5 mr-2 text-primary/60" />
-          {q.quiz_date ? new Date(q.quiz_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : "-"}
+        <div className="flex flex-col text-slate-600 text-xs leading-5">
+          {q.active_from || q.active_until ? (
+            <>
+              <span><span className="text-slate-400">Opens</span> {formatAddis(q.active_from)}</span>
+              <span><span className="text-slate-400">Closes</span> {formatAddis(q.active_until)}</span>
+            </>
+          ) : (
+            <span className="flex items-center"><Calendar className="w-3.5 h-3.5 mr-2 text-primary/60" />No window set</span>
+          )}
         </div>
       ),
     },
@@ -300,14 +420,15 @@ export default function AdminQuizzesPage() {
     {
       key: "is_active",
       header: "Status",
-      render: (q) => (
-        <Badge className={q.is_active 
-          ? "bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50" 
-          : "bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50"}>
-          <div className={`w-1.5 h-1.5 rounded-full mr-2 ${q.is_active ? "bg-emerald-500" : "bg-amber-500"}`} />
-          {q.is_active ? "Live" : "Hidden"}
-        </Badge>
-      ),
+      render: (q) => {
+        const badge = WINDOW_BADGE[quizWindowState(q)];
+        return (
+          <Badge className={badge.className}>
+            <div className={`w-1.5 h-1.5 rounded-full mr-2 ${badge.dot}`} />
+            {badge.label}
+          </Badge>
+        );
+      },
     },
   ];
 
@@ -315,7 +436,7 @@ export default function AdminQuizzesPage() {
     <div className="p-1">
       <AdminDataTable
         title="Quiz Management"
-        description="Schedule and configure daily challenges for students (Exams typed as Quizzes)"
+        description="Schedule quizzes, check results, and create new ones in the exam editor with the Quiz category. Times are Addis Ababa time."
         columns={columns}
         data={quizzes}
         loading={loading}
@@ -324,14 +445,24 @@ export default function AdminQuizzesPage() {
         onPageChange={handlePageChange}
         onSearch={handleSearch}
         searchPlaceholder="Locate quizzes by title..."
-        onAdd={() => {}}
-        addLabel="View Quizzes"
+        onAdd={() => router.push("/admin/exams/create")}
+        addLabel="New Quiz"
         onDelete={handleDelete}
         actions={[
           {
             label: "Quick Preview",
             icon: Eye,
             onClick: handlePreview,
+          },
+          {
+            label: "Schedule",
+            icon: CalendarClock,
+            onClick: handleSchedule,
+          },
+          {
+            label: "Results",
+            icon: BarChart3,
+            onClick: handleResults,
           },
           {
             label: "Toggle Live",
@@ -615,6 +746,158 @@ export default function AdminQuizzesPage() {
               )}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Schedule Dialog */}
+      <Dialog open={scheduleQuiz !== null} onOpenChange={(open) => { if (!open) setScheduleQuiz(null); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Schedule quiz</DialogTitle>
+            <DialogDescription>
+              {scheduleQuiz?.exam_title}. Times are Addis Ababa time. Students can only start the quiz between these
+              times, and the server ends every attempt at the closing time. Leave both empty for a quiz that is always open.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid gap-2">
+                <Label htmlFor="schedule_from">Opens</Label>
+                <Input
+                  id="schedule_from"
+                  type="datetime-local"
+                  value={scheduleForm.active_from}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, active_from: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="schedule_until">Closes</Label>
+                <Input
+                  id="schedule_until"
+                  type="datetime-local"
+                  value={scheduleForm.active_until}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, active_until: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="schedule_league">League</Label>
+              <select
+                id="schedule_league"
+                className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                value={scheduleForm.league_id}
+                onChange={(e) => setScheduleForm({ ...scheduleForm, league_id: e.target.value })}
+              >
+                <option value="">No league</option>
+                {leagues.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={scheduleForm.is_active}
+                onChange={(e) => setScheduleForm({ ...scheduleForm, is_active: e.target.checked })}
+              />
+              Live (students can see it). Hidden quizzes can't be started and give no XP.
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setScheduleQuiz(null)}>Cancel</Button>
+            <Button onClick={saveSchedule} disabled={isSavingSchedule}>
+              {isSavingSchedule && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save schedule
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Results Dialog */}
+      <Dialog open={resultsQuiz !== null} onOpenChange={(open) => { if (!open) setResultsQuiz(null); }}>
+        <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Results: {resultsQuiz?.exam_title}</DialogTitle>
+            <DialogDescription>Attempts for this quiz, best score first. Times are Addis Ababa time.</DialogDescription>
+          </DialogHeader>
+          {isResultsLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+            </div>
+          ) : resultsError ? (
+            <p className="py-8 text-center text-sm text-red-600">{resultsError}</p>
+          ) : resultsPage ? (
+            <div className="flex flex-col gap-4 min-h-0">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  ["Students", resultsPage.summary?.unique_students ?? 0],
+                  ["Attempts", resultsPage.summary?.total_attempts ?? 0],
+                  ["Finished", resultsPage.summary?.completed_attempts ?? 0],
+                  ["Average score", resultsPage.summary?.average_score != null ? `${resultsPage.summary.average_score}%` : "-"],
+                ].map(([label, value]) => (
+                  <div key={String(label)} className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
+                    <div className="text-[11px] font-semibold text-slate-500">{label}</div>
+                    <div className="text-lg font-bold text-slate-900">{value}</div>
+                  </div>
+                ))}
+              </div>
+              {resultsPage.results.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">No one has taken this quiz yet.</p>
+              ) : (
+                <div className="overflow-auto border border-slate-100 rounded-xl">
+                  <table className="w-full text-sm">
+                    <thead className="bg-slate-50 text-left text-xs text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2">#</th>
+                        <th className="px-3 py-2">Student</th>
+                        <th className="px-3 py-2">Score</th>
+                        <th className="px-3 py-2">Correct</th>
+                        <th className="px-3 py-2">Time taken</th>
+                        <th className="px-3 py-2">Finished</th>
+                        <th className="px-3 py-2">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resultsPage.results.map((r, i) => (
+                        <tr key={r.id} className="border-t border-slate-100">
+                          <td className="px-3 py-2 text-slate-400">{(resultsPage.current_page - 1) * resultsPage.per_page + i + 1}</td>
+                          <td className="px-3 py-2">
+                            <div className="font-medium text-slate-900">{r.student?.name || `Student #${r.student?.id}`}</div>
+                            {r.student?.department_name && <div className="text-xs text-slate-500">{r.student.department_name}</div>}
+                          </td>
+                          <td className="px-3 py-2 font-semibold">{r.score != null ? `${r.score}%` : "-"}</td>
+                          <td className="px-3 py-2">{r.correct_answers ?? "-"}{r.total_questions ? ` / ${r.total_questions}` : ""}</td>
+                          <td className="px-3 py-2">{formatDuration(r.time_taken_seconds)}</td>
+                          <td className="px-3 py-2 text-xs">{r.completed_at ? formatAddis(`${r.completed_at.replace(" ", "T")}Z`) : "-"}</td>
+                          <td className="px-3 py-2 text-xs">{r.auto_submitted ? "Auto-submitted" : r.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {resultsPage.last_page > 1 && resultsQuiz && (
+                <div className="flex items-center justify-between text-sm">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={resultsPage.current_page <= 1}
+                    onClick={() => loadResults(resultsQuiz, resultsPage.current_page - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-slate-500">Page {resultsPage.current_page} of {resultsPage.last_page}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={resultsPage.current_page >= resultsPage.last_page}
+                    onClick={() => loadResults(resultsQuiz, resultsPage.current_page + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>
