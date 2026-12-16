@@ -44,6 +44,7 @@ import {
   Swords,
   Copy,
   Quote,
+  ShieldAlert,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
