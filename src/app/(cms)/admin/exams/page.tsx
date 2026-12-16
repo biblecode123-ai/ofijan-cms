@@ -1007,7 +1007,7 @@ const [examStats, setExamStats] = useState<any>(null);
       });
       refetch(); // Refresh context data after creation
       fetchExamStats(); // Refresh local stats
-      fetchAllQuestionsCount(); // Refresh questions count
+      // Question counts refresh through the paginated-exams effect once refetch() lands.
     } catch (err: any) {
       toast.error(err.message || "Failed to create exam");
     } finally {

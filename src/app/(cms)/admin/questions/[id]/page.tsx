@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { SafeHTML } from "@/components/ui/safe-html";
 import { ArrowLeft, BookOpen, CheckCircle, XCircle, Clock, BarChart2, FileText, Tag, Zap, Loader2, AlertTriangle, Edit, Trash2, ListChecks } from "lucide-react";
 import dynamic from "next/dynamic";
+import { QuestionCurriculumPanel } from "@/components/questions/QuestionCurriculumPanel";
 
 // The VisualizationPanel is a 373-line chart component — lazy-load it so it ships in its
 // own chunk and only loads when the question detail page actually needs it.
@@ -554,6 +555,9 @@ export default function QuestionDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* ── Curriculum places and revision history ── */}
+      <QuestionCurriculumPanel questionId={id} />
 
       {/* ── Educational Visualization ── */}
       <VisualizationPanel questionId={id} />

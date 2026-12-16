@@ -1819,6 +1819,105 @@ export interface CurriculumVersionComparison {
   };
 }
 
+// ── Question curriculum places and revision history (staff only) ──────────
+export type QuestionMappingRole = "primary" | "secondary";
+export type QuestionMappingStatus = "suggested" | "approved" | "rejected" | "removed";
+
+export interface QuestionCurriculumMapping {
+  id: number;
+  question_id: number;
+  department_id: number | null;
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+  role: QuestionMappingRole;
+  status: QuestionMappingStatus;
+  source: string;
+  confidence: number | string | null;
+  note: string | null;
+  course_name: string | null;
+  chapter_name: string | null;
+  topic_name: string | null;
+  sub_topic_name: string | null;
+  created_at?: string;
+}
+
+export interface QuestionRevisionSummary {
+  id: number;
+  question_id: number;
+  revision_number: number;
+  status: string;
+  source: string;
+  reason: string | null;
+  changed_fields: string[] | null;
+  batch_id: number | null;
+  submitted_by: number | null;
+  reviewed_by: number | null;
+  reviewed_at: string | null;
+  created_at: string;
+  is_current: boolean;
+}
+
+export interface QuestionRevisionSnapshot {
+  question_text?: string | null;
+  question_type?: string | null;
+  explanation?: string | null;
+  answer?: string | null;
+  options?: { id: number; label: string | null; text: string | null; is_correct: boolean }[];
+  matching_pairs?: { left: string | null; right: string | null }[];
+  blank_answer?: string | null;
+  essay_reference?: string | null;
+  difficulty?: string | null;
+  domain?: string | null;
+  bloom_level?: string | null;
+  [key: string]: unknown;
+}
+
+export interface QuestionRevisionComparison {
+  from: { id: number; revision_number: number; snapshot: QuestionRevisionSnapshot };
+  to: { id: number | null; revision_number: number | null; label: string | null; snapshot: QuestionRevisionSnapshot };
+  changed_fields: string[];
+}
+
+export const questionCurriculumApi = {
+  list: (questionId: number, includeRemoved = false) =>
+    fetchApi<QuestionCurriculumMapping[]>(
+      `/questions/${questionId}/curriculum-mappings${includeRemoved ? "?include_removed=1" : ""}`,
+      { cache: "no-store" }
+    ),
+  add: (
+    questionId: number,
+    data: { department_id?: number; course_id?: number; chapter_id?: number; topic_id: number; sub_topic_id?: number; note?: string }
+  ) =>
+    fetchApi<QuestionCurriculumMapping>(`/questions/${questionId}/curriculum-mappings`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  update: (
+    questionId: number,
+    mappingId: number,
+    data: { role?: "primary"; status?: QuestionMappingStatus; note?: string | null }
+  ) =>
+    fetchApi<QuestionCurriculumMapping>(`/questions/${questionId}/curriculum-mappings/${mappingId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  revisions: (questionId: number) =>
+    fetchApi<QuestionRevisionSummary[]>(`/questions/${questionId}/revisions`, { cache: "no-store" }),
+  revision: (questionId: number, revisionId: number) =>
+    fetchApi<QuestionRevisionSummary & { snapshot: QuestionRevisionSnapshot }>(
+      `/questions/${questionId}/revisions/${revisionId}`,
+      { cache: "no-store" }
+    ),
+  /** `to` is another revision id, or "current" for the question as it is now. */
+  compare: (questionId: number, fromId: number, to: number | "current" = "current") =>
+    fetchApi<QuestionRevisionComparison>(
+      `/questions/${questionId}/revisions/compare?from=${fromId}&to=${encodeURIComponent(String(to))}`,
+      { cache: "no-store" }
+    ),
+};
+
 export const curriculumVersionApi = {
   list: (departmentId: number) =>
     fetchApi<CurriculumVersionSummary[]>(`/curriculum/versions/department/${departmentId}`),
