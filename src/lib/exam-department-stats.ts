@@ -135,34 +135,69 @@ export function summarizeQuestions(questions: any[]): QuestionStats {
   return s;
 }
 
-// Resolve which department an exam belongs to, tolerating the different field
-// shapes the API may return.
+// Resolve which department an exam belongs to, tolerating the different
+// relationship shapes returned by the API. In particular, some endpoints
+// serialize the exam -> department pivot/relationship instead of exposing a
+// top-level department_id. Do not coerce missing/empty values to 0.
 export function resolveExamDepartmentId(exam: any): number | null {
-  const id = exam?.department_id ?? exam?.department?.id ?? exam?.dept_id;
-  return id == null ? null : Number(id);
+  const relation = Array.isArray(exam?.department)
+    ? exam.department[0]
+    : exam?.department;
+
+  const candidates = [
+    exam?.department_id,
+    exam?.dept_id,
+    exam?.departmentId,
+    relation?.id,
+    relation?.department_id,
+    relation?.pivot?.department_id,
+    exam?.department_pivot?.department_id,
+    exam?.pivot?.department_id,
+    exam?.exam_department?.department_id,
+    exam?.departments?.[0]?.id,
+    exam?.departments?.[0]?.department_id,
+    exam?.department_ids?.[0],
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate === null || candidate === undefined || candidate === "") continue;
+    const id = Number(candidate);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+  }
+
+  return null;
 }
 
-// Group the global questions list by exam so departments/exams pages can
-// summarize each exam's question metadata without N+1 requests.
+// Group the global questions list by every linked exam so shared questions
+// are counted in each exam that contains them. The backend's canonical
+// relationship is Question::exams() through the exam_questions pivot. The
+// singular exam relation and exam_id remain fallbacks for older API payloads.
 export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, QuestionStats> {
   const byExam: Record<number, any[]> = {};
+
   for (const q of allQuestions ?? []) {
-    // Questions link to exams via the exam_questions pivot, so list payloads
-    // expose the exam as an eager-loaded relation (`exam` array or object)
-    // rather than an `exam_id` column. Resolve both shapes before giving up.
-    let examId = Number(q?.exam_id);
-    if (q?.exam_id == null || Number.isNaN(examId)) {
-      const rel = q?.exam;
-      const relExam = Array.isArray(rel) ? rel[0] : rel;
-      examId = Number(relExam?.id);
+    const relatedExams: any[] = Array.isArray(q?.exams) ? q.exams : [];
+    const relatedIds: number[] = [];
+    for (const exam of relatedExams) {
+      const id = Number(exam?.id ?? exam?.exam_id);
+      if (Number.isSafeInteger(id) && id > 0) relatedIds.push(id);
     }
-    if (examId == null || Number.isNaN(examId)) {
-        // Maybe log a few samples of questions that don't have exam_id?
-        continue;
+
+    if (relatedIds.length === 0) {
+      const rel = Array.isArray(q?.exam) ? q.exam[0] : q?.exam;
+      const fallbackId = q?.exam_id ?? rel?.id ?? rel?.exam_id;
+      const id = Number(fallbackId);
+      if (Number.isSafeInteger(id) && id > 0) relatedIds.push(id);
     }
-    if (!byExam[examId]) byExam[examId] = [];
-    byExam[examId].push(q);
+
+    // Avoid counting the same question twice for an exam if an API payload
+    // happens to contain duplicate relationship entries.
+    for (const examId of new Set(relatedIds)) {
+      if (!byExam[examId]) byExam[examId] = [];
+      byExam[examId].push(q);
+    }
   }
+
   const out: Record<number, QuestionStats> = {};
   for (const [examId, qs] of Object.entries(byExam)) {
     out[Number(examId)] = summarizeQuestions(qs);

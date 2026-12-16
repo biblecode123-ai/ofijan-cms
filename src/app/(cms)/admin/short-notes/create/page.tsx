@@ -14,32 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
-import {
-  ArrowLeft,
-  Bookmark,
-  Loader2,
-  Plus,
-  X,
-  Upload,
-  Link as LinkIcon,
-  FileText,
-  Video,
-  Image,
-  Youtube,
-  Globe,
-  Check,
-  AlertCircle,
-} from "lucide-react";
+import { BlockEditor } from "@/components/short-notes/editor/BlockEditor";
+import { Block } from "@/components/short-notes/editor/types";
+import { ArrowLeft, Check, Loader2 } from "lucide-react";
 
 interface Department { id: number; name: string; }
 interface Course { id: number; name: string; code?: string; }
@@ -62,30 +41,6 @@ const LEVEL_OPTIONS = [
   { value: "topic", label: "Topic" },
   { value: "sub_topic", label: "Sub Topic" },
 ];
-
-const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English" },
-  { value: "om", label: "Afaan Oromo" },
-  { value: "am", label: "Amharic" },
-];
-
-const ASSET_TYPE_OPTIONS = [
-  { value: "pdf", label: "PDF", icon: FileText },
-  { value: "docx", label: "DOCX", icon: FileText },
-  { value: "image", label: "Image", icon: Image },
-  { value: "video", label: "Video", icon: Video },
-  { value: "youtube", label: "YouTube Link", icon: Youtube },
-];
-
-interface AssetEntry {
-  id?: number;
-  language_code: string;
-  type: string;
-  title: string;
-  file: File | null;
-  url: string;
-  is_default: boolean;
-}
 
 // ─── Proxy fetch helpers ──────────────────────────────────────────────────────
 
@@ -126,11 +81,7 @@ export default function CreateShortNotePage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [status, setStatus] = useState("published");
-  const [audience, setAudience] = useState("public");
-  const [audienceUserIds, setAudienceUserIds] = useState<number[]>([]);
-
-  const [assets, setAssets] = useState<AssetEntry[]>([]);
+  const [blocks, setBlocks] = useState<Block[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -256,25 +207,6 @@ export default function CreateShortNotePage() {
     if (value) loadSubTopics(value);
   };
 
-  // ── Asset management ────────────────────────────────────────────────────────
-
-  const addAsset = () => {
-    setAssets((prev) => [
-      ...prev,
-      { language_code: "en", type: "pdf", title: "", file: null, url: "", is_default: prev.length === 0 },
-    ]);
-  };
-
-  const removeAsset = (index: number) => {
-    setAssets((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const updateAsset = (index: number, field: keyof AssetEntry, value: any) => {
-    setAssets((prev) =>
-      prev.map((a, i) => (i === index ? { ...a, [field]: value } : a))
-    );
-  };
-
   // ── Validation & submit ─────────────────────────────────────────────────────
 
   const validate = () => {
@@ -282,15 +214,17 @@ export default function CreateShortNotePage() {
     if (!selectedDeptId) newErrors.department_id = "Department is required";
     if (!selectedCourseId) newErrors.course_id = "Course is required";
     if (!title.trim()) newErrors.title = "Title is required";
-    if (level === "topic" && !selectedTopicId) newErrors.topic_id = "Topic is required for topic-level notes";
-    if (level === "sub_topic" && !selectedSubTopicId) newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
-    if (assets.length === 0) {
-      newErrors.assets = "At least one asset with a file is required";
-    } else {
-      const assetsWithoutFile = assets.filter(a => !a.file);
-      if (assetsWithoutFile.length > 0) {
-        newErrors.assets = "Each asset must have a file uploaded (URL-only assets are not yet supported by the backend)";
-      }
+    if (["chapter", "topic", "sub_topic"].includes(level) && !selectedChapterId) {
+      newErrors.chapter_id = "Chapter is required for this note level";
+    }
+    if (["topic", "sub_topic"].includes(level) && !selectedTopicId) {
+      newErrors.topic_id = "Topic is required for this note level";
+    }
+    if (level === "sub_topic" && (!selectedSubTopicId || selectedSubTopicId === "none")) {
+      newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
+    }
+    if (blocks.length === 0) {
+      newErrors.blocks = "Add at least one content block.";
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -304,48 +238,28 @@ export default function CreateShortNotePage() {
     }
     try {
       setIsSubmitting(true);
-      // The backend stores one study_material per uploaded payload (audit:
-      // StudyMaterialController + materialService contract). Multiple assets
-      // create multiple short_note materials sharing the same curriculum
-      // target — never a fabricated multi-asset table.
-      const baseFields: Array<[string, string]> = [
-        ["title", title.trim()],
-        ["description", description],
-        ["type", "short_note"],
-        ["level", level],
-        ["status", status],
-        ["audience", audience],
-        ["department_id", selectedDeptId],
-        ["course_id", selectedCourseId],
-      ];
-      if (selectedChapterId) baseFields.push(["chapter_id", selectedChapterId]);
-      if (selectedTopicId) baseFields.push(["topic_id", selectedTopicId]);
-      if (selectedSubTopicId && selectedSubTopicId !== "none") baseFields.push(["sub_topic_id", selectedSubTopicId]);
-      audienceUserIds.forEach((id) => baseFields.push(["audience_user_ids[]", String(id)]));
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("description", description);
+      formData.append("type", "short_note");
+      formData.append("department_id", selectedDeptId);
+      formData.append("course_id", selectedCourseId);
+      formData.append("is_active", "1");
+      
+      if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
+      if (selectedTopicId) formData.append("topic_id", selectedTopicId);
+      if (selectedSubTopicId && selectedSubTopicId !== "none") formData.append("sub_topic_id", selectedSubTopicId);
 
-      let created = 0;
-      for (const asset of assets) {
-        if (!asset.file) continue; // Backend requires a file upload
-        const formData = new FormData();
-        baseFields.forEach(([k, v]) => formData.append(k, v));
-        const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${asset.language_code})`);
-        formData.append("material_type", asset.type);
-        formData.append("is_active", "1");
-        formData.append("file", asset.file);
-        if (asset.url) formData.append("material_url", asset.url);
-        if (assetTitle !== title.trim()) formData.append("title", assetTitle);
+      // Send structured blocks as a JSON string
+      formData.append("content", JSON.stringify({ blocks, schema_version: "1.0" }));
 
-        await shortNoteApi.create(formData);
-        created++;
-      }
+      await shortNoteApi.create(formData);
 
-      if (created === 0) {
-        throw new Error("No asset had a file uploaded. Please attach a file for each asset.");
-      }
-      toast.success(created > 1 ? `${created} short notes created successfully!` : "Short note created successfully!");
+      toast.success("Short note created successfully!");
       router.push("/admin/short-notes");
     } catch (err: any) {
-      toast.error(err.message || "Failed to create short note");
+      const message = err?.message || "Failed to create short note";
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -558,185 +472,33 @@ export default function CreateShortNotePage() {
               {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="desc">Description</Label>
+              <Label htmlFor="description">Description</Label>
               <Textarea
-                id="desc"
+                id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Brief description of the content..."
-                className="resize-none h-20"
+                placeholder="Optional summary shown in listings."
+                rows={3}
               />
             </div>
             <div className="grid gap-2">
-              <Label>Status</Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="archived">Archived</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label>Lesson Content</Label>
+              <BlockEditor
+                initialBlocks={blocks}
+                onChange={(next) => {
+                  setBlocks(next);
+                  if (errors.blocks) setErrors((prev) => ({ ...prev, blocks: "" }));
+                }}
+              />
+              {errors.blocks && <p className="text-xs text-destructive">{errors.blocks}</p>}
+              <p className="text-xs text-slate-500">Compose your lesson using structured content blocks.</p>
             </div>
-                </div>
-              </div>
-
-              {/* ── Assets ─────────────────────────────────────────────────── */}
-              <div className="sn-card p-6">
-                <div className="flex items-start justify-between mb-5">
-                  <div className="flex items-start gap-3">
-                    <div className="sn-accent-bar h-5 mt-0.5" />
-                    <div>
-                      <h2 className="text-base font-semibold text-slate-800">Assets</h2>
-                      <p className="text-sm text-slate-500 mt-0.5">Attach files in multiple languages. A file upload is required.</p>
-                    </div>
-                  </div>
-                  <button type="button" onClick={addAsset} className="sn-btn-ghost text-sm shrink-0">
-                    <Plus className="h-4 w-4 mr-1.5" />
-                    Add Asset
-                  </button>
-                </div>
-                <div className="space-y-4 ml-4">
-            {errors.assets && (
-              <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <p className="text-xs font-medium">{errors.assets}</p>
-              </div>
-            )}
-
-            {assets.length === 0 && (
-              <div className="text-center py-8 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl">
-                <Upload className="h-8 w-8 mx-auto mb-2 text-slate-300" />
-                <p className="text-sm">No assets added yet. Click "Add Asset" to attach files or links.</p>
-              </div>
-            )}
-
-            {assets.map((asset, idx) => (
-              <div key={idx} className="sn-asset space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="bg-white font-mono">#{idx + 1}</Badge>
-                    {asset.is_default && (
-                      <Badge variant="default" className="bg-amber-100 text-amber-700 hover:bg-amber-100 text-xs">Default</Badge>
-                    )}
-                  </div>
-                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeAsset(idx)}>
-                    <X className="h-4 w-4 text-red-500" />
-                  </Button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Language</Label>
-                    <Select value={asset.language_code} onValueChange={(v) => updateAsset(idx, "language_code", v)}>
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LANGUAGE_OPTIONS.map((l) => (
-                          <SelectItem key={l.value} value={l.value}>
-                            <div className="flex items-center gap-2">
-                              <Globe className="h-3.5 w-3.5" />
-                              {l.label}
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Type</Label>
-                    <Select value={asset.type} onValueChange={(v) => updateAsset(idx, "type", v)}>
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ASSET_TYPE_OPTIONS.map((t) => (
-                          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Title</Label>
-                    <Input
-                      value={asset.title}
-                      onChange={(e) => updateAsset(idx, "title", e.target.value)}
-                      placeholder="Asset title"
-                      className="h-9"
-                    />
-                  </div>
-                </div>
-
-                {asset.type === "youtube" ? (
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">YouTube URL</Label>
-                    <div className="flex items-center gap-2">
-                      <Youtube className="h-4 w-4 text-red-500 shrink-0" />
-                      <Input
-                        value={asset.url}
-                        onChange={(e) => updateAsset(idx, "url", e.target.value)}
-                        placeholder="https://youtube.com/watch?v=..."
-                        className="h-9"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">
-                      {asset.type === "video" ? "Video File" : asset.type === "image" ? "Image File" : "File"}
-                    </Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="file"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0] || null;
-                          updateAsset(idx, "file", file);
-                        }}
-                        accept={
-                          asset.type === "pdf" ? ".pdf" :
-                          asset.type === "docx" ? ".doc,.docx" :
-                          asset.type === "image" ? ".jpg,.jpeg,.png,.gif,.webp" :
-                          asset.type === "video" ? ".mp4,.webm,.avi" : undefined
-                        }
-                        className="h-9 text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2"
-                      />
-                      <div className="flex items-center gap-1 shrink-0">
-                        <LinkIcon className="h-3.5 w-3.5 text-slate-400" />
-                        <Input
-                          value={asset.url}
-                          onChange={(e) => updateAsset(idx, "url", e.target.value)}
-                          placeholder="Or URL..."
-                          className="h-9 w-32 text-xs"
-                        />
-                      </div>
-                    </div>
-                    {asset.file && (
-                      <p className="text-xs text-slate-500">{asset.file.name} ({(asset.file.size / 1024 / 1024).toFixed(2)} MB)</p>
-                    )}
-                  </div>
-                )}
-
-                {!asset.is_default && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="text-xs h-6 p-0"
-                    onClick={() => setAssets((prev) => prev.map((a, i) => ({ ...a, is_default: i === idx })))}
-                  >
-                    Set as Default
-                  </Button>
-                )}
-              </div>
-            ))}
                 </div>
               </div>
 
               {/* ── Actions ─────────────────────────────────────────────────── */}
               <div className="flex items-center justify-end gap-3 pt-2">
+
                 <button type="button" className="sn-btn-ghost" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
                   Cancel
                 </button>

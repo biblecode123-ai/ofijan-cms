@@ -19,7 +19,6 @@ import {
   Layers,
   Calendar,
   BookMarked,
-  ShieldAlert,
   Brain,
   Upload,
   History,
@@ -44,6 +43,8 @@ import {
   Flame,
   Swords,
   Copy,
+  Quote,
+  ShieldAlert,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -126,16 +127,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Study Management",
         items: [
           { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
-          {
-            title: "Short Notes",
-            href: "/admin/short-notes",
-            icon: BookMarked,
-            children: [
-              { title: "Browse Short Notes", href: "/admin/short-notes", icon: List },
-              { title: "Create Short Note", href: "/admin/short-notes/create", icon: PlusCircle },
-              { title: "Protection Panel", href: "/admin/short-notes/protection", icon: ShieldAlert },
-            ],
-          },
+          { title: "Short Notes", href: "/admin/short-notes", icon: BookMarked },
         ],
       },
     ],
@@ -209,7 +201,8 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Feedback",
         items: [
-          { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },
+          { title: "Student Testimonials", href: "/admin/student-testimonials", icon: Quote },
+          { title: "Exam feedback", href: "/admin/feedback", icon: MessageSquare },
         ],
       },
     ],
@@ -237,6 +230,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "All Requests", href: "/admin/payments", icon: List },
               { title: "Revenue Overview", href: "/admin/revenue", icon: BarChart },
+              { title: "Premium Access Audit", href: "/admin/premium-audit", icon: ShieldAlert },
             ],
           },
         ],

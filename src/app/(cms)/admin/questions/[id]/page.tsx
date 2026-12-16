@@ -90,8 +90,7 @@ export default function QuestionDetailPage() {
       setLoading(true);
       setError(null);
       try {
-        const q = await questionApi.getById(id);
-        const questionData = (q as any)?.data || q;
+        const questionData = await questionApi.getById(id);
         setQuestion(questionData);
 
         // Fetch related topic
@@ -101,7 +100,7 @@ export default function QuestionDetailPage() {
 
         // Fetch exams that contain this question
         examApi.getAll().then((data) => {
-          const allExams = Array.isArray(data) ? data : (data as any)?.data || [];
+          const allExams = Array.isArray(data) ? data : [];
           const filtered = allExams.filter((ex: any) =>
             ex.questions?.some((qInfo: any) => qInfo.id === id) || 
             ex.exam_questions?.some((eq: any) => eq.question_id === id)
@@ -557,26 +556,7 @@ export default function QuestionDetailPage() {
       </Card>
 
       {/* ── Educational Visualization ── */}
-      <VisualizationPanel
-        questionId={id}
-        generated={(question as any)?.visualization_generated}
-        initialData={
-          (question as any)?.visualization_generated
-            ? {
-                concept: "",
-                learning_objective: "",
-                visualization_type: (question as any)?.visualization_type || "text_only",
-                requires_image: false,
-                image_prompt: null,
-                visualization_data: (question as any)?.visualization_data || {},
-                student_focus: [],
-                keywords: [],
-                difficulty: "Medium",
-                confidence: 0.95,
-              }
-            : null
-        }
-      />
+      <VisualizationPanel questionId={id} />
     </div>
   );
 }

@@ -59,6 +59,35 @@ interface University {
   gallery?: any[];
 }
 
+// The public universities page groups public universities as first to fourth
+// generation, and lists a profile in Google once it is published and has an
+// overview of at least this many characters (see ofijan-new-front
+// src/apps/universities/lib/universityDirectory.ts, MIN_INDEXABLE_DESCRIPTION).
+const MIN_SEARCH_OVERVIEW = 80;
+
+function isValidGeneration(value: string): boolean {
+  if (!value.trim()) return true;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 4;
+}
+
+function searchReadiness(u: { is_published?: boolean | null; description?: string | null }): "listed" | "draft" | "needs-overview" {
+  if (u.is_published === false) return "draft";
+  return (u.description ?? "").trim().length >= MIN_SEARCH_OVERVIEW ? "listed" : "needs-overview";
+}
+
+function OverviewHint({ text }: { text: string }) {
+  const count = text.trim().length;
+  const ok = count >= MIN_SEARCH_OVERVIEW;
+  return (
+    <p className={`text-xs ${ok ? "text-green-700" : "text-slate-500"}`}>
+      {count} characters. {ok
+        ? "Long enough for the public profile to be listed in Google once published."
+        : `Write at least ${MIN_SEARCH_OVERVIEW} characters in your own words so the public profile can be listed in Google.`}
+    </p>
+  );
+}
+
 export default function AdminUniversitiesPage() {
   const [universities, setUniversities] = useState<University[]>([]);
   const [loading, setLoading] = useState(true);
@@ -243,6 +272,10 @@ export default function AdminUniversitiesPage() {
       toast.error("University name is required");
       return;
     }
+    if (!isValidGeneration(formData.generation)) {
+      toast.error("Generation must be 1, 2, 3 or 4");
+      return;
+    }
     setIsSubmitting(true);
     const payload = stripEmptyProfileFields({
       ...formData,
@@ -272,6 +305,10 @@ export default function AdminUniversitiesPage() {
     if (!selectedUniversity) return;
     if (!formData.name_en.trim()) {
       toast.error("University name is required");
+      return;
+    }
+    if (!isValidGeneration(formData.generation)) {
+      toast.error("Generation must be 1, 2, 3 or 4");
       return;
     }
     setIsSubmitting(true);
@@ -453,6 +490,27 @@ export default function AdminUniversitiesPage() {
       ),
     },
     {
+      key: "description",
+      header: "Google",
+      render: (item: University) => {
+        const state = searchReadiness(item);
+        const styles = {
+          listed: "bg-green-50 text-green-700",
+          draft: "bg-slate-100 text-slate-600",
+          "needs-overview": "bg-amber-50 text-amber-700",
+        }[state];
+        const label = { listed: "Listed", draft: "Not published", "needs-overview": "Needs overview" }[state];
+        return (
+          <span
+            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${styles}`}
+            title={state === "needs-overview" ? `Add an overview of at least ${MIN_SEARCH_OVERVIEW} characters to list this profile in Google` : undefined}
+          >
+            {label}
+          </span>
+        );
+      },
+    },
+    {
       key: "reviews_count",
       header: "Reviews",
       render: (item: University) => (
@@ -606,8 +664,8 @@ export default function AdminUniversitiesPage() {
                 </Select>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="create-gen">Generation</Label>
-                <Input id="create-gen" value={formData.generation} onChange={(e) => setFormData({ ...formData, generation: e.target.value })} placeholder="e.g. 1" type="number" />
+                <Label htmlFor="create-gen">Generation (1 to 4)</Label>
+                <Input id="create-gen" value={formData.generation} onChange={(e) => setFormData({ ...formData, generation: e.target.value })} placeholder="e.g. 1" type="number" min={1} max={4} />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="create-cost">Cost of Living</Label>
@@ -708,6 +766,7 @@ export default function AdminUniversitiesPage() {
             <div className="grid gap-2">
               <Label htmlFor="create-description">Overview / Description</Label>
               <Textarea id="create-description" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="resize-none h-16" placeholder="Short overview of the university..." />
+              <OverviewHint text={formData.description || ""} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
@@ -784,8 +843,8 @@ export default function AdminUniversitiesPage() {
                 </Select>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="edit-gen">Generation</Label>
-                <Input id="edit-gen" value={formData.generation} onChange={(e) => setFormData({ ...formData, generation: e.target.value })} type="number" />
+                <Label htmlFor="edit-gen">Generation (1 to 4)</Label>
+                <Input id="edit-gen" value={formData.generation} onChange={(e) => setFormData({ ...formData, generation: e.target.value })} type="number" min={1} max={4} />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="edit-cost">Cost of Living</Label>
@@ -886,6 +945,7 @@ export default function AdminUniversitiesPage() {
             <div className="grid gap-2">
               <Label htmlFor="edit-description">Overview / Description</Label>
               <Textarea id="edit-description" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="resize-none h-16" placeholder="Short overview of the university..." />
+              <OverviewHint text={formData.description || ""} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">

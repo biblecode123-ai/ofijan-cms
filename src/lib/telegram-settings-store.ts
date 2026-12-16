@@ -14,6 +14,68 @@ export interface DepartmentTelegramConfig {
   enabled: boolean;
   telegram_bot_token?: string;
   exam_category_id?: number | null;
+  /** Set when an admin saves this department in the CMS. Saved values then win over backend defaults. */
+  updated_at?: string;
+}
+
+/** Telegram allows ~20 messages per minute in one group, so keep a daily batch below that. */
+export const MAX_QUESTIONS_PER_DAY = 20;
+
+function sanitizeDepartmentUpdates(updates: Partial<DepartmentTelegramConfig>): Partial<DepartmentTelegramConfig> {
+  const clean: Partial<DepartmentTelegramConfig> = { ...updates };
+  if (updates.questions_per_day !== undefined) {
+    const n = parseInt(String(updates.questions_per_day), 10);
+    clean.questions_per_day = Math.min(MAX_QUESTIONS_PER_DAY, Math.max(1, Number.isFinite(n) ? n : 5));
+  }
+  if (updates.send_time !== undefined) {
+    const m = String(updates.send_time || "").match(/^(\d{1,2}):(\d{1,2})/);
+    const h = m ? parseInt(m[1], 10) : NaN;
+    const min = m ? parseInt(m[2], 10) : NaN;
+    clean.send_time =
+      Number.isFinite(h) && h >= 0 && h <= 23 && Number.isFinite(min) && min >= 0 && min <= 59
+        ? `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00`
+        : "08:00:00";
+  }
+  if (updates.chat_id !== undefined) {
+    clean.chat_id = String(updates.chat_id ?? "").trim();
+  }
+  if (updates.timezone !== undefined) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: String(updates.timezone) });
+    } catch {
+      clean.timezone = "Africa/Addis_Ababa";
+    }
+  }
+  return clean;
+}
+
+/**
+ * Merge a department row from the Laravel backend with the CMS's saved settings.
+ * If an admin saved the department in this CMS (`updated_at` present), those
+ * scheduling fields win; otherwise backend values win. Previously backend
+ * defaults always won, so admin edits looked ignored whenever the backend
+ * didn't persist them.
+ */
+export function mergeDepartmentConfig(backend: any, stored: DepartmentTelegramConfig | null): any {
+  const d = backend || {};
+  const s: any = stored || {};
+  const adminSaved = !!s.updated_at;
+  const pick = (field: string, backendValue: any, fallback: any) => {
+    if (adminSaved && s[field] !== undefined && s[field] !== null && s[field] !== "") return s[field];
+    if (backendValue !== undefined && backendValue !== null && backendValue !== "") return backendValue;
+    if (s[field] !== undefined && s[field] !== null && s[field] !== "") return s[field];
+    return fallback;
+  };
+  return {
+    ...s,
+    ...d,
+    chat_id: pick("chat_id", d.chat_id || d.telegram_chat_id, ""),
+    send_time: pick("send_time", d.send_time, "08:00:00"),
+    timezone: pick("timezone", d.timezone, "Africa/Addis_Ababa"),
+    questions_per_day: pick("questions_per_day", d.questions_per_day, 5),
+    daily_quiz_enabled: pick("daily_quiz_enabled", d.daily_quiz_enabled, true),
+    enabled: pick("enabled", d.enabled, true),
+  };
 }
 
 export interface CachedQuestionOption {
@@ -25,9 +87,11 @@ export interface CachedQuestionOption {
 export interface CachedQuestion {
   id: number;
   question_text: string;
-  department_id: number;
+  department_id?: number;
   explanation?: string;
   options: CachedQuestionOption[];
+  /** Exam relationship some cached payloads carry alongside the question. */
+  exam?: { department_id?: number; [key: string]: any };
 }
 
 export interface TelegramSettingsCache {
@@ -210,6 +274,12 @@ class TelegramSettingsStore {
     }
   }
 
+  /** Re-read saved settings from disk so changes made by another server process are picked up. */
+  public reload(): void {
+    if (this.isTest()) return;
+    this.cache = this.loadFromDisk();
+  }
+
   public getBotToken(): string {
     if (this.isTest()) {
       return this.cache.bot_token || "";
@@ -268,9 +338,10 @@ class TelegramSettingsStore {
 
     this.cache.departments[key] = {
       ...existing,
-      ...updates,
+      ...sanitizeDepartmentUpdates(updates),
       id: deptId,
       department_id: Number(deptId),
+      updated_at: new Date().toISOString(),
     };
     this.saveToDisk();
   }

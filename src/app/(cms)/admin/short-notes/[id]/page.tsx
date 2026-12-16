@@ -19,7 +19,6 @@ import {
   Image,
   Youtube,
   Calendar,
-  Users,
   Layers,
   Paperclip,
   BookOpen,
@@ -28,11 +27,13 @@ import {
 } from "lucide-react";
 import { safeRender } from "@/lib/utils/safe-render";
 import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
+import { ShortNoteContent } from "@/components/short-notes/view/BlockRenderer";
 
 interface ShortNoteData {
   id: number;
   title: string;
   description?: string;
+  content?: string;
   material_type?: string;
   material_url?: string;
   file_path?: string;
@@ -43,8 +44,8 @@ interface ShortNoteData {
   topic_id?: number;
   sub_topic_id?: number;
   level: string;
-  status: string;
-  audience?: string;
+  is_active?: boolean;
+  parent_material_id?: number | null;
   created_at: string;
   updated_at: string;
   department?: { name: string } | null;
@@ -96,31 +97,26 @@ export default function ViewShortNotePage() {
     shortNoteApi
       .getById(id)
       .then(async (res: any) => {
-        const noteData: ShortNoteData = res.data || res;
+        const rawNote: ShortNoteData = res.data || res;
+        const noteData: ShortNoteData = {
+          ...rawNote,
+          level: rawNote.sub_topic_id ? "sub_topic" : rawNote.topic_id ? "topic" : rawNote.chapter_id ? "chapter" : "course",
+        };
         setNote(noteData);
 
-        // Load related attachments when there's a course
-        if (noteData.course_id) {
-          try {
-            const attRes = await shortNoteApi.getAttachments(noteData.course_id);
+        // Load only resources explicitly attached to this note.
+        try {
+            const attRes = await shortNoteApi.getAttachments(noteData.id);
             const all = extractArray(attRes) as (ShortNoteAttachment & { type?: string })[];
-            // Exclude the note itself, scope to chapter if needed
-            const scoped = all
-              .filter((a) => a.id !== noteData.id)
-              .filter((a) => {
-                if (noteData.level === "course") return true;
-                if (noteData.chapter_id && a.chapter_id) return a.chapter_id === noteData.chapter_id;
-                return true;
-              });
+            const scoped = all.filter((a) => a.id !== noteData.id);
             setAttachments(
               scoped.map((a) => ({
                 ...a,
                 material_type: a.material_type || a.type,
               }))
             );
-          } catch {
-            setAttachments([]);
-          }
+        } catch {
+          setAttachments([]);
         }
       })
       .catch(() => {
@@ -161,20 +157,29 @@ export default function ViewShortNotePage() {
               {safeRender(note.title)}
             </h1>
             <Badge
-              variant={note.status === "published" ? "default" : "secondary"}
+              variant={note.is_active === false ? "secondary" : "default"}
               className={
-                note.status === "published"
-                  ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
-                  : note.status === "draft"
-                  ? ""
-                  : "text-slate-500"
+                note.is_active === false
+                  ? "text-slate-500"
+                  : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
               }
             >
-              {note.status}
+              {note.is_active === false ? "Inactive" : "Active"}
             </Badge>
           </div>
           {note.description && (
             <p className="text-sm text-slate-500 mt-1 line-clamp-2">{safeRender(note.description)}</p>
+          )}
+          {note.content && (
+            <Card className="mt-6">
+              <CardHeader>
+                <CardTitle>Learning Content</CardTitle>
+                <CardDescription>The lesson content for this Short Note.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ShortNoteContent content={note.content} />
+              </CardContent>
+            </Card>
           )}
         </div>
         <Button
@@ -205,11 +210,6 @@ export default function ViewShortNotePage() {
                   >
                     {LEVEL_LABELS[note.level] || note.level}
                   </Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-slate-400 shrink-0" />
-                  <span className="text-slate-500">Audience</span>
-                  <span className="font-medium text-slate-800 capitalize">{note.audience || "—"}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
@@ -283,7 +283,7 @@ export default function ViewShortNotePage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Paperclip className="h-4 w-4 text-slate-500" />
-                Related Attachments
+                Other Resources at This Location
               </CardTitle>
               <CardDescription>
                 Other files or links at this curriculum location.

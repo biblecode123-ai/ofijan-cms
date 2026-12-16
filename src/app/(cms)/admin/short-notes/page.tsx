@@ -48,9 +48,8 @@ interface ShortNoteItem {
   chapter_id?: number;
   topic_id?: number;
   sub_topic_id?: number;
-  level: "course" | "chapter" | "topic" | "sub_topic";
-  status: "published" | "draft" | "archived";
-  audience?: string;
+  level?: "course" | "chapter" | "topic" | "sub_topic";
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
   department?: { id: number; name: string };
@@ -122,6 +121,9 @@ const extractTotal = (res: any): number =>
   res?.meta?.total ??
   res?.total ??
   0;
+
+const resolveNoteLevel = (item: Pick<ShortNoteItem, "level" | "chapter_id" | "topic_id" | "sub_topic_id">) =>
+  item.sub_topic_id ? "sub_topic" : item.topic_id ? "topic" : item.chapter_id ? "chapter" : item.level || "course";
 
 const LEVEL_OPTIONS = [
   { value: "course", label: "Course" },
@@ -234,25 +236,23 @@ export default function AdminShortNotesPage() {
       header: "Level",
       render: (item) => (
         <Badge variant="outline" className={
-          item.level === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
-          item.level === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
-          item.level === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
+          resolveNoteLevel(item) === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
+          resolveNoteLevel(item) === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
+          resolveNoteLevel(item) === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
           "bg-emerald-50 text-emerald-700 border-emerald-200"
         }>
           <Layers className="h-3 w-3 mr-1" />
-          {LEVEL_OPTIONS.find(o => o.value === item.level)?.label || item.level}
+          {LEVEL_OPTIONS.find(o => o.value === resolveNoteLevel(item))?.label || resolveNoteLevel(item)}
         </Badge>
       ),
     },
     {
-      key: "status",
-      header: "Status",
+      key: "is_active",
+      header: "Availability",
       render: (item) => (
-        item.status === "published"
-          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
-          : item.status === "draft"
-          ? <Badge variant="secondary">Draft</Badge>
-          : <Badge variant="outline" className="text-slate-500">Archived</Badge>
+        item.is_active === false
+          ? <Badge variant="outline" className="text-slate-500">Inactive</Badge>
+          : <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active</Badge>
       ),
     },
     {
@@ -347,13 +347,21 @@ export default function AdminShortNotesPage() {
       const pg = parsePagination(res, page, 5);
       setDeptPagination(pg);
 
-      // 2. Count notes per department
+      // 2. Count every note per department. A single large page silently
+      // truncated counts once a department exceeded the API page-size limit.
       const counts: Record<number, number> = {};
-      const allNotes = await shortNoteApi.getPaginated({ per_page: 1000 });
-      const allNotesArray = extractArray(allNotes);
-      for (const r of allNotesArray) {
-        if (r.department_id) counts[r.department_id] = (counts[r.department_id] ?? 0) + 1;
-      }
+      let notesPage = 1;
+      let notesTotalPages = 1;
+      do {
+        const allNotes = await shortNoteApi.getPaginated({ page: notesPage, per_page: 100 });
+        for (const note of extractArray(allNotes)) {
+          if (note.department_id) {
+            counts[note.department_id] = (counts[note.department_id] ?? 0) + 1;
+          }
+        }
+        notesTotalPages = parsePagination(allNotes, notesPage, 100).totalPages;
+        notesPage += 1;
+      } while (notesPage <= notesTotalPages);
       setDeptCounts(counts);
     } catch (err: any) {
       setError(err?.message || "Failed to load departments");
@@ -398,7 +406,7 @@ export default function AdminShortNotesPage() {
           const paginationN = parsePagination(resN, pg, 100);
           totalPages = paginationN.totalPages;
           pg++;
-        } while (pg <= totalPages && pg <= 10);
+        } while (pg <= totalPages);
         setCourseCounts(counts);
       } catch (err: any) {
         toast.error(err?.message || "Failed to load courses");

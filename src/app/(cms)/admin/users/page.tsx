@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo, memo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef, memo } from "react";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
@@ -68,7 +68,9 @@ import {
   BadgeX,
   Send,
   Calendar,
-  Activity
+  Activity,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -88,11 +90,13 @@ interface UserStats {
 const UserRow = memo(({ 
   user, 
   onToggleStatus,
-  onDelete
+  onDelete,
+  onResetPassword
 }: { 
   user: User; 
   onToggleStatus: (id: string | number, active: boolean) => void;
   onDelete: (user: User) => void;
+  onResetPassword: (user: User) => void;
 }) => {
   const role = getRobustRoleSlug(user);
   const isActive = user.is_active !== false;
@@ -191,6 +195,9 @@ const UserRow = memo(({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40 rounded-xl shadow-lg border-stone-200">
             <DropdownMenuLabel className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest px-3 py-2">Actions</DropdownMenuLabel>
+            <DropdownMenuItem className="cursor-pointer focus:bg-stone-100/60" onClick={() => onResetPassword(user)}>
+              <Lock className="mr-2 h-4 w-4 text-[#A8A29E]" /> Reset Password
+            </DropdownMenuItem>
             <DropdownMenuItem className="cursor-pointer focus:bg-stone-100/60">
               <Edit3 className="mr-2 h-4 w-4 text-[#A8A29E]" /> Edit Profile
             </DropdownMenuItem>
@@ -260,6 +267,9 @@ export default function AdminUsersPage() {
   const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  // These range values come directly from Laravel's paginator metadata.
+  const [serverFrom, setServerFrom] = useState<number | null>(null);
+  const [serverTo, setServerTo] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filters, setFilters] = useState({
@@ -269,20 +279,55 @@ export default function AdminUsersPage() {
   const [registeredPeriod, setRegisteredPeriod] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  // Ignore responses from older filter/page requests that finish out of order.
+  const usersRequestId = useRef(0);
 
   // Create user dialog
+  const [isResetPasswordDialogOpen, setIsResetPasswordDialogOpen] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showResetConfirmPassword, setShowResetConfirmPassword] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [newUser, setNewUser] = useState({
-    name: "",
-    email: "",
-    password: "",
-    password_confirmation: "",
-      role: "encoder" as UserRole,
-      user_type: "encoder" as UserRole,
-      must_change_password: true,
-    });    const generatePassword = (): string => {
+    name: "", email: "", password: "", password_confirmation: "",
+    role: "encoder" as UserRole, user_type: "encoder", must_change_password: true,
+  });
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState("");
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+
+  const handleResetPasswordClick = (user: User) => {
+    setSelectedUser(user);
+    setResetPassword("");
+    setResetPasswordConfirm("");
+    setIsResetPasswordDialogOpen(true);
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUser) return;
+    if (resetPassword !== resetPasswordConfirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    try {
+      setIsResetting(true);
+      await userApi.resetUserPassword(selectedUser.id, {
+        password: resetPassword,
+        password_confirmation: resetPasswordConfirm,
+      });
+      toast.success("Password reset successfully");
+      setIsResetPasswordDialogOpen(false);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to reset password");
+    } finally {
+      setIsResetting(false);
+    }
+  };
+  
+  const generatePassword = (): string => {
       const length = 14;
       const charset = {
         upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -304,6 +349,7 @@ export default function AdminUsersPage() {
       return password;
     };
 
+
   // Debounced search
   const debouncedSetSearch = useMemo(
     () => debounce((value: string) => {
@@ -314,6 +360,7 @@ export default function AdminUsersPage() {
   );
 
   const fetchUsers = useCallback(async () => {
+    const requestId = ++usersRequestId.current;
     setIsFetching(true);
     if (users.length === 0) setIsLoading(true);
 
@@ -328,24 +375,59 @@ export default function AdminUsersPage() {
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
       });
+      if (requestId !== usersRequestId.current) return;
 
-      const responseData = response?.data ?? response;
-      const userList = Array.isArray(responseData)
-        ? responseData
-        : Array.isArray(responseData?.data)
-        ? responseData.data
-        : (responseData?.users || []);
-      const meta = response?.meta?.pagination || response?.meta || responseData?.meta?.pagination || responseData?.meta || responseData?.pagination || response?.pagination || {};
+      // Laravel paginated ResourceCollections return { data: [], meta: { ... } }.
+      // Keep the paginator metadata intact and use it as the sole source of truth
+      // for page number, page size, range, total and last page.
+      const meta =
+        response?.meta?.pagination ??
+        response?.meta ??
+        response?.pagination ??
+        response?.data?.meta?.pagination ??
+        response?.data?.meta ??
+        response?.data?.pagination ??
+        {};
 
-      const totalValue = responseData?.total ?? response?.total ?? meta.total;
-      const total = Number.isFinite(Number(totalValue)) ? Number(totalValue) : userList.length;
-      const lastPageValue = responseData?.last_page ?? response?.last_page ?? meta.last_page ?? meta.total_pages;
-      const lastPage = Math.max(1, Number(lastPageValue) || Math.ceil(total / pageSize) || 1);
+      const userList: User[] = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.data?.data)
+        ? response.data.data
+        : Array.isArray(response?.users)
+        ? response.users
+        : Array.isArray(response)
+        ? response
+        : [];
+
+      const toPositiveInteger = (value: unknown, fallback: number) => {
+        const parsed = Number(value);
+        return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+      };
+      const totalValue = meta.total ?? response?.total ?? response?.data?.total;
+      const total = totalValue != null && Number.isFinite(Number(totalValue))
+        ? Math.max(0, Number(totalValue))
+        : userList.length;
+      const serverPageSize = toPositiveInteger(meta.per_page ?? response?.per_page, pageSize);
+      const lastPage = toPositiveInteger(
+        meta.last_page ?? response?.last_page ?? meta.total_pages,
+        Math.max(1, Math.ceil(total / serverPageSize))
+      );
+      const serverPage = Math.min(
+        toPositiveInteger(meta.current_page ?? response?.current_page, currentPage),
+        lastPage
+      );
+      const fromValue = meta.from ?? response?.from;
+      const toValue = meta.to ?? response?.to;
 
       setUsers(userList);
+      setCurrentPage(serverPage);
+      setPageSize(serverPageSize);
       setTotalItems(total);
       setTotalPages(lastPage);
+      setServerFrom(fromValue == null ? null : Number(fromValue));
+      setServerTo(toValue == null ? null : Number(toValue));
     } catch (err: any) {
+      if (requestId !== usersRequestId.current) return;
       console.error("[Users] Fetch error:", err);
       // Enhanced error handling with specific messages
       if (err.status === 401) {
@@ -364,8 +446,10 @@ export default function AdminUsersPage() {
         toast.error(err?.message || "Failed to load users. Please try again.");
       }
     } finally {
-      setIsLoading(false);
-      setIsFetching(false);
+      if (requestId === usersRequestId.current) {
+        setIsLoading(false);
+        setIsFetching(false);
+      }
     }
   }, [currentPage, pageSize, debouncedSearch, filters, registeredPeriod, dateFrom, dateTo]);
 
@@ -745,6 +829,7 @@ export default function AdminUsersPage() {
                     user={user} 
                     onToggleStatus={handleToggleStatus}
                     onDelete={handleDeleteUser}
+                    onResetPassword={handleResetPasswordClick}
                   />
                 ))
               )}
@@ -760,6 +845,8 @@ export default function AdminUsersPage() {
               totalPages={totalPages}
               totalItems={totalItems}
               pageSize={pageSize}
+              startItem={serverFrom}
+              endItem={serverTo}
               onPageChange={setCurrentPage}
               className="justify-center sm:justify-between"
             />
@@ -767,7 +854,57 @@ export default function AdminUsersPage() {
         )}
       </div>
 
-      {/* Create User Dialog */}
+      {/* Reset Password Dialog */}
+      <Dialog open={isResetPasswordDialogOpen} onOpenChange={setIsResetPasswordDialogOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Reset Password</DialogTitle>
+            <DialogDescription>Reset password for {selectedUser?.name}</DialogDescription>
+          </DialogHeader>
+           <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+             <div className="relative">
+               <Input 
+                  type={showResetPassword ? "text" : "password"}
+                  placeholder="New Password"
+                  value={resetPassword}
+                  onChange={e => setResetPassword(e.target.value)}
+                  required
+                  className="pr-10"
+               />
+               <button
+                 type="button"
+                 onClick={() => setShowResetPassword(!showResetPassword)}
+                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+               >
+                 {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+               </button>
+             </div>
+             <div className="relative">
+               <Input 
+                  type={showResetConfirmPassword ? "text" : "password"}
+                  placeholder="Confirm New Password"
+                  value={resetPasswordConfirm}
+                  onChange={e => setResetPasswordConfirm(e.target.value)}
+                  required
+                  className="pr-10"
+               />
+               <button
+                 type="button"
+                 onClick={() => setShowResetConfirmPassword(!showResetConfirmPassword)}
+                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+               >
+                 {showResetConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+               </button>
+             </div>
+             <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => setIsResetPasswordDialogOpen(false)}>Cancel</Button>
+                <Button type="submit" disabled={isResetting}>
+                   {isResetting ? "Resetting..." : "Reset Password"}
+                </Button>
+             </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
         <DialogContent className="sm:max-w-[500px] p-0 rounded-2xl overflow-hidden border-none shadow-2xl">
           <div className="bg-[#594fb6] p-6 text-white">

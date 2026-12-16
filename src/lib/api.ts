@@ -33,6 +33,10 @@ async function fetchWithTimeout(
   }
 }
 
+const getBaseUrl = (useV1: boolean) => isClient
+  ? (useV1 ? '/api/v1' : '/api')
+  : `${LARAVEL_API_URL}/${useV1 ? 'api/v1' : 'api'}`;
+
 // Intelligent backend fetch with fallback
 async function fetchWithFallback(
   primaryUrl: string,
@@ -238,11 +242,21 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchApi<T>(
+export async function fetchApiV0<T>(
   endpoint: string,
   options: RequestInit = {},
   cacheMode?: keyof typeof CACHE_PRESETS,
   retryCount: number = 0
+): Promise<T> {
+  return fetchApi<T>(endpoint, options, cacheMode, retryCount, false);
+}
+
+export async function fetchApi<T>(
+  endpoint: string,
+  options: RequestInit = {},
+  cacheMode?: keyof typeof CACHE_PRESETS,
+  retryCount: number = 0,
+  useV1: boolean = true
 ): Promise<T> {
   const token = getToken();
   
@@ -272,19 +286,20 @@ export async function fetchApi<T>(
         endpoint.includes('create-json') ||
         endpoint.includes('/batch') ||
         endpoint.includes('/ai') ||
-        endpoint.includes('/admin/users') // Added to increase timeout for user listing
-          ? 120000
-          : 60000 // Increased default from 25000 to 60000
+        endpoint.includes('/admin/users') 
+          ? 300000 // Increased to 5 minutes to accommodate larger imports
+          : 60000 
       );
       console.log(`[API] Fetching ${endpoint} with timeout ${timeout}ms`);
-      response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, timeout);
+      response = await fetchWithTimeout(`${getBaseUrl(useV1)}${endpoint}`, { ...options, headers, ...cacheOptions }, timeout);
       backendUsed = 'proxy';
     } else {
       // Server-side: use direct URL with fallback logic
-      const fallbackBase = process.env.BACKEND_FALLBACK_URL || LARAVEL_API_URL;
+      const baseUrl = getBaseUrl(useV1);
+      const fallbackBase = (process.env.BACKEND_FALLBACK_URL || LARAVEL_API_URL) + (useV1 ? '/api/v1' : '/api');
       const result = await fetchWithFallback(
-        `${LARAVEL_API_URL}/api/v1${endpoint}`,
-        `${fallbackBase}/api/v1${endpoint}`,
+        `${baseUrl}${endpoint}`,
+        `${fallbackBase}${endpoint}`,
         { ...options, headers, ...cacheOptions },
         endpoint
       );
@@ -476,6 +491,20 @@ export async function fetchApi<T>(
     return {} as T;
   }
 
+  // Exam export deliberately returns both a top-level metadata envelope and a
+  // legacy "data" alias. Do not unwrap it: callers need total_exams,
+  // total_questions, schema_version, and the complete exams array.
+  if (endpoint.split("?")[0] === "/admin/exams/export") {
+    return data as T;
+  }
+
+  // The question quality list paginates in meta.total without meta.last_page, so
+  // the generic Laravel unwrapping below would drop its pagination envelope.
+  // Keep the wrapper (callers still accept either shape) so pages can page.
+  if (endpoint.split("?")[0] === "/questions/quality") {
+    return data as T;
+  }
+
   // Handle Laravel API response format
   // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
   if (data && data.data != null) {
@@ -513,7 +542,12 @@ const DEFAULT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
  * Returns a flat array of all items across all pages.
  * @param cacheTTL - Cache TTL in ms. Set to 0 to disable caching.
  */
-export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, cacheTTL: number = DEFAULT_CACHE_TTL): Promise<T[]> {
+export async function fetchAllPages<T>(
+  endpoint: string, 
+  maxPages: number = 50, 
+  cacheTTL: number = DEFAULT_CACHE_TTL,
+  headers?: Record<string, string>
+): Promise<T[]> {
   // Return cached result if still valid
   if (cacheTTL > 0) {
     const cached = _fetchAllPagesCache.get(endpoint);
@@ -529,19 +563,20 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   }
 
   const token = getToken();
-  const headers: Record<string, string> = {
+  const requestHeaders: Record<string, string> = {
     "Content-Type": "application/json",
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...headers
   };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   // Wrap entire fetch in a deduplication promise
   const fetchPromise = (async () => {
     const fetchRaw = async (pageNum: number): Promise<any> => {
       const sep = endpoint.includes('?') ? '&' : '?';
       const url = `${API_URL}${endpoint}${sep}page=${pageNum}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
-      const response = await fetch(url, { headers });
+      const response = await fetch(url, { headers: requestHeaders });
       if (!response.ok) {
         // Include the backend's error message (e.g. "A database error occurred")
         // so callers can show WHY the fetch failed instead of only the status.
@@ -600,7 +635,7 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
 
           const sep = endpoint.includes('?') ? '&' : '?';
           const url = `${API_URL}${endpoint}${sep}page=${page}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
-          const resp = await fetch(url, { headers });
+          const resp = await fetch(url, { headers: requestHeaders });
           if (!resp.ok) {
             // On 429, abort the page crawl entirely — the rate limit will
             // only get worse if we keep paging.
@@ -734,12 +769,10 @@ export const examImportApi = {
       body: formData,
     });
   },
-  previewUpdate: (file: File) => {
-    const formData = new FormData();
-    formData.append('json_file', file);
-    return fetchApi<any>('/admin/exams/preview-update', {
+  previewUpdate: (data: any) => {
+    return fetchApi<any>('/admin/exams/preview', {
       method: 'POST',
-      body: formData,
+      body: JSON.stringify(data),
     });
   },
   applyUpdate: (file: File, examId?: number) => {
@@ -751,12 +784,155 @@ export const examImportApi = {
       body: formData,
     });
   },
+  departmentPreview: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    formData.append('department_id', String(departmentId));
+    return fetchApi<any>(`/admin/departments/${departmentId}/exams/preview-import`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  departmentApply: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('json_file', file);
+    formData.append('department_id', String(departmentId));
+    return fetchApi<any>(`/admin/departments/${departmentId}/exams/apply-import`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+};
+
+// ─── Question → curriculum mapping (backend: /api/v1/admin/question-mapping) ──
+// Export a department's real curriculum + questions, check a mapped file
+// (dry run), apply it (only course/chapter/topic/sub-topic IDs change), undo.
+export type QuestionMappingRowStatus = 'will_update' | 'unchanged' | 'skipped' | 'error';
+
+export interface QuestionMappingIds {
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+}
+
+export interface QuestionMappingRow {
+  row: number;
+  question_id: number | null;
+  status: QuestionMappingRowStatus;
+  message: string | null;
+  current?: QuestionMappingIds;
+  new?: QuestionMappingIds;
+  confidence?: string | null;
+  note?: string | null;
+}
+
+export interface QuestionMappingSummary {
+  total: number;
+  will_update: number;
+  unchanged: number;
+  skipped: number;
+  errors: number;
+  updated?: number;
+}
+
+export interface QuestionMappingReport {
+  ok: boolean;
+  message?: string | null;
+  file_name?: string | null;
+  file_errors: string[];
+  summary: QuestionMappingSummary | null;
+  rows: QuestionMappingRow[];
+  rows_truncated: boolean;
+  batch_id?: number | null;
+}
+
+export interface QuestionMappingBatch {
+  id: number;
+  department_id: number;
+  source: string;
+  file_name: string | null;
+  status: 'applied' | 'reverted' | 'partially_reverted';
+  total_rows: number;
+  updated_count: number;
+  unchanged_count: number;
+  skipped_count: number;
+  error_count: number;
+  created_at: string;
+  reverted_at: string | null;
+}
+
+export const questionMappingApi = {
+  exportDepartment: (departmentId: number) =>
+    fetchApi<any>(`/admin/question-mapping/departments/${departmentId}/export`, { timeout: 300000 } as any),
+
+  validate: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return fetchApi<QuestionMappingReport>(`/admin/question-mapping/departments/${departmentId}/validate`, {
+      method: 'POST',
+      body: formData,
+      timeout: 300000,
+    } as any);
+  },
+
+  apply: (departmentId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return fetchApi<QuestionMappingReport>(`/admin/question-mapping/departments/${departmentId}/apply`, {
+      method: 'POST',
+      body: formData,
+      timeout: 300000,
+    } as any);
+  },
+
+  // fetchApi unwraps { data: [...] }, so this resolves to the batch array.
+  batches: (departmentId?: number) =>
+    fetchApi<QuestionMappingBatch[]>(
+      `/admin/question-mapping/batches${departmentId ? `?department_id=${departmentId}` : ''}`
+    ),
+
+  revert: (batchId: number) =>
+    fetchApi<{ ok: boolean; reverted: number; conflicts: number[]; already: number }>(
+      `/admin/question-mapping/batches/${batchId}/revert`,
+      { method: 'POST' }
+    ),
+};
+
+export const questionBankImportApi = {
+  /**
+   * Dry run: resolves every question against the backend curriculum and
+   * reports counts, mapping coverage, duplicates and per-question errors.
+   * Never writes.
+   */
+  validate: (payload: {
+    department_id: number;
+    department_name?: string;
+    strategy?: string;
+    document: any;
+  }) =>
+    fetchApi<any>('/questions/import/validate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  /** Validates again, then creates/updates questions in one backend pass. */
+  import: (payload: {
+    department_id: number;
+    department_name?: string;
+    strategy?: string;
+    document: any;
+  }) =>
+    fetchApi<any>('/questions/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
     // Uses fetchApi to go through the proxy on client side, avoiding CORS
-    return fetchApi<AuthResponse>('/login', {
+    return fetchApi<AuthResponse>('/staff-login', {
       method: "POST",
       body: JSON.stringify(credentials),
     });
@@ -972,9 +1148,10 @@ export const userApi = {
     if (params?.date_from) searchParams.set("date_from", params.date_from);
     if (params?.date_to) searchParams.set("date_to", params.date_to);
     const query = searchParams.toString();
-    return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`).catch(() =>
-      fetchApi<any>(`/users${query ? `?${query}` : ""}`)
-    );
+    // The admin endpoint is the canonical paginated users API. Do not
+    // silently retry the generic endpoint: it can return a different response
+    // contract and mask the original admin endpoint error.
+    return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`);
   },
   getAllNoPagination: async (): Promise<User[]> => {
     try {
@@ -1026,8 +1203,23 @@ export const userApi = {
   delete: (id: string) => fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
   activate: (id: string) => fetchApi<User>(`/users/${id}/activate`, { method: "PUT" }),
   deactivate: (id: string) => fetchApi<User>(`/users/${id}/deactivate`, { method: "PUT" }),
-  changePassword: (id: string, data: { current_password?: string; password: string; password_confirmation: string }) =>
-    fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) }),
+  changePassword: async (userId: string | number, data: { current_password?: string; password: string; password_confirmation: string }) => {
+    // Correct endpoint for password reset is /change-password
+    // The backend expects current_password to be provided
+    return await fetchApi<User>(`/change-password`, { 
+      method: "POST", 
+      body: JSON.stringify(data) 
+    });
+  },
+  // Admin-only reset for another user's password; does not require their current password.
+  resetUserPassword: (
+    userId: string | number,
+    data: { password: string; password_confirmation: string }
+  ) =>
+    fetchApi<{ message: string }>(`/users/${userId}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   // Get all users with role info
   getEncoders: async (): Promise<User[]> => {
     try {
@@ -1393,68 +1585,329 @@ export interface Chapter {
 }
 
 export const courseApi = {
-  getAll: (params?: { department_id?: number; search?: string; per_page?: number; region?: string }) => {
-    if (params?.department_id && params?.region) {
-      const query = new URLSearchParams();
-      query.append('region', params.region);
-      if (params?.search) query.append('search', params.search);
-      if (params?.per_page) query.append('per_page', String(params.per_page));
-      const qs = query.toString();
-      return fetchApi<any>(`/courses/department/${params.department_id}${qs ? `?${qs}` : ''}`);
-    }
+  getAll: async (params?: { department_id?: number; search?: string; per_page?: number; page?: number; region?: string }) => {
     const query = new URLSearchParams();
-    if (params?.department_id) query.append('department_id', String(params.department_id));
+    if (params?.region) query.append('region', params.region);
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
+    if (params?.page) query.append('page', String(params.page));
     const qs = query.toString();
-    return fetchApi<any>(`/courses${qs ? `?${qs}` : ''}`);
+
+    if (params?.department_id) {
+      const deptId = params.department_id;
+      const endpoints = [
+        `/curriculum/department/${deptId}/courses${qs ? `?${qs}` : ''}`,
+        `/courses?department_id=${deptId}${qs ? `&${qs}` : ''}`,
+        `/courses/department/${deptId}${qs ? `?${qs}` : ''}`,
+        `/departments/${deptId}/courses${qs ? `?${qs}` : ''}`,
+        `/curriculum/courses?department_id=${deptId}${qs ? `&${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All course endpoints for department ${deptId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/courses${qs ? `?${qs}` : ''}`,
+      `/courses${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All course list endpoints failed`, lastError);
   },
-  getByDepartment: (departmentId: number) =>
-    fetchApi<Course[]>(`/courses/department/${departmentId}`),
-  getById: (id: number) => fetchApi<Course>(`/courses/${id}`),
+  getByDepartment: async (departmentId: number) => {
+    const endpoints = [
+      `/curriculum/department/${departmentId}/courses`,
+      `/courses?department_id=${departmentId}`,
+      `/courses/department/${departmentId}`,
+      `/departments/${departmentId}/courses`,
+      `/curriculum/courses?department_id=${departmentId}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Course[]>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All course endpoints for department ${departmentId} failed`, lastError);
+  },
+  getById: (id: number) => fetchApi<Course>(`/curriculum/courses/${id}`),
   create: (data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
-    fetchApi<Course>("/courses", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Course>("/curriculum/courses", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
-    fetchApi<Course>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
+    fetchApi<Course>(`/curriculum/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/curriculum/courses/${id}`, { method: "DELETE" }),
 };
 
 export const chapterApi = {
-  getAll: (params?: { course_id?: number; search?: string; per_page?: number }) => {
+  getAll: async (params?: { course_id?: number; search?: string; per_page?: number }) => {
     const query = new URLSearchParams();
-    if (params?.course_id) query.append('course_id', String(params.course_id));
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    return fetchApi<any>(`/chapters${qs ? `?${qs}` : ''}`);
+
+    if (params?.course_id) {
+      const courseId = params.course_id;
+      const endpoints = [
+        `/curriculum/chapters/course/${courseId}${qs ? `?${qs}` : ''}`,
+        `/chapters?course_id=${courseId}${qs ? `&${qs}` : ''}`,
+        `/chapters/course/${courseId}${qs ? `?${qs}` : ''}`,
+        `/courses/${courseId}/chapters${qs ? `?${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All chapter endpoints for course ${courseId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/chapters${qs ? `?${qs}` : ''}`,
+      `/chapters${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All chapter list endpoints failed`, lastError);
   },
-  getByCourse: (courseId: number) =>
-    fetchApi<Chapter[]>(`/chapters/course/${courseId}`),
-  getById: (id: number) => fetchApi<Chapter>(`/chapters/${id}`),
+  getByCourse: async (courseId: number) => {
+    const endpoints = [
+      `/curriculum/chapters/course/${courseId}`,
+      `/chapters?course_id=${courseId}`,
+      `/chapters/course/${courseId}`,
+      `/courses/${courseId}/chapters`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Chapter[]>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All chapter endpoints for course ${courseId} failed`, lastError);
+  },
+  getById: (id: number) => fetchApi<Chapter>(`/curriculum/chapters/${id}`),
   create: (data: Partial<Chapter>) =>
-    fetchApi<Chapter>("/chapters", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Chapter>("/curriculum/chapters", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Chapter>) =>
-    fetchApi<Chapter>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
+    fetchApi<Chapter>(`/curriculum/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/curriculum/chapters/${id}`, { method: "DELETE" }),
 };
 
 export const subtopicApi = {
-  getAll: (params?: { topic_id?: number; per_page?: number }) => {
+  getAll: async (params?: { topic_id?: number; per_page?: number }) => {
     const query = new URLSearchParams();
-    if (params?.topic_id) query.append('topic_id', String(params.topic_id));
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    return fetchApi<any>(`/subtopics${qs ? `?${qs}` : ''}`);
+
+    if (params?.topic_id) {
+      const topicId = params.topic_id;
+      const endpoints = [
+        `/curriculum/subtopics/topic/${topicId}${qs ? `?${qs}` : ''}`,
+        `/subtopics?topic_id=${topicId}${qs ? `&${qs}` : ''}`,
+        `/subtopics/topic/${topicId}${qs ? `?${qs}` : ''}`,
+        `/topics/${topicId}/subtopics${qs ? `?${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All subtopic endpoints for topic ${topicId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/subtopics${qs ? `?${qs}` : ''}`,
+      `/subtopics${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All subtopic list endpoints failed`, lastError);
   },
-  getByTopic: (topicId: number) =>
-    fetchApi<any[]>(`/subtopics/topic/${topicId}`),
-  getById: (id: number) => fetchApi<any>(`/subtopics/${id}`),
+  getByTopic: async (topicId: number) => {
+    const endpoints = [
+      `/curriculum/subtopics/topic/${topicId}`,
+      `/subtopics?topic_id=${topicId}`,
+      `/subtopics/topic/${topicId}`,
+      `/topics/${topicId}/subtopics`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any[]>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All subtopic endpoints for topic ${topicId} failed`, lastError);
+  },
+  getById: (id: number) => fetchApi<any>(`/curriculum/subtopics/${id}`),
   create: (data: any) =>
-    fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<any>("/curriculum/subtopics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<any>) =>
-    fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
+    fetchApi<any>(`/curriculum/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/curriculum/subtopics/${id}`, { method: "DELETE" }),
 };
+
+// ============ CURRICULUM IMPORT / EXPORT ============
+
+export interface CurriculumValidationMessage {
+  path: string;
+  message: string;
+}
+
+export type CurriculumTopic = Topic;
+export type SubTopic = any;
+
+export interface CurriculumDuplicate {
+  path: string;
+  level: "course" | "chapter" | "topic" | "subtopic" | string;
+  name: string;
+  existing_id: number;
+  match: "code" | "name" | string;
+}
+
+export type CurriculumCounts = Record<"courses" | "chapters" | "topics" | "subtopics", number>;
+
+export interface CurriculumStrategyProjection {
+  created: CurriculumCounts;
+  updated: CurriculumCounts;
+  skipped: CurriculumCounts;
+}
+
+export interface CurriculumValidationReport {
+  valid: boolean;
+  schema_version: string | null;
+  totals: CurriculumCounts;
+  errors: CurriculumValidationMessage[];
+  warnings: CurriculumValidationMessage[];
+  duplicates: CurriculumDuplicate[];
+  detected_department?: { id?: number; name: string; abbreviation?: string | null; is_new?: boolean } | null;
+  detected_curriculum?: string | null;
+  unsupported_fields?: { field: string; level: string; sample_value?: string; notes?: string }[];
+  /** Per-strategy record projection returned by the backend preview. */
+  strategy_preview?: Record<CurriculumImportStrategy, CurriculumStrategyProjection>;
+}
+
+export type CurriculumImportStrategy = "create" | "create_only" | "skip" | "update" | "update_existing" | "preview" | "preview_only";
+
+export interface CurriculumImportResult {
+  success: boolean;
+  strategy: CurriculumImportStrategy;
+  /** Present on error payloads returned instead of thrown. */
+  message?: string;
+  created: CurriculumCounts;
+  updated: CurriculumCounts;
+  skipped: CurriculumCounts;
+  detected_department?: { id?: number; name: string; abbreviation?: string | null; is_new?: boolean } | null;
+  detected_curriculum?: string | null;
+  unsupported_fields?: { field: string; level: string; sample_value?: string; notes?: string }[];
+  preview_only?: boolean;
+}
+
+/** Shape of the export documents produced by the curriculum store. */
+export interface CurriculumExportTotals {
+  courses: number;
+  chapters: number;
+  topics: number;
+  subtopics: number;
+}
+
+export interface CurriculumExportDocument {
+  type: string;
+  schema_version: string;
+  scope: "all" | "course" | "department";
+  department?: { id: number; name: string } | null;
+  course?: {
+    id: number;
+    department_id?: number;
+    code?: string | null;
+    name: string;
+  } | null;
+  totals: CurriculumExportTotals;
+  curriculum: unknown[];
+  /** Error payloads returned by the export route instead of a document. */
+  success?: boolean;
+  message?: string;
+  error?: string;
+}
+
+export const curriculumApi = {
+  exportAll: () => fetchApi<CurriculumExportDocument>("/curriculum/export"),
+  exportCourse: (courseId: number) =>
+    fetchApi<CurriculumExportDocument>(`/curriculum/export/${courseId}`),
+  exportDepartment: (departmentId: number) =>
+    fetchApi<CurriculumExportDocument>(`/curriculum/export/department/${departmentId}`),
+  validateImport: (payload: unknown, departmentId?: number) => {
+    const qs = departmentId ? `?department_id=${departmentId}` : "";
+    return fetchApi<CurriculumValidationReport>(`/curriculum/import/validate${qs}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  import: (payload: unknown, strategy: CurriculumImportStrategy = "create", departmentId?: number) => {
+    const qs = new URLSearchParams({ strategy });
+    if (departmentId) qs.append("department_id", String(departmentId));
+    return fetchApi<CurriculumImportResult>(`/curriculum/import?${qs.toString()}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  importDepartment: (departmentId: number, payload: unknown, strategy: CurriculumImportStrategy = "create") =>
+    fetchApi<CurriculumImportResult>(`/curriculum/import?strategy=${encodeURIComponent(strategy)}&department_id=${departmentId}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  departmentCourses: (departmentId: number) => courseApi.getByDepartment(departmentId),
+  getCourses: (departmentId: number) => courseApi.getByDepartment(departmentId),
+  getChapters: (courseId: number) => chapterApi.getByCourse(courseId),
+  getChapterTopics: (chapterId: number) => topicApi.getByChapter(chapterId),
+  getSubTopics: (topicId: number) => subtopicApi.getByTopic(topicId),
+  createCurriculum: (data: any) => fetchApi<any>("/curriculum", { method: "POST", body: JSON.stringify(data) }),
+  createCourse: (data: any) => courseApi.create(data),
+  updateCourse: (id: number, data: any) => courseApi.update(id, data),
+  deleteCourse: (id: number) => courseApi.delete(id),
+  createChapter: (data: any) => chapterApi.create(data),
+  updateChapter: (id: number, data: any) => chapterApi.update(id, data),
+  deleteChapter: (id: number) => chapterApi.delete(id),
+  createTopic: (data: any) => topicApi.create(data),
+  updateTopic: (id: number, data: any) => topicApi.update(id, data),
+  deleteTopic: (id: number) => topicApi.delete(id),
+  createSubTopic: (data: any) => subtopicApi.create(data),
+  updateSubTopic: (id: number, data: any) => subtopicApi.update(id, data),
+  deleteSubTopic: (id: number) => subtopicApi.delete(id),
+};
+
 
 export const milestoneApi = {
   getAll: async (): Promise<Milestone[]> => {
@@ -1585,6 +2038,11 @@ export interface Topic {
   is_active: boolean;
   tags?: string[];
   created_at: string;
+  /** Returned by the curriculum endpoints (store-backed) but not by /topics. */
+  order_index?: number;
+  description?: string;
+  /** Attached client-side after /subtopics/topic/{id} is loaded for a topic. */
+  sub_topics?: SubTopic[];
 }
 
 export interface TopicGroupedWithStats {
@@ -1614,17 +2072,48 @@ export interface TopicGroupedWithStats {
 }
 
 export const topicApi = {
-  getAll: (params?: { chapter_id?: number; search?: string; per_page?: number }) => {
+  getAll: async (params?: { chapter_id?: number; search?: string; per_page?: number }) => {
     const query = new URLSearchParams();
-    if (params?.chapter_id) query.append('chapter_id', String(params.chapter_id));
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
     const qs = query.toString();
-    return fetchApi<any>(`/topics${qs ? `?${qs}` : ''}`);
+
+    if (params?.chapter_id) {
+      const chapterId = params.chapter_id;
+      const endpoints = [
+        `/curriculum/topics/chapter/${chapterId}${qs ? `?${qs}` : ''}`,
+        `/topics?chapter_id=${chapterId}${qs ? `&${qs}` : ''}`,
+        `/topics/chapter/${chapterId}${qs ? `?${qs}` : ''}`,
+        `/chapters/${chapterId}/topics${qs ? `?${qs}` : ''}`,
+      ];
+      let lastError: unknown = null;
+      for (const ep of endpoints) {
+        try {
+          return await fetchApi<any>(ep);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw endpointsFailedError(`All topic endpoints for chapter ${chapterId} failed`, lastError);
+    }
+    const endpoints = [
+      `/curriculum/topics${qs ? `?${qs}` : ''}`,
+      `/topics${qs ? `?${qs}` : ''}`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All topic list endpoints failed`, lastError);
   },
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
-      const response = await fetchApi<any>("/topics?per_page=500");
+      // Updated route to match backend
+      const response = await fetchApiV0<any>("/curriculum/topics?per_page=500");
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;
@@ -1634,13 +2123,29 @@ export const topicApi = {
       return [];
     }
   },
-  getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
-  getByChapter: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
+  getById: (id: number) => fetchApiV0<Topic>(`/curriculum/topics/${id}`),
+  getByChapter: async (chapterId: number) => {
+    const endpoints = [
+      `/curriculum/topics/chapter/${chapterId}`,
+      `/topics?chapter_id=${chapterId}`,
+      `/topics/chapter/${chapterId}`,
+      `/chapters/${chapterId}/topics`,
+    ];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApiV0<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All topic endpoints for chapter ${chapterId} failed`, lastError);
+  },
   create: (data: Partial<Topic>) =>
-    fetchApi<Topic>("/topics", { method: "POST", body: JSON.stringify(data) }),
+    fetchApiV0<Topic>("/curriculum/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
-    fetchApi<Topic>(`/admin/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/admin/topics/${id}`, { method: "DELETE" }),
+    fetchApiV0<Topic>(`/curriculum/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApiV0<void>(`/curriculum/topics/${id}`, { method: "DELETE" }),
   getByCategory: (categoryId: number) => fetchApi<Topic[]>(`/topics/category/${categoryId}`),
   getByDifficulty: (difficulty: string) => fetchApi<Topic[]>(`/topics/difficulty/${difficulty}`),
   getActive: () => fetchApi<Topic[]>("/topics/active"),
@@ -1883,6 +2388,26 @@ export interface QuestionQualityStatistics {
   missing_topic: number;
 }
 
+/**
+ * One row of GET /questions/quality (the paginated quality list). It carries the
+ * question id and text plus course/chapter/topic names and quality labels; it
+ * does not include question_type, exam, difficulty, status or timestamps.
+ */
+export interface QuestionQualityListItem {
+  id: number;
+  question: string | null;
+  course: string | null;
+  chapter: string | null;
+  topic: string | null;
+  labels: Array<string | QuestionQualityLabel>;
+  is_complete: boolean;
+}
+
+export interface QuestionQualityListResponse {
+  data: QuestionQualityListItem[];
+  meta?: { current_page?: number; per_page?: number; total?: number };
+}
+
 export const questionQualityApi = {
   getAll: (params?: { search?: string; quality?: string[]; page?: number; limit?: number }) => {
     const searchParams = new URLSearchParams();
@@ -1994,6 +2519,8 @@ export interface Exam {
   total_time: number;
   is_premium?: boolean;
   audience?: 'public' | 'premium' | 'tutorial';
+  /** Present on the student-facing /exams/available payload. */
+  user_attempted?: boolean;
   passing_percentage?: number;
   points_per_question?: number;
   /** League attached to quiz-category exams (backend exams.league_id, nullable). */
@@ -2022,8 +2549,12 @@ export interface PublicExam {
   category_id: number;
   category_name?: string;
   category?: ExamCategory;
-  department_id?: number;
-  department_name?: string;
+  academic_year?: string | null;
+  department_id?: number | null;
+  department_name?: string | null;
+  department?: { id: number; name: string } | null;
+  course_id?: number | null;
+  course?: { id: number; name: string } | null;
   has_password?: boolean;
   total_time: number;
   total_questions?: number;
@@ -2721,64 +3252,10 @@ export interface Feedback {
   resolution_time?: number | null;
 }
 
-const feedbackFetchFallback = async <T>(singular: string, plural: string): Promise<T> => {
-  const endpoints = [singular, plural, "/feedbacks/all", "/admin/feedbacks", "/admin/feedback"];
-  for (const ep of endpoints) {
-    try {
-      const res = await fetch(`${API_URL}${ep}`, { credentials: "include" });
-      if (res.ok) return await res.json() as T;
-    } catch {
-      // silent
-    }
-  }
-  return (singular === "/feedback" ? [] : null) as T;
-};
-
-export const feedbackApi = {
-  getAll: () => feedbackFetchFallback<Feedback[]>("/feedback", "/feedbacks") as Promise<Feedback[]>,
-  getById: async (id: number) => {
-    try { return await fetchApi<Feedback>(`/feedback/${id}`); } catch { try { return await fetchApi<Feedback>(`/feedbacks/${id}`); } catch { return null as any; } }
-  },
-  create: async (data: Partial<Feedback>) => {
-    try { return await fetchApi<Feedback>("/feedback", { method: "POST", body: JSON.stringify(data) }); } catch { try { return await fetchApi<Feedback>("/feedbacks", { method: "POST", body: JSON.stringify(data) }); } catch { return null as any; } }
-  },
-  update: async (id: number, data: Partial<Feedback>) => {
-    try { return await fetchApi<Feedback>(`/feedback/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { try { return await fetchApi<Feedback>(`/feedbacks/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { return null as any; } }
-  },
-  delete: async (id: number) => {
-    try { await fetchApi<void>(`/feedback/${id}`, { method: "DELETE" }); } catch { try { await fetchApi<void>(`/feedbacks/${id}`, { method: "DELETE" }); } catch { /* noop */ } }
-  },
-  updateStatus: async (id: number, status: string, adminNotes?: string) => {
-    try { return await fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status, admin_notes: adminNotes }) }); } catch { return null as any; }
-  },
-  getByType: async (type: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/type/${type}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/type/${type}`); } catch { return []; } }
-  },
-  getByStatus: async (status: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/status/${status}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/status/${status}`); } catch { return []; } }
-  },
-  getBySeverity: async (severity: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/severity/${severity}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/severity/${severity}`); } catch { return []; } }
-  },
-  getByUser: async (userId: number) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/user/${userId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/user/${userId}`); } catch { return []; } }
-  },
-  getByExam: async (examId: number) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/exam/${examId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/exam/${examId}`); } catch { return []; } }
-  },
-  getByQuestion: async (questionId: number) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/question/${questionId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/question/${questionId}`); } catch { return []; } }
-  },
-  getStatistics: async () => {
-    try { return await fetchApi<any>("/feedback/statistics"); } catch { try { return await fetchApi<any>("/feedbacks/statistics"); } catch { return {}; } }
-  },
-  search: async (query: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/search?query=${query}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/search?query=${query}`); } catch { return []; } }
-  },
-  getDashboard: async () => {
-    try { return await fetchApi<any>("/feedback/dashboard"); } catch { try { return await fetchApi<any>("/feedbacks/dashboard"); } catch { return {}; } }
-  },
-};
+// Exam feedback (question reports) lives in src/lib/question-feedback.ts and
+// student reviews in src/lib/student-testimonials.ts. The old feedbackApi
+// probed five guessed endpoints with an unauthenticated fetch, which only
+// produced 401s; it has been removed.
 
 // ============ USER ACTIVITY LOGS ============
 
@@ -2866,7 +3343,10 @@ export interface Passage {
 
 export const instructionApi = {
   getAll: (contextType?: string, contextId?: number) => 
-    fetchApi<Instruction[]>(`/instructions${contextType ? `?context_type=${contextType}&context_id=${contextId}` : ''}`),
+    fetchApi<Instruction[]>(`/instructions${contextType ? `?context_type=${encodeURIComponent(contextType)}&context_id=${contextId}` : ''}`),
+  /** Instructions of one kind, such as the global ones (which have no context). */
+  getByType: (type: Instruction["type"]) =>
+    fetchApi<Instruction[]>(`/instructions?type=${encodeURIComponent(type)}`),
   getById: (id: number) => fetchApi<Instruction>(`/instructions/${id}`),
   create: (data: Partial<Instruction>) => fetchApi<Instruction>('/instructions', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Instruction>) => fetchApi<Instruction>(`/instructions/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -4639,7 +5119,6 @@ export default {
   ad: adApi,
   passage: passageApi,
   leaderboard: leaderboardApi,
-  feedback: feedbackApi,
   userActivityLog: userActivityLogApi,
   content: contentApi,
   admin: adminApi,
@@ -4993,60 +5472,6 @@ export const intelligenceApi = {
     }),
 };
 
-
-export interface Curriculum {
-  id: number;
-  department_id: number;
-  name: string;
-  description?: string;
-  academic_year?: string;
-  version?: string;
-  is_active?: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CurriculumTopic {
-  id: number;
-  chapter_id: number;
-  name: string;
-  description?: string;
-  order_index: number;
-  is_active?: boolean;
-  sub_topics_count?: number;
-}
-
-export interface SubTopic {
-  id: number;
-  topic_id: number;
-  name: string;
-  description?: string;
-  order_index: number;
-  is_active?: boolean;
-}
-
-export const curriculumApi = {
-  getCurriculum: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}`),
-  getCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
-  getChapters: (courseId: number) => fetchApi<any>(`/chapters/course/${courseId}`),
-  getChapterTopics: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
-  getSubTopics: (topicId: number) => fetchApi<any>(`/subtopics/topic/${topicId}`),
-  departmentCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
-  createCurriculum: (data: any) => fetchApi<any>("/curriculums", { method: "POST", body: JSON.stringify(data) }),
-  createCourse: (data: any) => fetchApi<any>("/courses", { method: "POST", body: JSON.stringify(data) }),
-  updateCourse: (id: number, data: any) => fetchApi<any>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteCourse: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
-  createChapter: (data: any) => fetchApi<any>("/chapters", { method: "POST", body: JSON.stringify(data) }),
-  updateChapter: (id: number, data: any) => fetchApi<any>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteChapter: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
-  createTopic: (data: any) => fetchApi<any>("/topics", { method: "POST", body: JSON.stringify(data) }),
-  updateTopic: (id: number, data: any) => fetchApi<any>(`/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteTopic: (id: number) => fetchApi<void>(`/topics/${id}`, { method: "DELETE" }),
-  createSubTopic: (data: any) => fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
-  updateSubTopic: (id: number, data: any) => fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteSubTopic: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
-};
-
 // ============ SHORT NOTES API ============
 
 /**
@@ -5069,7 +5494,7 @@ export interface ShortNoteAttachment {
 }
 
 export const shortNoteApi = {
-  getAll: () => fetchApi<any>("/study-materials?type=short_note"),
+  getAll: () => fetchApi<any>("/study-materials/short-notes?per_page=100&include_inactive=1"),
   /** Backend-paginated list with drill-down filters (department → course). */
   getPaginated: (params?: {
     page?: number;
@@ -5087,10 +5512,12 @@ export const shortNoteApi = {
     if (params?.course_id) query.append("course_id", String(params.course_id));
     if (params?.without_course) query.append("without_course", "1");
     if (params?.search?.trim()) query.append("search", params.search.trim());
-    return fetchApi<any>(`/study-materials?${query.toString()}`);
+    query.append("include_inactive", "1");
+    const queryString = query.toString();
+    return fetchApi<any>(`/study-materials/short-notes?${queryString}`);
   },
   getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
-  create: (data: any) => {
+  create: (data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials`, {
       method: "POST",
@@ -5099,12 +5526,18 @@ export const shortNoteApi = {
       },
       body: data,
     }).then(async (res) => {
-      if (!res.ok) throw new Error("Failed to create short note");
-      const result = await res.json();
-      return result.data || result;
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new ApiError(result?.message || "Failed to create short note", {
+          status: res.status,
+          errorCode: result?.error_code,
+          errors: result?.errors,
+        });
+      }
+      return result?.data || result;
     });
   },
-  update: (id: number, data: any) => {
+  update: (id: number, data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials/${id}?_method=PUT`, {
       method: "POST",
@@ -5113,18 +5546,25 @@ export const shortNoteApi = {
       },
       body: data,
     }).then(async (res) => {
-      if (!res.ok) throw new Error("Failed to update short note");
-      const result = await res.json();
-      return result.data || result;
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new ApiError(result?.message || "Failed to update short note", {
+          status: res.status,
+          errorCode: result?.error_code,
+          errors: result?.errors,
+        });
+      }
+      return result?.data || result;
     });
   },
   delete: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
   /**
-   * Related attachments: short_note materials sharing the note's curriculum
-   * target (backend filters by type + course; caller narrows to chapter).
+   * Attached resources: short_note materials linked by parent_material_id.
+   * This deliberately avoids treating unrelated notes at the same curriculum
+   * location as attachments.
    */
-  getAttachments: (courseId: number) =>
-    fetchApi<any>(`/study-materials?type=short_note&course_id=${courseId}`),
+  getAttachments: (parentId: number) =>
+    fetchApi<any>(`/study-materials/short-notes?parent_material_id=${parentId}&per_page=100&include_inactive=1`),
   createAttachment: (data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials`, {
@@ -5613,3 +6053,45 @@ export const streakMilestoneApi = {
     fetchApi<void>(`/admin/streak-milestones/${id}`, { method: "DELETE" }),
 };
 
+
+// ============ ADMIN RESULTS (one quiz) ============
+// GET /admin/results?exam_id= (role admin). Rows and summary come from the
+// backend's AdminResultsService; scores are the backend's own numbers.
+export interface AdminResultRow {
+  id: number;
+  student: { id: number; name?: string | null; email?: string | null; department_name?: string | null };
+  status: string;
+  score: number | null;
+  correct_answers: number | null;
+  total_questions: number | null;
+  start_time: string | null;
+  completed_at: string | null;
+  time_taken_seconds: number | null;
+  auto_submitted: boolean;
+}
+
+export interface AdminResultsSummary {
+  total_attempts: number;
+  unique_students: number;
+  completed_attempts: number;
+  in_progress_attempts: number;
+  average_score: number | null;
+}
+
+export interface AdminResultsPage {
+  results: AdminResultRow[];
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+  summary: AdminResultsSummary;
+}
+
+export const adminResultsApi = {
+  forExam: (examId: number, params?: { page?: number; per_page?: number }) => {
+    const query = new URLSearchParams({ exam_id: String(examId), sort: "score", direction: "desc" });
+    query.set("page", String(params?.page ?? 1));
+    query.set("per_page", String(params?.per_page ?? 25));
+    return fetchApi<AdminResultsPage>(`/admin/results?${query.toString()}`, { cache: "no-store" });
+  },
+};

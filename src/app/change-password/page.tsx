@@ -19,10 +19,12 @@ export default function ChangePasswordPage() {
   
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+    // Add current password state back
+  const [currentPassword, setCurrentPassword] = useState("");
 
   // Redirect if not authenticated
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function ChangePasswordPage() {
       return;
     }
 
+    // Always require current password
     if (!currentPassword) {
       toast.error("Please enter your current password");
       return;
@@ -61,7 +64,7 @@ export default function ChangePasswordPage() {
     try {
       await userApi.changePassword(user!.id, {
         current_password: sanitize.html(currentPassword),
-        password: password, // Don't sanitize new password
+        password: password,
         password_confirmation: confirmPassword,
       });
 

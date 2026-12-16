@@ -19,6 +19,39 @@ The Telegram Automation module for **Ofijan Exams** enables administrators to sc
 
 ---
 
+## 1b. December 2026 audit: daily quiz fixes
+
+| Problem | Effect | Fix |
+| --- | --- | --- |
+| Send window was ±30 minutes, guarded only by memory | Posted up to 30 min early; with a per-minute cron, new questions were posted every minute for up to an hour, and again after every restart | Due only at or after the send time (catch-up up to 3 h); one batch per department per local day, recorded on disk (`.telegram-dispatch-log.json`) |
+| No question rotation | The same questions could repeat day after day | Unsent questions go first, then the least recently sent; never repeats within a day |
+| Cron's `Authorization: Bearer CRON_SECRET` forwarded to Laravel | Backend rejected it, so live department settings weren't loaded | Backend calls use the saved admin token or `ADMIN_API_TOKEN` |
+| Endpoint open when `CRON_SECRET` unset | Anyone could trigger `?force=1&chat_id=...` | Without a secret in production, manual options return 403 |
+| Chat-ID fallback stopped after the first ID | `-100…` variants were never tried | Every variant is tried |
+| `is_correct: "0"` counted as correct | Wrong answer could be marked correct | Only `true`/`1`/`"1"`/`"true"` count |
+| Poll question could exceed 300 characters | Poll rejected | Long questions go as a text message with the answer in a spoiler |
+| Scheduled posts in memory only; fake demo posts seeded | Scheduled posts lost on restart; demo post sent to a fake chat | Saved to `.telegram-posts-cache.json`; no demo seeding |
+| Backend defaults overrode admin edits | Send time / questions per day changes looked ignored | Settings saved in the CMS win; save reports whether the backend copy synced |
+| No overlap lock | Two runs could post at once | File lock `.telegram-cron.lock` |
+| Up to 50 questions/day | Telegram limits groups to ~20 messages/min | Max 20/day, 3.5 s apart |
+
+### Required environment variables (cPanel → Setup Node.js App)
+
+- `CRON_SECRET` — long random string; the cron job must send it.
+- `TELEGRAM_BOT_TOKEN` — fallback if the backend has no token.
+- `ADMIN_API_TOKEN` — a Laravel admin token the scheduler uses to read departments and questions.
+- `TELEGRAM_DATA_DIR` *(optional)* — a folder outside the deploy directory (e.g. `/home/USER/ofijan-data`) so the delivery log and scheduled posts survive redeploys.
+
+### cPanel cron job (every minute)
+
+```bash
+* * * * * curl -s -H "Authorization: Bearer YOUR_CRON_SECRET" "https://cms.ofijan.com/api/cron/telegram-quiz" > /dev/null 2>&1
+```
+
+The site is deployed with cPanel (`.cpanel.yml`), so the `vercel.json` cron does nothing there.
+
+---
+
 ## 2. Architecture & Production Safeguards
 
 ### State Machine

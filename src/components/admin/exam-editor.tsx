@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { fromAddisInputValue, toAddisInputValue } from "@/lib/addis-time";
 import { useRouter } from "next/navigation";
 import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, examStructureApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -482,14 +483,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     return isNaN(d.getTime()) ? null : d.toISOString();
   };
 
-  // Convert backend ISO-8601 to datetime-local input value (or "" when empty).
-  const toLocalInputValue = (value?: string | null) => {
-    if (!value) return "";
-    const d = new Date(value);
-    if (isNaN(d.getTime())) return "";
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
+  // Quiz windows are typed and shown in Addis Ababa time, whatever zone the
+  // admin's computer uses (see lib/addis-time).
+  const toLocalInputValue = toAddisInputValue;
 
   const [academicYearDate, setAcademicYearDate] = useState<string>(() => {
     const ay = initialData?.academic_year;
@@ -1588,24 +1584,24 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     <div className="space-y-2">
                       <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
                         <Calendar className="h-4 w-4 text-purple-500" />
-                        Available From
+                        Available From (Addis Ababa time)
                       </Label>
                       <Input
                         type="datetime-local"
                         value={toLocalInputValue(formData.active_from as any)}
-                        onChange={(e) => handleInputChange("active_from", e.target.value ? new Date(e.target.value).toISOString() : null)}
+                        onChange={(e) => handleInputChange("active_from", fromAddisInputValue(e.target.value))}
                         className="h-11 border-slate-200 focus:border-purple-400"
                       />
                     </div>
                     <div className="space-y-2">
                       <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
                         <Calendar className="h-4 w-4 text-purple-500" />
-                        Available Until
+                        Available Until (Addis Ababa time)
                       </Label>
                       <Input
                         type="datetime-local"
                         value={toLocalInputValue(formData.active_until as any)}
-                        onChange={(e) => handleInputChange("active_until", e.target.value ? new Date(e.target.value).toISOString() : null)}
+                        onChange={(e) => handleInputChange("active_until", fromAddisInputValue(e.target.value))}
                         className="h-11 border-slate-200 focus:border-purple-400"
                       />
                     </div>

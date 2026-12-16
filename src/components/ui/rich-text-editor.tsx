@@ -24,6 +24,8 @@ interface RichTextEditorProps {
   disabled?: boolean;
   ariaLabel?: string;
   id?: string;
+  /** "document" drops the box and toolbar chrome so the editor reads like page text. */
+  variant?: "default" | "document";
 }
 
 /**
@@ -40,7 +42,10 @@ export function RichTextEditor({
   disabled = false,
   ariaLabel,
   id,
+  variant = "default",
 }: RichTextEditorProps) {
+  const isDocument = variant === "document";
+
   const editor = useEditor({
     extensions: [StarterKit],
     content: value || "",
@@ -50,7 +55,9 @@ export function RichTextEditor({
     immediatelyRender: false,
     editorProps: {
       attributes: {
-        class: "prose prose-sm max-w-none min-h-[120px] px-3 py-2 focus:outline-none",
+        class: isDocument
+          ? "prose prose-sm max-w-none min-h-[120px] px-0.5 py-1 focus:outline-none"
+          : "prose prose-sm max-w-none min-h-[120px] px-3 py-2 focus:outline-none",
         ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
         ...(id ? { id } : {}),
       },
@@ -113,8 +120,20 @@ export function RichTextEditor({
   );
 
   return (
-    <div className="rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
-      <div className="flex flex-wrap items-center gap-1 border-b border-input bg-muted/40 px-2 py-1">
+    <div
+      className={
+        isDocument
+          ? "bg-transparent"
+          : "rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1"
+      }
+    >
+      <div
+        className={
+          isDocument
+            ? "mb-1 flex flex-wrap items-center gap-0.5"
+            : "flex flex-wrap items-center gap-1 border-b border-input bg-muted/40 px-2 py-1"
+        }
+      >
         {tool("Bold", <Bold className="h-4 w-4" />, editor.isActive("bold"), () =>
           editor.chain().focus().toggleBold().run()
         )}
@@ -145,7 +164,9 @@ export function RichTextEditor({
       </div>
 
       {placeholder ? (
-        <div className="px-3 pt-2 text-xs text-muted-foreground">{placeholder}</div>
+        <div className={`${isDocument ? "px-0.5" : "px-3"} pt-2 text-xs text-muted-foreground`}>
+          {placeholder}
+        </div>
       ) : null}
 
       <div style={{ minHeight }}>

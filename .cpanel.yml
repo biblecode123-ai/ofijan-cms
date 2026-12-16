@@ -1,0 +1,17 @@
+---
+deployment:
+  tasks:
+    - |
+      /bin/bash -lc '
+      set -e
+      source "$HOME/nodevenv/cms.ofijan.com/20/bin/activate"
+      npm ci
+      npm run build
+      DEPLOYPATH="$HOME/cms.ofijan.com"
+      mkdir -p "$DEPLOYPATH/.next"
+      cp -a .next/standalone/. "$DEPLOYPATH/"
+      cp -a .next/static "$DEPLOYPATH/.next/"
+      if [ -d public ]; then cp -a public "$DEPLOYPATH/"; fi
+      mkdir -p "$DEPLOYPATH/tmp"
+      date -u +%FT%TZ > "$DEPLOYPATH/tmp/restart.txt"
+      '

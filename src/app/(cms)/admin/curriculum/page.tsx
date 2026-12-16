@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi } from "@/lib/api";
-import type { ExamCategory } from "@/lib/api";
+import Link from "next/link";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi, curriculumApi } from "@/lib/api";
+import type { ExamCategory, CurriculumValidationReport, CurriculumImportStrategy } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -49,6 +50,9 @@ import {
   Sparkles,
   Tag,
   X,
+  Upload,
+  Download,
+  FileJson,
 } from "lucide-react";
 
 // ─── Constants ──────────────────────────────────────────
@@ -102,35 +106,47 @@ const ROUTE_FETCHERS: Record<
     return { items, total: items.length };
   },
   course: async (parentId, page) => {
-    const res = await courseApi.getAll({ department_id: parentId, per_page: 20 });
+    const res = parentId
+      ? await courseApi.getByDepartment(parentId)
+      : await courseApi.getAll({ per_page: 20 });
     const data = res?.data || res || [];
+    const items = Array.isArray(data) ? data : [];
     return {
-      items: Array.isArray(data) ? data : [],
-      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+      items,
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || items.length,
     };
   },
   chapter: async (parentId, page) => {
-    const res = await chapterApi.getAll({ course_id: parentId, per_page: 20 });
+    const res = parentId
+      ? await chapterApi.getByCourse(parentId)
+      : await chapterApi.getAll({ per_page: 20 });
     const data = res?.data || res || [];
+    const items = Array.isArray(data) ? data : [];
     return {
-      items: Array.isArray(data) ? data : [],
-      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+      items,
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || items.length,
     };
   },
   topic: async (parentId, page) => {
-    const res = await topicApi.getAll({ chapter_id: parentId, per_page: 20 });
+    const res = parentId
+      ? await topicApi.getByChapter(parentId)
+      : await topicApi.getAll({ per_page: 20 });
     const data = res?.data || res || [];
+    const items = Array.isArray(data) ? data : [];
     return {
-      items: Array.isArray(data) ? data : [],
-      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+      items,
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || items.length,
     };
   },
   subtopic: async (parentId, page) => {
-    const res = await subtopicApi.getAll({ topic_id: parentId, per_page: 20 });
+    const res = parentId
+      ? await subtopicApi.getByTopic(parentId)
+      : await subtopicApi.getAll({ per_page: 20 });
     const data = res?.data || res || [];
+    const items = Array.isArray(data) ? data : [];
     return {
-      items: Array.isArray(data) ? data : [],
-      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+      items,
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || items.length,
     };
   },
 };
@@ -166,7 +182,6 @@ const COURSE_STATUS_STYLES: Record<string, string> = {
   draft: "bg-stone-100/60 text-[#57534E] border-stone-200",
 };
 
-// ─── Sub-components ────────────────────────────────────
 
 function SkeletonTable({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
@@ -210,11 +225,234 @@ export default function CurriculumPage() {
   const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [clientPage, setClientPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
+
+  const exportData = (data: any, filename: string) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadTemplate = (dept: any) => {
+    const templateData = {
+      type: "ofijan_curriculum",
+      schema_version: "1.0",
+      exported_at: new Date().toISOString(),
+      scope: "department",
+      department: {
+        id: dept?.id,
+        name: dept?.name || "Department",
+        code: dept?.abbreviation || dept?.code || "",
+        description: dept?.description || "",
+      },
+      totals: {
+        courses: 1,
+        chapters: 1,
+        topics: 1,
+        subtopics: 2,
+      },
+      curriculum: [
+        {
+          course: {
+            code: "COURSE101",
+            name: "Sample Course Name",
+            description: "Description of the course.",
+            credit_hours: 3,
+            year_level: 1,
+            semester: 1,
+            is_active: true,
+          },
+          chapters: [
+            {
+              name: "Chapter 1: Sample Chapter",
+              order_index: 1,
+              description: "Chapter overview.",
+              topics: [
+                {
+                  name: "Topic 1.1: Sample Topic",
+                  order_index: 1,
+                  description: "Topic details.",
+                  subtopics: [
+                    {
+                      name: "Subtopic 1.1.1: Sample Subtopic",
+                      order_index: 1,
+                      description: "Subtopic notes.",
+                    },
+                    {
+                      name: "Subtopic 1.1.2: Second Subtopic",
+                      order_index: 2,
+                      description: "Additional notes.",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const cleanName = (dept?.name || "department")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    exportData(templateData, `ofijan-curriculum-template-${cleanName}-${dept?.id || "dept"}.json`);
+    toast.success(`Downloaded curriculum template for ${dept?.name || "Department"}`);
+  };
+
+  const [exportingDeptId, setExportingDeptId] = useState<number | null>(null);
+
+  const handleExportDepartment = async (dept: any) => {
+    if (!dept?.id || exportingDeptId === dept.id) return;
+    try {
+      setExportingDeptId(dept.id);
+      const data = await curriculumApi.exportDepartment(dept.id);
+
+      if (!data || typeof data !== "object") {
+        throw new Error("Invalid response format received from export endpoint.");
+      }
+
+      if (data.success === false || data.error) {
+        throw new Error(data.message || data.error || "Department export failed.");
+      }
+
+      if (data.type !== "ofijan_curriculum") {
+        throw new Error("Unexpected export document type.");
+      }
+
+      const cleanName = (dept.name || "department")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const filename = `ofijan-curriculum-${cleanName}-${dept.id}-${dateStr}.json`;
+
+      exportData(data, filename);
+
+      if (data.totals?.courses === 0 || !data.curriculum || data.curriculum.length === 0) {
+        toast.info(`Department "${dept.name}" has no curriculum courses (exported empty template)`);
+      } else {
+        toast.success(`Department "${dept.name}" exported (${data.totals.courses} courses)`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Export failed");
+    } finally {
+      setExportingDeptId(null);
+    }
+  };
+
+  const [importDept, setImportDept] = useState<any | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importDoc, setImportDoc] = useState<any | null>(null);
+  const [importReport, setImportReport] = useState<CurriculumValidationReport | null>(null);
+  const [importResult, setImportResult] = useState<any | null>(null);
+  const [importStrategy, setImportStrategy] = useState<CurriculumImportStrategy>("create_only");
+  const [importValidating, setImportValidating] = useState(false);
+  const [importSubmitting, setImportSubmitting] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleOpenDepartmentImport = (dept: any) => {
+    setImportDept(dept);
+    setImportFile(null);
+    setImportDoc(null);
+    setImportReport(null);
+    setImportResult(null);
+    setImportStrategy("create_only");
+    setImportValidating(false);
+    setImportSubmitting(false);
+    setImportDialogOpen(true);
+  };
+
+  const handleImportFileChange = async (file: File) => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".json") && file.type !== "application/json") {
+      toast.error("Please upload a valid .json file.");
+      return;
+    }
+    setImportFile(file);
+    setImportValidating(true);
+    setImportReport(null);
+    setImportResult(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      setImportDoc(parsed);
+      const rep = await curriculumApi.validateImport(parsed, importDept?.id);
+      setImportReport(rep);
+      if (rep.valid) {
+        toast.success(`Validated: ${rep.totals.courses} courses found in file`);
+      } else {
+        toast.error(`Validation found ${rep.errors.length} issue(s)`);
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "Invalid JSON file");
+      setImportDoc(null);
+      setImportReport(null);
+    } finally {
+      setImportValidating(false);
+    }
+  };
+
+  const handleConfirmDepartmentImport = async () => {
+    if (!importDept?.id || !importDoc || importSubmitting) return;
+    setImportSubmitting(true);
+    try {
+      const res = await curriculumApi.importDepartment(importDept.id, importDoc, importStrategy);
+      if (res && res.success !== false) {
+        setImportResult(res);
+        if (importStrategy === "preview" || importStrategy === "preview_only") {
+          toast.info("Preview completed — zero database changes made.");
+        } else {
+          const createdCounts = res.created ?? {};
+          const updatedCounts = res.updated ?? {};
+          const skippedCounts = res.skipped ?? {};
+          const sum = (counts: Record<string, number>) =>
+            (counts.courses || 0) + (counts.chapters || 0) + (counts.topics || 0) + (counts.subtopics || 0);
+          toast.success(
+            `Imported into ${importDept.name}: ${sum(createdCounts)} created, ${sum(updatedCounts)} updated, ${sum(skippedCounts)} existing kept`
+          );
+          fetchItems("department", undefined, page);
+          setImportDialogOpen(false);
+          setImportFile(null);
+          setImportDoc(null);
+          setImportReport(null);
+        }
+      } else {
+        throw new Error(res?.message || "Import failed");
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to import curriculum");
+    } finally {
+      setImportSubmitting(false);
+    }
+  };
+
+  // Exporting must not blank the browser below, so it keeps its own flag.
+  const [exportingAll, setExportingAll] = useState(false);
+
+  const handleExportAll = async () => {
+    if (exportingAll) return;
+    setExportingAll(true);
+    try {
+      const data = await curriculumApi.exportAll();
+      exportData(data, `ofijan-curriculum-${new Date().toISOString().slice(0, 10)}.json`);
+      toast.success("Full curriculum exported");
+    } catch (err: any) {
+      toast.error(err?.message || "Export failed");
+    } finally {
+      setExportingAll(false);
+    }
+  };
 
   const canBrowse = true;
 
@@ -222,12 +460,14 @@ export default function CurriculumPage() {
 
   const [dialog, setDialog] = useState<CrudDialog>({ open: false, mode: "create", level: "department" });
   const [form, setForm] = useState<Record<string, any>>({});
-  const [clientPage, setClientPage] = useState(1);
+
 
   // Backfilled course counts for departments whose list payload omits
   // `courses_count`/`total_courses`, so "No courses" labels are accurate.
   const [deptCourseCounts, setDeptCourseCounts] = useState<Record<number, number>>({});
   const deptCountsFetchedRef = useRef<Set<number>>(new Set());
+  // Sentinel key: the whole course list is fetched once, not per department.
+  const DEPT_COUNTS_LOADED = -1;
 
   const parentName = path.length > 0 ? path[path.length - 1]?.name : "";
   const currentParentId = path.length > 0 ? path[path.length - 1]?.id : undefined;
@@ -289,36 +529,82 @@ export default function CurriculumPage() {
   }, []);
 
   // Backfill course counts for departments at the root level when the list
-  // response doesn't include a count field.
+  // response doesn't include a count field. Page through the course list — a
+  // single capped fetch would silently undercount past the page size — and only
+  // publish totals once every page has arrived.
   useEffect(() => {
     if (level !== "department" || items.length === 0) return;
+    const needsCounts = items.some((d: any) => d.courses_count == null && d.total_courses == null);
+    if (!needsCounts) return;
+    if (deptCountsFetchedRef.current.has(DEPT_COUNTS_LOADED)) return;
+    deptCountsFetchedRef.current.add(DEPT_COUNTS_LOADED);
+
     let cancelled = false;
-    const pendingIds = items
-      .map((d: any) => d.id)
-      .filter((id: number) => {
-        const d = items.find((x: any) => x.id === id);
-        if (d.courses_count != null || d.total_courses != null) return false;
-        if (deptCountsFetchedRef.current.has(id)) return false;
-        deptCountsFetchedRef.current.add(id);
-        return true;
-      });
-    const CONCURRENCY = 4;
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < pendingIds.length && !cancelled) {
-        const id = pendingIds[cursor++];
-        try {
-          const res: any = await courseApi.getByDepartment(id);
-          const data = res?.data ?? res;
-          const count = Array.isArray(data) ? data.length : 0;
-          if (!cancelled) setDeptCourseCounts((prev) => ({ ...prev, [id]: count }));
-        } catch {
-          if (!cancelled) setDeptCourseCounts((prev) => ({ ...prev, [id]: 0 }));
+    const load = async () => {
+      const PER_PAGE = 500;
+      const MAX_PAGES = 200;
+      const counts: Record<number, number> = {};
+      let seen = 0;
+      let reportedTotal: number | null = null;
+      try {
+        for (let page = 1; ; page++) {
+          const res: any = await courseApi.getAll({ per_page: PER_PAGE, page });
+          const payload = res?.data?.data ?? res?.data ?? res;
+          const list = Array.isArray(payload) ? payload : [];
+          for (const course of list) {
+            const ids: number[] = Array.isArray(course?.department_ids) && course.department_ids.length
+              ? course.department_ids.map((v: any) => Number(v))
+              : course?.department_id != null ? [Number(course.department_id)] : [];
+            for (const id of new Set(ids)) {
+              if (!Number.isFinite(id)) continue;
+              counts[id] = (counts[id] || 0) + 1;
+            }
+          }
+          seen += list.length;
+
+          const reported = Number(
+            res?.total ??
+            res?.data?.total ??
+            res?.meta?.pagination?.total ??
+            res?.meta?.total
+          );
+          if (Number.isFinite(reported)) reportedTotal = reported;
+          const lastPage = Number(
+            res?.last_page ??
+            res?.data?.last_page ??
+            res?.meta?.pagination?.last_page ??
+            res?.meta?.last_page
+          );
+
+          const reachedEnd =
+            list.length < PER_PAGE ||
+            (Number.isFinite(lastPage) && page >= lastPage) ||
+            (reportedTotal != null && seen >= reportedTotal);
+          if (reachedEnd) break;
+          if (page >= MAX_PAGES) {
+            throw new Error(
+              `Course pagination stopped after ${MAX_PAGES} pages (${seen} of ${reportedTotal ?? "unknown"} courses)`
+            );
+          }
         }
-        await new Promise((r) => setTimeout(r, 250));
+
+        if (reportedTotal != null && seen < reportedTotal) {
+          throw new Error(
+            `Course list returned ${seen} of ${reportedTotal} courses; refusing to publish partial department counts`
+          );
+        }
+        if (!cancelled) setDeptCourseCounts(counts);
+      } catch (err) {
+        if (!cancelled) {
+          // Never publish partial totals: keep the counts unknown so the table
+          // shows "—" instead of a wrong number, and allow a retry.
+          deptCountsFetchedRef.current.delete(DEPT_COUNTS_LOADED);
+          console.error("[Curriculum] Failed to load course counts:", err);
+          toast.error("Could not load department course counts");
+        }
       }
     };
-    void Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingIds.length) }, worker));
+    void load();
     return () => { cancelled = true; };
   }, [level, items]);
 
@@ -528,7 +814,7 @@ export default function CurriculumPage() {
           { header: "Description", headClassName: "hidden lg:table-cell" },
           { header: "Courses", headClassName: "" },
           { header: "Status", headClassName: "" },
-          { header: "", headClassName: "text-right pr-6" },
+          { header: "Actions", headClassName: "text-right pr-6" },
         ];
       case "course":
         return [
@@ -634,7 +920,48 @@ export default function CurriculumPage() {
                 <span className="text-xs text-[#A8A29E]">Inactive</span>
               )}
             </TableCell>
-            <TableCell className="text-right pr-6">
+            <TableCell className="text-right pr-6 flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDownloadTemplate(item);
+                }}
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Template
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenDepartmentImport(item);
+                }}
+              >
+                <Upload className="mr-1.5 h-3.5 w-3.5" />
+                Import
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                disabled={exportingDeptId === item.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleExportDepartment(item);
+                }}
+              >
+                {exportingDeptId === item.id ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                {exportingDeptId === item.id ? "Exporting..." : "Export"}
+              </Button>
               <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
             </TableCell>
           </>
@@ -834,7 +1161,8 @@ export default function CurriculumPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 flex-wrap">
+              <div className="flex items-center gap-3 flex-wrap">
+
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/50 pointer-events-none" />
                     <Input
@@ -852,6 +1180,30 @@ export default function CurriculumPage() {
                       </button>
                     )}
                   </div>
+                  <Link href="/admin/curriculum/import">
+                    <Button
+                      variant="outline"
+                      className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                    >
+                      <Upload className="mr-1.5 h-4 w-4" />
+                      Import JSON
+                    </Button>
+                  </Link>
+
+                  <Button
+                    variant="outline"
+                    onClick={handleExportAll}
+                    disabled={exportingAll}
+                    className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                  >
+                    {exportingAll ? (
+                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="mr-1.5 h-4 w-4" />
+                    )}
+                    {exportingAll ? "Exporting..." : "Export All"}
+                  </Button>
+
                   {canAdd && (
                     <Button
                       onClick={openCreate}
@@ -864,6 +1216,7 @@ export default function CurriculumPage() {
                 </div>
               </div>
             </div>
+
 
             {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
             <div className="bg-white rounded-2xl border border-stone-200 shadow-sm px-4 py-3 mt-4 overflow-x-auto">
@@ -899,6 +1252,8 @@ export default function CurriculumPage() {
                 })}
               </div>
             </div>
+
+
 
             {/* ── Exam Category tabs (department level) ── */}
             {level === "department" && examCategories.length > 0 && (
@@ -1113,7 +1468,6 @@ export default function CurriculumPage() {
         )}
       </div>
 
-      {/* ─── Create/Edit Dialog ────────────────────────── */}
       <Dialog
         open={dialog.open}
         onOpenChange={(open) => !open && setDialog({ open: false, mode: "create", level: "department" })}
@@ -1271,6 +1625,152 @@ export default function CurriculumPage() {
             >
               <Sparkles className="mr-1.5 h-4 w-4" />
               {dialog.mode === "create" ? "Create" : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Department Import Dialog ────────────────────────── */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="w-[95vw] sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg sm:text-xl font-black flex items-start sm:items-center gap-2.5">
+              <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                <Upload className="h-4 w-4 text-indigo-600" />
+              </div>
+              <span className="min-w-0 flex-1 break-words">
+                Import Curriculum — {importDept?.name || "Department"}
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm text-stone-500 break-words mt-1">
+              Upload a JSON curriculum file to import courses, chapters, and topics directly into {importDept?.name || "this department"}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-medium text-stone-500">Need a template for {importDept?.name || "this department"}?</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs font-bold gap-1 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50"
+                onClick={() => handleDownloadTemplate(importDept)}
+              >
+                <Download className="h-3 w-3" />
+                Download Template JSON
+              </Button>
+            </div>
+
+            {/* File drop area */}
+            <div
+              onClick={() => importFileInputRef.current?.click()}
+              className="cursor-pointer rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50/60 p-4 sm:p-6 text-center hover:border-indigo-400 hover:bg-indigo-50/30 transition"
+            >
+              <input
+                ref={importFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleImportFileChange(f);
+                }}
+              />
+              <div className="flex flex-col items-center gap-2">
+                <div className="h-10 w-10 rounded-xl bg-white border border-stone-200 flex items-center justify-center shadow-sm shrink-0">
+                  {importValidating ? (
+                    <Loader2 className="h-5 w-5 text-indigo-600 animate-spin" />
+                  ) : (
+                    <FileJson className="h-5 w-5 text-indigo-600" />
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm font-bold text-census-ink break-all max-w-full px-2">
+                  {importFile ? importFile.name : "Click to select a JSON curriculum file"}
+                </p>
+                <p className="text-xs text-[#A8A29E]">
+                  Accepts exported ofijan-curriculum-*.json files
+                </p>
+              </div>
+            </div>
+
+            {/* Validation Preview */}
+            {importReport && (
+              <div className="rounded-xl border border-stone-200 bg-white p-3 sm:p-4 space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                  <div className="rounded-lg bg-indigo-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Courses</p>
+                    <p className="text-lg font-black text-indigo-700">{importReport.totals.courses}</p>
+                  </div>
+                  <div className="rounded-lg bg-blue-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Chapters</p>
+                    <p className="text-lg font-black text-blue-700">{importReport.totals.chapters}</p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Topics</p>
+                    <p className="text-lg font-black text-emerald-700">{importReport.totals.topics}</p>
+                  </div>
+                  <div className="rounded-lg bg-amber-50/60 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase">Subtopics</p>
+                    <p className="text-lg font-black text-amber-700">{importReport.totals.subtopics}</p>
+                  </div>
+                </div>
+
+                {importReport.errors.length > 0 && (
+                  <div className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700 font-medium break-words">
+                    ⚠️ {importReport.errors.length} validation error(s) found.
+                  </div>
+                )}
+
+                {/* Strategy selector */}
+                <div className="space-y-1.5 pt-1">
+                  <Label className="text-xs font-bold text-[#57534E]">Import Strategy</Label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: "create_only", title: "Create Missing Only" },
+                        { id: "update", title: "Update Existing" },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setImportStrategy(st.id)}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-2 text-xs font-bold text-center transition break-words",
+                          importStrategy === st.id
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-stone-200 bg-white text-[#78716C] hover:border-stone-300"
+                        )}
+                      >
+                        {st.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2 pt-2">
+            <Button
+              variant="outline"
+              onClick={() => setImportDialogOpen(false)}
+              className="rounded-xl font-bold border-stone-200 w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleConfirmDepartmentImport}
+              disabled={!importDoc || importValidating || importSubmitting}
+              className="rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-200/50 w-full sm:w-auto"
+            >
+              {importSubmitting ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="mr-1.5 h-4 w-4" />
+              )}
+              {importSubmitting ? "Importing..." : `Import into ${importDept?.name || "Department"}`}
             </Button>
           </DialogFooter>
         </DialogContent>

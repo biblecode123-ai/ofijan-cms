@@ -1072,6 +1072,10 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                         {selectedExamForQuestions && (
                             <QuestionEditor 
                                 examId={selectedExamForQuestions.id} 
+                                inModal
+                                onSaved={({ addAnother }) => {
+                                    if (addAnother) fetchDashboardData();
+                                }}
                                 onSuccess={() => {
                                     setShowQuestionEditor(false);
                                     fetchDashboardData();

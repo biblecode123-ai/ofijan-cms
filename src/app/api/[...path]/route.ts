@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 import { normalizeProxyPath } from "@/lib/proxy/normalize-path";
 import { telegramPostsStore } from "@/lib/telegram-posts-store";
-import { telegramSettingsStore } from "@/lib/telegram-settings-store";
+import { telegramSettingsStore, mergeDepartmentConfig } from "@/lib/telegram-settings-store";
 import { adminTokenStore } from "@/lib/admin-token-store";
 import { sendTelegramPost } from "@/lib/telegram-sender";
 import {
@@ -12,7 +12,16 @@ import {
   handleExamValidateJson,
   handleExamPreviewUpdate,
   handleExamApplyUpdate,
+  handleDepartmentExamPreview,
+  handleDepartmentExamApply,
 } from "@/lib/exams-import-export-handler";
+import {
+  handleCurriculumExport,
+  handleCurriculumValidate,
+  handleCurriculumImport,
+  handleCurriculumApi,
+  handleCurriculumAudit,
+} from "@/lib/curriculum-import-export-handler";
 import { fetchQuestionForDepartment } from "@/lib/telegram-questions-service";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
@@ -70,7 +79,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/ads', '/referrals', '/notifications', '/exam-attempts'],
+  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/courses', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts'],
   teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
@@ -97,9 +106,14 @@ const ADMIN_ALLOWLIST = [
   '/admin/categories',
   '/admin/colleges',
   '/admin/departments',
+  '/admin/curriculum',
+  // Question → curriculum mapping (export / validate / apply / undo) — proxied to Laravel.
+  '/admin/question-mapping',
   '/admin/universities',
   '/admin/milestones',
   '/admin/leagues',
+  // Student reviews shown on the website homepage (Admin > Student Testimonials).
+  '/admin/student-testimonials',
   '/admin/streak-milestones',
   '/admin/leaderboard',
   '/admin/ads',
@@ -134,6 +148,8 @@ const ADMIN_ALLOWLIST = [
   '/admin/jobs',
   '/admin/feedback',
   '/admin/feedbacks',
+  // Question reports students send from exams (Admin > Exam feedback).
+  '/admin/question-feedback',
 ];
 
   // /admin/telegram sub-path handlers. These are opinionated JSON endpoints
@@ -411,6 +427,7 @@ const PUBLIC_ROUTES = [
   '/exams/daily-quizzes',
   '/exams/public',
   '/login',
+  '/staff-login',
   '/register',
   // Silent token refresh: the refresh POST carries its own refresh-token
   // credential, so it must bypass the frontend JWT gate (the backend validates
@@ -944,23 +961,35 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       if (rawBody) {
         try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
       }
+      telegramSettingsStore.reload();
       telegramSettingsStore.updateDepartment(deptId, payload);
-      // Attempt to forward to backend in background
+      // Also save to the backend, and report whether that worked. The CMS copy
+      // (saved above) is what the scheduler uses either way.
       const authHeader = request.headers.get('authorization') || adminTokenStore.getAuthHeader();
-      fetch(`${LARAVEL_API_URL}/api/v1/admin/telegram/departments/${deptId}/settings`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
-        body: rawBody,
-      }).catch(() => null);
+      let backendSynced = false;
+      try {
+        const backendRes = await fetch(`${LARAVEL_API_URL}/api/v1/admin/telegram/departments/${deptId}/settings`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(authHeader ? { Authorization: authHeader } : {}),
+          },
+          body: rawBody,
+          signal: AbortSignal.timeout(8000),
+        });
+        backendSynced = backendRes.ok;
+      } catch {
+        backendSynced = false;
+      }
 
       return NextResponse.json({
         ok: true,
         success: true,
-        message: 'Department Telegram settings updated successfully',
+        backend_synced: backendSynced,
+        message: backendSynced
+          ? 'Department Telegram settings updated successfully'
+          : 'Settings saved in the CMS (backend copy could not be updated). The scheduler will use these settings.',
         data: telegramSettingsStore.getDepartment(deptId),
       }, { status: 200 });
     } catch (e: any) {
@@ -989,23 +1018,14 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       }
     } catch { /* ignore */ }
 
+    telegramSettingsStore.reload();
     const storeDepts = telegramSettingsStore.getAllDepartments();
     let merged: any[] = [];
 
     if (backendDepts.length > 0) {
-      merged = backendDepts.map((d: any) => {
-        const dId = d.id || d.department_id;
-        const s = telegramSettingsStore.getDepartment(dId);
-        return {
-          ...s,
-          ...d,
-          chat_id: d.chat_id || d.telegram_chat_id || s?.chat_id || '',
-          send_time: d.send_time || s?.send_time || '08:00:00',
-          questions_per_day: d.questions_per_day ?? s?.questions_per_day ?? 5,
-          daily_quiz_enabled: d.daily_quiz_enabled !== undefined ? d.daily_quiz_enabled : (s?.daily_quiz_enabled ?? true),
-          enabled: d.enabled !== undefined ? d.enabled : (s?.enabled ?? true),
-        };
-      });
+      merged = backendDepts.map((d: any) =>
+        mergeDepartmentConfig(d, telegramSettingsStore.getDepartment(d.id || d.department_id))
+      );
       // Include any store departments not in backendDepts
       for (const s of storeDepts) {
         if (!merged.some((m: any) => String(m.id || m.department_id) === String(s.department_id))) {
@@ -1356,9 +1376,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   let authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || null;
   const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token") || null;
   const token = authHeader || customToken;
-  if (token) {
-    adminTokenStore.setToken(token);
-  }
 
   if (!isPublicRoute && !isNodeJsOnlyRoute) {
     // For cross-origin requests to production backend, we only support Bearer token auth
@@ -1370,17 +1387,26 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       );
     }
 
-    // Validate token and extract user (only if token exists)
+  // Validate token and extract user (only if token exists)
     if (token) {
       const tokenValidation = validateToken(token);
       user = tokenValidation.user;
       userRole = user?.role?.toLowerCase();
+      // Store token safely if needed for backend calls
+      if (token) {
+        adminTokenStore.setToken(token);
+      }
     }
 
     // Only check permissions if we have user info (JWT_SECRET is set)
     // Use normalizedPath to strip /v1 prefix so /v1/admin/users matches /admin permission
     if (user && userRole) {
-      const allowed = hasPermission(userRole, normalizedPath);
+      // Notifications are user-scoped (Laravel filters by request()->user()->id)
+      // and the backend route requires auth:sanctum but no staff role. The CMS
+      // proxy must not reject authenticated student/teacher/encoder tokens here.
+      const isUserScopedNotificationRoute =
+        normalizedPath === "/notifications" || normalizedPath.startsWith("/notifications/");
+      const allowed = isUserScopedNotificationRoute || hasPermission(userRole, normalizedPath);
       if (!allowed) {
         console.error('[SECURITY] Unauthorized access attempt', {
           userRole,
@@ -1459,11 +1485,46 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       fullPath === "/admin/exams/apply-update" ||
       fullPath === "/exams/apply-update" ||
       fullPath === "/admin/exams/import" ||
-      fullPath === "/exams/import")
+      fullPath === "/admin/exams/import")
   ) {
     const searchParams = request.nextUrl.searchParams;
     const targetExamId = searchParams.get("exam_id") ? Number(searchParams.get("exam_id")) : undefined;
     return handleExamApplyUpdate(request, backendUrl, authHeader, targetExamId);
+  }
+
+  // Department-level exam preview & apply import
+  const deptPreviewMatch = normalizedPath.match(/^\/admin\/departments\/(\d+)\/exams\/preview-import\/?$/) || fullPath.match(/^\/admin\/departments\/(\d+)\/exams\/preview-import\/?$/);
+  if (request.method === "POST" && deptPreviewMatch) {
+    const deptId = Number(deptPreviewMatch[1]);
+    return handleDepartmentExamPreview(request, backendUrl, authHeader, deptId);
+  }
+
+  const deptApplyMatch = normalizedPath.match(/^\/admin\/departments\/(\d+)\/exams\/apply-import\/?$/) || fullPath.match(/^\/admin\/departments\/(\d+)\/exams\/apply-import\/?$/);
+  if (request.method === "POST" && deptApplyMatch) {
+    const deptId = Number(deptApplyMatch[1]);
+    return handleDepartmentExamApply(request, backendUrl, authHeader, deptId);
+  }
+
+  // ── Curriculum Import / Export / CRUD Handlers ─────────────────────────────
+  if (
+    normalizedPath.startsWith("/curriculum") ||
+    fullPath.startsWith("/curriculum") ||
+    normalizedPath.startsWith("/admin/curriculum") ||
+    fullPath.startsWith("/admin/curriculum")
+  ) {
+    if (request.method === "GET" && (normalizedPath.includes("/audit") || fullPath.includes("/audit"))) {
+      return handleCurriculumAudit(request, backendUrl, authHeader);
+    }
+    if (request.method === "GET" && (normalizedPath.includes("/export") || fullPath.includes("/export"))) {
+      return handleCurriculumExport(request, backendUrl, authHeader);
+    }
+    if (request.method === "POST" && (normalizedPath.includes("/import/validate") || fullPath.includes("/import/validate"))) {
+      return handleCurriculumValidate(request, backendUrl, authHeader);
+    }
+    if (request.method === "POST" && (normalizedPath.includes("/import") || fullPath.includes("/import"))) {
+      return handleCurriculumImport(request, backendUrl, authHeader);
+    }
+    return handleCurriculumApi(request);
   }
 
   // Forward to appropriate backend - endpoints are under /api

@@ -17,7 +17,7 @@ import {
 import { Bell, LogOut, User, Settings, Moon, Sun, X } from "lucide-react";
 import { getInitials } from "@/lib/utils";
 import { safeRender } from "@/lib/utils/safe-render";
-import { notificationApi } from "@/lib/api";
+import { notificationApi, getToken } from "@/lib/api";
 
 interface Notification {
   id: number;
@@ -33,7 +33,7 @@ interface HeaderProps {
 
 export function Header({ className }: HeaderProps) {
   const router = useRouter();
-  const { user, logout } = useAuthStore();
+  const { user, isAuthenticated, isLoading, logout } = useAuthStore();
 
   // Theme Management
   const [theme, setTheme] = useState<"light" | "dark">(() =>
@@ -54,7 +54,9 @@ export function Header({ className }: HeaderProps) {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const fetchNotifications = useCallback(async () => {
-    if (!user?.id) return;
+    if (!isAuthenticated || isLoading || !user?.id) return;
+    const token = getToken();
+    if (!token) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     try {
       const response = await notificationApi.getAll();
@@ -66,19 +68,30 @@ export function Header({ className }: HeaderProps) {
       if (countRes && typeof countRes.unread_count === "number") {
         setUnreadCount(countRes.unread_count);
       }
-    } catch (error) {
+    } catch (error: any) {
+      const isAuthError =
+        error?.status === 401 ||
+        error?.message?.toLowerCase().includes("unauthenticated") ||
+        error?.message?.toLowerCase().includes("please log in") ||
+        error?.message?.toLowerCase().includes("authentication required");
+
+      if (isAuthError) {
+        setNotifications([]);
+        setUnreadCount(0);
+        return;
+      }
       console.error("Failed to sync notifications:", error);
     }
-  }, [user?.id]);
+  }, [isAuthenticated, isLoading, user?.id]);
 
   useEffect(() => {
-    if (user) {
+    if (isAuthenticated && !isLoading && user?.id) {
       fetchNotifications();
 
       const interval = setInterval(fetchNotifications, 120000);
       return () => clearInterval(interval);
     }
-  }, [user, fetchNotifications]);
+  }, [isAuthenticated, isLoading, user?.id, fetchNotifications]);
 
   useEffect(() => {
     const handleOnline = () => fetchNotifications();

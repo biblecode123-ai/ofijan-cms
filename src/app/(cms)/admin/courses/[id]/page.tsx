@@ -59,6 +59,8 @@ interface Course {
   updated_at: string;
 }
 
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
 export default function EditCoursePage() {
   const params = useParams();
   const router = useRouter();
@@ -117,7 +119,7 @@ export default function EditCoursePage() {
         setFormData({
           name: courseData.name,
           code: courseData.code,
-          college_id: courseData.college_id.toString(),
+          college_id: String(courseData.college_id ?? ""),
           department_id: courseData.department_id?.toString() || "",
           description: courseData.description || "",
           credits: (courseData.credit_hours ?? courseData.credits ?? "").toString(),
@@ -647,7 +649,7 @@ export default function EditCoursePage() {
                         <div>
                           <h3 className="font-semibold">{chapter.name}</h3>
                           <p className="text-sm text-muted-foreground">
-                            {chapter.topics_count} topics • {chapter.questions_count} questions
+                            {plural(chapter.topics?.length ?? chapter.topics_count ?? 0, "topic")}
                           </p>
                         </div>
                       </div>
@@ -715,6 +717,7 @@ export default function EditCoursePage() {
                                         newExpanded.delete(topic.id);
                                       } else {
                                         newExpanded.add(topic.id);
+                                        if (!topic.sub_topics) fetchSubTopics(topic.id, chapter.id);
                                       }
                                       setExpandedTopics(newExpanded);
                                     }}
@@ -726,9 +729,11 @@ export default function EditCoursePage() {
                                     )}
                                   </button>
                                   <div>
-                                    <h4 className="font-medium">{topic.name}</h4>
+                                    <h4 className="font-medium">
+                                      {topic.topic_name ?? "Untitled topic"}
+                                    </h4>
                                     <p className="text-xs text-muted-foreground">
-                                      {topic.sub_topics?.length || 0} subtopics
+                                      {plural(topic.sub_topics?.length ?? 0, "subtopic")}
                                     </p>
                                   </div>
                                 </div>
@@ -756,9 +761,9 @@ export default function EditCoursePage() {
                                       <DropdownMenuItem onClick={() => {
                                         setEditingTopic(topic);
                                         setTopicForm({
-                                          name: topic.name,
+                                          name: topic.topic_name ?? "",
                                           description: topic.description || "",
-                                          order_index: topic.order_index,
+                                          order_index: topic.order_index ?? 0,
                                           is_active: topic.is_active
                                         });
                                         setOpenTopicDialog(true);
@@ -787,7 +792,9 @@ export default function EditCoursePage() {
                                   ) : (
                                     topic.sub_topics?.map((subtopic) => (
                                       <div key={subtopic.id} className="flex items-center justify-between p-2 rounded border">
-                                        <span className="text-sm">{subtopic.name}</span>
+                                        <span className="text-sm">
+                                          {subtopic.title ?? "Untitled subtopic"}
+                                        </span>
                                         <DropdownMenu>
                                           <DropdownMenuTrigger asChild>
                                             <Button variant="ghost" size="sm">

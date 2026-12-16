@@ -23,6 +23,9 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { BlockEditor } from "@/components/short-notes/editor/BlockEditor";
+import { Block } from "@/components/short-notes/editor/types";
+import { htmlToBlocks, parseShortNoteBlocks, serializeBlocks } from "@/components/short-notes/content";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -50,6 +53,7 @@ interface ShortNoteData {
   id: number;
   title: string;
   description?: string;
+  content?: string;
   material_type?: string;
   material_url?: string;
   file_path?: string;
@@ -59,9 +63,9 @@ interface ShortNoteData {
   chapter_id?: number;
   topic_id?: number;
   sub_topic_id?: number;
-  level: string;
-  status: string;
-  audience?: string;
+  level?: string;
+  is_active?: boolean;
+  parent_material_id?: number | null;
   created_at: string;
   updated_at: string;
   department?: { id: number; name: string } | null;
@@ -124,8 +128,8 @@ export default function EditShortNotePage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [status, setStatus] = useState("published");
-  const [audience, setAudience] = useState("public");
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [isActive, setIsActive] = useState(true);
 
   // The note's own payload (file or link). Backend: PUT /study-materials/{id}
   const [payloadType, setPayloadType] = useState("");
@@ -142,20 +146,11 @@ export default function EditShortNotePage() {
   }, [id]);
 
   const loadAttachments = async (noteData: ShortNoteData) => {
-    if (!noteData.course_id) {
-      setAttachments([]);
-      return;
-    }
     try {
-      const res = await shortNoteApi.getAttachments(noteData.course_id);
+      const res = await shortNoteApi.getAttachments(noteData.id);
       const all = extractArray(res) as (ShortNoteAttachment & { type?: string })[];
-      // Backend filters by type + course; narrow to this note's chapter scope
-      // client-side. The note itself is excluded by title comparison below.
-      const scoped = all.filter((a) => {
-        if (noteData.level === "course") return true;
-        if (noteData.chapter_id && a.chapter_id) return a.chapter_id === noteData.chapter_id;
-        return true;
-      });
+      // The backend returns only resources explicitly attached to this note.
+      const scoped = all.filter((a) => a.id !== noteData.id);
       setAttachments(
         scoped.map((a) => ({
           ...a,
@@ -183,9 +178,10 @@ export default function EditShortNotePage() {
       setNote(noteData);
       setTitle(noteData.title || "");
       setDescription(noteData.description || "");
-      setLevel(noteData.level || "course");
-      setStatus(noteData.status || "published");
-      setAudience(noteData.audience || "public");
+      setBlocks(parseShortNoteBlocks(noteData.content) ?? htmlToBlocks(noteData.content));
+      const resolvedLevel = noteData.sub_topic_id ? "sub_topic" : noteData.topic_id ? "topic" : noteData.chapter_id ? "chapter" : "course";
+      setLevel(resolvedLevel);
+      setIsActive(noteData.is_active !== false);
       setPayloadType(noteData.material_type || "");
       setPayloadUrl(noteData.material_url || "");
       setSelectedDeptId(noteData.department_id?.toString() || "");
@@ -194,9 +190,9 @@ export default function EditShortNotePage() {
       setSelectedTopicId(noteData.topic_id?.toString() || "");
       setSelectedSubTopicId(noteData.sub_topic_id?.toString() || "");
 
-      const needsChapters = ["chapter", "topic", "sub_topic"].includes(noteData.level);
-      const needsTopics = ["topic", "sub_topic"].includes(noteData.level);
-      const needsSubTopics = noteData.level === "sub_topic";
+      const needsChapters = ["chapter", "topic", "sub_topic"].includes(resolvedLevel);
+      const needsTopics = ["topic", "sub_topic"].includes(resolvedLevel);
+      const needsSubTopics = resolvedLevel === "sub_topic";
 
       if (noteData.department_id) {
         const coursesRes = await curriculumApi.departmentCourses(noteData.department_id);
@@ -340,20 +336,22 @@ export default function EditShortNotePage() {
       toast.error("Sub Topic is required for this level");
       return;
     }
+    let noteDetailsSaved = false;
     try {
       setIsSubmitting(true);
 
       const formData = new FormData();
       formData.append("title", title.trim());
       formData.append("description", description);
-      formData.append("level", level);
-      formData.append("status", status);
-      formData.append("audience", audience);
-      if (selectedDeptId) formData.append("department_id", selectedDeptId);
-      if (selectedCourseId) formData.append("course_id", selectedCourseId);
-      if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
-      if (selectedTopicId) formData.append("topic_id", selectedTopicId);
-      if (selectedSubTopicId) formData.append("sub_topic_id", selectedSubTopicId);
+      formData.append("content", serializeBlocks(blocks));
+      formData.append("is_active", isActive ? "1" : "0");
+      // Send empty values too so the backend can clear stale curriculum links
+      // when a note is moved from a deeper level to a parent level.
+      formData.append("department_id", selectedDeptId);
+      formData.append("course_id", selectedCourseId);
+      formData.append("chapter_id", selectedChapterId);
+      formData.append("topic_id", selectedTopicId);
+      formData.append("sub_topic_id", selectedSubTopicId);
 
       // Media replacement on the note itself (file wins over URL)
       if (payloadFile) {
@@ -365,35 +363,39 @@ export default function EditShortNotePage() {
       if (payloadType) formData.append("material_type", payloadType);
 
       await shortNoteApi.update(id, formData);
+      noteDetailsSaved = true;
 
       for (const attachmentId of attachmentsToDelete) {
-        await shortNoteApi.deleteAttachment(attachmentId).catch(() => {});
+        await shortNoteApi.deleteAttachment(attachmentId);
       }
 
       for (const att of newAttachments) {
-        if (!att.file) continue; // Backend requires a file upload
         const attFormData = new FormData();
         attFormData.append("type", "short_note");
         attFormData.append("title", att.title.trim() || title.trim());
-        attFormData.append("level", level);
-        attFormData.append("status", status);
+        attFormData.append("parent_material_id", String(id));
         if (selectedDeptId) attFormData.append("department_id", selectedDeptId);
         if (selectedCourseId) attFormData.append("course_id", selectedCourseId);
         if (selectedChapterId) attFormData.append("chapter_id", selectedChapterId);
         if (selectedTopicId) attFormData.append("topic_id", selectedTopicId);
         if (selectedSubTopicId) attFormData.append("sub_topic_id", selectedSubTopicId);
         if (att.type) attFormData.append("material_type", att.type);
-        attFormData.append("file", att.file);
+        if (att.file) attFormData.append("file", att.file);
         if (att.url.trim()) attFormData.append("material_url", att.url.trim());
-        await shortNoteApi.createAttachment(attFormData).catch((err) => {
-          toast.error(err?.message || `Failed to add attachment "${att.title || att.type}"`);
-        });
+        if (att.type === "youtube_link" && !att.url.trim()) throw new Error("A YouTube URL is required for each YouTube resource.");
+        if (att.type !== "youtube_link" && !att.file && !att.url.trim()) throw new Error("Provide a file or URL for each resource.");
+        await shortNoteApi.createAttachment(attFormData);
       }
 
       toast.success("Short note updated successfully!");
       router.push("/admin/short-notes");
     } catch (err: any) {
-      toast.error(err.message || "Failed to update short note");
+      const message = err?.message || "An unexpected error occurred";
+      toast.error(
+        noteDetailsSaved
+          ? `Note details were saved, but an attachment change failed: ${message}. Review the attachments and retry.`
+          : message
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -574,35 +576,23 @@ export default function EditShortNotePage() {
             <div className="grid gap-2">
               <Label htmlFor="desc">Description</Label>
               <Textarea id="desc" value={description} onChange={(e) => setDescription(e.target.value)} className="resize-none h-20" />
+              <p className="text-xs text-slate-500">A short summary shown in note listings.</p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>Status</Label>
-                <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="published">Published</SelectItem>
-                    <SelectItem value="draft">Draft</SelectItem>
-                    <SelectItem value="archived">Archived</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>Audience</Label>
-                <Select value={audience} onValueChange={setAudience}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="public">Public</SelectItem>
-                    <SelectItem value="premium">Premium</SelectItem>
-                    <SelectItem value="tutorial">Tutorial</SelectItem>
-                    <SelectItem value="specific">Specific Students</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="grid gap-2">
+              <Label>Learning Content</Label>
+              <BlockEditor initialBlocks={blocks} onChange={setBlocks} />
+            </div>
+            <div className="grid gap-2 max-w-xs">
+              <Label>Availability</Label>
+              <Select value={isActive ? "active" : "inactive"} onValueChange={(value) => setIsActive(value === "active")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">Active — visible in the CMS/API</SelectItem>
+                  <SelectItem value="inactive">Inactive — hidden from public lists</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </CardContent>
         </Card>
