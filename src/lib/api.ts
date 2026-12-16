@@ -3252,64 +3252,10 @@ export interface Feedback {
   resolution_time?: number | null;
 }
 
-const feedbackFetchFallback = async <T>(singular: string, plural: string): Promise<T> => {
-  const endpoints = [singular, plural, "/feedbacks/all", "/admin/feedbacks", "/admin/feedback"];
-  for (const ep of endpoints) {
-    try {
-      const res = await fetch(`${API_URL}${ep}`, { credentials: "include" });
-      if (res.ok) return await res.json() as T;
-    } catch {
-      // silent
-    }
-  }
-  return (singular === "/feedback" ? [] : null) as T;
-};
-
-export const feedbackApi = {
-  getAll: () => feedbackFetchFallback<Feedback[]>("/feedback", "/feedbacks") as Promise<Feedback[]>,
-  getById: async (id: number) => {
-    try { return await fetchApi<Feedback>(`/feedback/${id}`); } catch { try { return await fetchApi<Feedback>(`/feedbacks/${id}`); } catch { return null as any; } }
-  },
-  create: async (data: Partial<Feedback>) => {
-    try { return await fetchApi<Feedback>("/feedback", { method: "POST", body: JSON.stringify(data) }); } catch { try { return await fetchApi<Feedback>("/feedbacks", { method: "POST", body: JSON.stringify(data) }); } catch { return null as any; } }
-  },
-  update: async (id: number, data: Partial<Feedback>) => {
-    try { return await fetchApi<Feedback>(`/feedback/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { try { return await fetchApi<Feedback>(`/feedbacks/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { return null as any; } }
-  },
-  delete: async (id: number) => {
-    try { await fetchApi<void>(`/feedback/${id}`, { method: "DELETE" }); } catch { try { await fetchApi<void>(`/feedbacks/${id}`, { method: "DELETE" }); } catch { /* noop */ } }
-  },
-  updateStatus: async (id: number, status: string, adminNotes?: string) => {
-    try { return await fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status, admin_notes: adminNotes }) }); } catch { return null as any; }
-  },
-  getByType: async (type: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/type/${type}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/type/${type}`); } catch { return []; } }
-  },
-  getByStatus: async (status: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/status/${status}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/status/${status}`); } catch { return []; } }
-  },
-  getBySeverity: async (severity: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/severity/${severity}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/severity/${severity}`); } catch { return []; } }
-  },
-  getByUser: async (userId: number) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/user/${userId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/user/${userId}`); } catch { return []; } }
-  },
-  getByExam: async (examId: number) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/exam/${examId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/exam/${examId}`); } catch { return []; } }
-  },
-  getByQuestion: async (questionId: number) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/question/${questionId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/question/${questionId}`); } catch { return []; } }
-  },
-  getStatistics: async () => {
-    try { return await fetchApi<any>("/feedback/statistics"); } catch { try { return await fetchApi<any>("/feedbacks/statistics"); } catch { return {}; } }
-  },
-  search: async (query: string) => {
-    try { return await fetchApi<Feedback[]>(`/feedback/search?query=${query}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/search?query=${query}`); } catch { return []; } }
-  },
-  getDashboard: async () => {
-    try { return await fetchApi<any>("/feedback/dashboard"); } catch { try { return await fetchApi<any>("/feedbacks/dashboard"); } catch { return {}; } }
-  },
-};
+// Exam feedback (question reports) lives in src/lib/question-feedback.ts and
+// student reviews in src/lib/student-testimonials.ts. The old feedbackApi
+// probed five guessed endpoints with an unauthenticated fetch, which only
+// produced 401s; it has been removed.
 
 // ============ USER ACTIVITY LOGS ============
 
@@ -5173,7 +5119,6 @@ export default {
   ad: adApi,
   passage: passageApi,
   leaderboard: leaderboardApi,
-  feedback: feedbackApi,
   userActivityLog: userActivityLogApi,
   content: contentApi,
   admin: adminApi,

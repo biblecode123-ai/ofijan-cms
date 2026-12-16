@@ -31,6 +31,7 @@ import {
   type TestimonialAction,
   type TestimonialStats,
 } from "@/lib/student-testimonials";
+import { describeLoadError } from "@/lib/admin-load-error";
 
 const FILTERS: { label: string; status: StatusFilter; featured: FeaturedFilter }[] = [
   { label: "All", status: "all", featured: "any" },
@@ -110,7 +111,7 @@ export default function StudentTestimonialsPage() {
       setTotal(list.meta.total);
       setStats(s);
     } catch (err) {
-      setLoadError(errorMessage(err, "Couldn't load testimonials."));
+      setLoadError(describeLoadError(err, "student testimonials"));
     } finally {
       setLoading(false);
     }
