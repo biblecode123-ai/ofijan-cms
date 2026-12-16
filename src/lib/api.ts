@@ -1918,6 +1918,195 @@ export const questionCurriculumApi = {
     ),
 };
 
+// ── Department question review: AI processing batches (admin only) ───────
+export interface QuestionReviewExportSummary {
+  department: { id: number; name: string };
+  questions: number;
+  protected_questions_left_out: number;
+  per_page: number;
+  pages: number;
+}
+
+export interface QuestionReviewPackageDocument {
+  manifest: Record<string, any> & { batch_code: string; page: { number: number; of: number } };
+  curriculum: Record<string, any>;
+  questions: any[];
+  instructions: string;
+}
+
+export interface QuestionReviewPreview {
+  file_errors: string[];
+  file_warnings: string[];
+  summary: {
+    questions_in_file: number;
+    unchanged: number;
+    to_review: number;
+    with_errors: number;
+    with_warnings: number;
+    stale: number;
+    content_changes: number;
+    place_changes: number;
+    flags: number;
+  } | null;
+  items: Array<{
+    position: number;
+    question_id: number | null;
+    action: string | null;
+    errors: string[];
+    warnings: string[];
+    is_stale: boolean;
+    changed_fields: string[];
+    places: any[];
+    quality_flags: string[];
+  }>;
+}
+
+export type QuestionReviewBatchStatus = "in_review" | "completed" | "cancelled";
+export type QuestionReviewItemStatus = "pending" | "approved" | "rejected" | "skipped" | "flagged" | "invalid";
+export type QuestionReviewDecision = "approve" | "reject" | "skip" | "flag";
+
+export interface QuestionReviewBatch {
+  id: number;
+  department_id: number;
+  department?: { id: number; name: string } | null;
+  batch_code: string;
+  file_name: string | null;
+  status: QuestionReviewBatchStatus;
+  total_items: number;
+  unchanged_items: number;
+  error_items: number;
+  warning_items: number;
+  stale_items: number;
+  pending_items: number;
+  approved_items: number;
+  rejected_items: number;
+  skipped_items: number;
+  flagged_items: number;
+  created_at: string;
+  completed_at: string | null;
+  actions?: Record<string, number>;
+}
+
+export interface QuestionReviewItem {
+  id: number;
+  batch_id: number;
+  question_id: number;
+  action: "update" | "flag" | "keep";
+  status: QuestionReviewItemStatus;
+  revision_id: number | null;
+  is_stale: boolean;
+  changed_fields: string[] | null;
+  places: Array<{ course_id: number; chapter_id: number; topic_id: number; sub_topic_id: number | null; role: string; confidence: number | null }> | null;
+  quality_flags: string[] | null;
+  confidence: number | null;
+  note: string | null;
+  errors: string[] | null;
+  warnings: string[] | null;
+  review_note: string | null;
+  reviewed_at: string | null;
+  question?: { preview: string; type: string } | null;
+}
+
+export interface QuestionReviewItemDetail {
+  item: QuestionReviewItem;
+  current: QuestionRevisionSnapshot | null;
+  proposed: QuestionRevisionSnapshot | null;
+  proposed_revision: { id: number; revision_number: number; status: string } | null;
+  changed_fields: string[];
+  changed_since_upload: boolean;
+  current_places: Array<{ course_id: number | null; chapter_id: number | null; topic_id: number | null; sub_topic_id: number | null; role: string }>;
+  proposed_places: QuestionReviewItem["places"];
+}
+
+interface Paginated<T> {
+  data: T[];
+  current_page: number;
+  last_page: number;
+  total: number;
+  per_page: number;
+}
+
+function reviewExportQuery(filters: { scope?: "all" | "unmapped"; course_id?: number; include_protected?: boolean; page?: number; per_page?: number }) {
+  const params = new URLSearchParams();
+  if (filters.scope) params.set("scope", filters.scope);
+  if (filters.course_id) params.set("course_id", String(filters.course_id));
+  if (filters.include_protected) params.set("include_protected", "1");
+  if (filters.page) params.set("page", String(filters.page));
+  if (filters.per_page) params.set("per_page", String(filters.per_page));
+  return params;
+}
+
+export const questionReviewApi = {
+  exportSummary: (departmentId: number, filters: Parameters<typeof reviewExportQuery>[0] = {}) =>
+    fetchApi<QuestionReviewExportSummary>(
+      `/admin/question-review/departments/${departmentId}/export/summary?${reviewExportQuery(filters)}`,
+      { cache: "no-store" }
+    ),
+  /** The package as JSON (the CMS proxy only passes JSON); the page zips it. */
+  exportPackage: async (departmentId: number, filters: Parameters<typeof reviewExportQuery>[0] = {}) => {
+    const params = reviewExportQuery(filters);
+    params.set("format", "json");
+    const raw = await fetchApi<any>(`/admin/question-review/departments/${departmentId}/export?${params}`, {
+      cache: "no-store",
+      timeout: 300000,
+    } as any);
+    return (raw?.manifest ? raw : raw?.data) as QuestionReviewPackageDocument;
+  },
+  /** Check a filled package (ZIP or JSON file) without saving anything. */
+  preview: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<QuestionReviewPreview>(`/admin/question-review/departments/${departmentId}/preview`, {
+      method: "POST",
+      body: form,
+      timeout: 300000,
+    } as any);
+  },
+  import: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<{ batch: QuestionReviewBatch; created: boolean; file_warnings: string[] }>(
+      `/admin/question-review/departments/${departmentId}/import`,
+      { method: "POST", body: form, timeout: 300000 } as any
+    );
+  },
+  batches: (filters: { department_id?: number; status?: QuestionReviewBatchStatus } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.department_id) params.set("department_id", String(filters.department_id));
+    if (filters.status) params.set("status", filters.status);
+    return fetchApi<Paginated<QuestionReviewBatch>>(`/admin/question-review/batches?${params}`, { cache: "no-store" });
+  },
+  batch: (batchId: number) =>
+    fetchApi<QuestionReviewBatch>(`/admin/question-review/batches/${batchId}`, { cache: "no-store" }),
+  items: (
+    batchId: number,
+    filters: { status?: QuestionReviewItemStatus; action?: string; stale?: boolean; with_warnings?: boolean; page?: number; per_page?: number } = {}
+  ) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.action) params.set("action", filters.action);
+    if (filters.stale !== undefined) params.set("stale", filters.stale ? "1" : "0");
+    if (filters.with_warnings) params.set("with_warnings", "1");
+    if (filters.page) params.set("page", String(filters.page));
+    params.set("per_page", String(filters.per_page ?? 50));
+    return fetchApi<Paginated<QuestionReviewItem>>(`/admin/question-review/batches/${batchId}/items?${params}`, { cache: "no-store" });
+  },
+  item: (batchId: number, itemId: number) =>
+    fetchApi<QuestionReviewItemDetail>(`/admin/question-review/batches/${batchId}/items/${itemId}`, { cache: "no-store" }),
+  decide: (batchId: number, data: { item_ids: number[]; decision: QuestionReviewDecision; allow_stale?: boolean; note?: string }) =>
+    fetchApi<{ done: number; refused: Record<string, string>; batch: QuestionReviewBatch }>(
+      `/admin/question-review/batches/${batchId}/decide`,
+      { method: "POST", body: JSON.stringify(data), timeout: 300000 } as any
+    ),
+  approveAll: (batchId: number) =>
+    fetchApi<{ approved: number; left_for_review: number; failed: Record<string, string>; batch: QuestionReviewBatch }>(
+      `/admin/question-review/batches/${batchId}/approve-all`,
+      { method: "POST", timeout: 300000 } as any
+    ),
+  cancel: (batchId: number) =>
+    fetchApi<QuestionReviewBatch>(`/admin/question-review/batches/${batchId}/cancel`, { method: "POST" }),
+};
+
 export const curriculumVersionApi = {
   list: (departmentId: number) =>
     fetchApi<CurriculumVersionSummary[]>(`/curriculum/versions/department/${departmentId}`),

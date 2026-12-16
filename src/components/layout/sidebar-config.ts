@@ -95,6 +95,7 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
               { title: "Duplicate Cleanup", href: "/admin/exams/duplicates", icon: Copy },
+              { title: "AI Processing Batches", href: "/admin/question-review", icon: Bot },
               { title: "Categories", href: "/admin/categories", icon: List },
             ],
           },
