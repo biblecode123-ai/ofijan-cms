@@ -45,6 +45,7 @@ import {
   Copy,
   Quote,
   ShieldAlert,
+  FileJson,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -130,6 +131,8 @@ export const adminSidebarConfig: SidebarConfig = [
         items: [
           { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
           { title: "Short Notes", href: "/admin/short-notes", icon: BookMarked },
+          { title: "Short Notes Review", href: "/admin/short-notes/review", icon: ClipboardCheck },
+          { title: "Short Notes Import/Export", href: "/admin/short-notes/import-export", icon: FileJson },
         ],
       },
     ],

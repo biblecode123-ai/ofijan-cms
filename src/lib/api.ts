@@ -2100,6 +2100,180 @@ function qualityQuery(filters: QuestionQualityFilters, extra: Record<string, str
   return params.toString();
 }
 
+// ---------------------------------------------------------------------------
+// Short Notes review workflow, curriculum places, history and JSON import.
+// Staff can view, set places and send for review; only an admin publishes,
+// sends back, archives, applies revisions or imports (the backend enforces it).
+// ---------------------------------------------------------------------------
+
+export type ShortNoteStatus = "draft" | "in_review" | "published" | "archived";
+
+export interface ShortNotePlace {
+  course_id: number;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+  role: "primary" | "secondary";
+  label?: string;
+  course_name?: string | null;
+  chapter_name?: string | null;
+  topic_name?: string | null;
+  sub_topic_name?: string | null;
+}
+
+export interface ShortNoteRevisionSummary {
+  id: number;
+  revision_number: number;
+  status: "applied" | "proposed" | "rejected" | "accepted";
+  note_status: string | null;
+  title: string | null;
+  source: string;
+  reason: string | null;
+  created_by: number | null;
+  created_by_name?: string | null;
+  decided_by?: number | null;
+  decided_by_name?: string | null;
+  decided_at?: string | null;
+  created_at: string | null;
+}
+
+export interface ShortNoteWorkflowDetail {
+  note: {
+    id: number;
+    title: string;
+    description: string | null;
+    learning_objectives: string | null;
+    content: string | null;
+    status: ShortNoteStatus;
+    is_active: boolean;
+    department_id: number | null;
+    revision_number: number;
+    author: { id: number | null; name: string | null };
+    submitted_by: { id: number | null; name: string | null };
+    submitted_at: string | null;
+    reviewer: { id: number | null; name: string | null };
+    reviewed_at: string | null;
+    review_note: string | null;
+    has_file: boolean;
+  };
+  places: ShortNotePlace[];
+  revisions: ShortNoteRevisionSummary[];
+  related_question_count: number;
+}
+
+export interface ShortNoteRevisionDetail extends ShortNoteRevisionSummary {
+  description: string | null;
+  content: string | null;
+  learning_objectives: string | null;
+  places: ShortNotePlace[];
+  current: { title: string; description: string | null; content: string | null; learning_objectives: string | null; places: ShortNotePlace[] };
+}
+
+export interface ShortNoteQueueRow {
+  id: number;
+  title: string;
+  status: ShortNoteStatus | null;
+  department_id: number | null;
+  department?: { id: number; name: string } | null;
+  course?: { id: number; name: string } | null;
+  revision_number: number;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  updated_at: string;
+  proposed_revisions: number;
+}
+
+export interface ShortNoteQueue {
+  items: ShortNoteQueueRow[];
+  total: number;
+  current_page: number;
+  last_page: number;
+  counts: Record<string, number>;
+  proposed_notes: number;
+}
+
+export interface ShortNoteImportRow {
+  index: number;
+  id: number | null;
+  title: string | null;
+  action: "create" | "update" | "propose" | "unchanged" | "error";
+  errors: string[];
+  warnings: string[];
+  places: ShortNotePlace[];
+}
+
+export interface ShortNoteImportPreview {
+  ok: boolean;
+  file_errors: string[];
+  summary: { total: number; create: number; update: number; propose: number; unchanged: number; error: number };
+  rows: ShortNoteImportRow[];
+}
+
+export interface ShortNoteStateResult {
+  id: number;
+  status: ShortNoteStatus;
+  revision_number: number;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+const noteActionPost = <T,>(path: string, body: Record<string, unknown> = {}) =>
+  fetchApi<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+export const shortNoteWorkflowApi = {
+  queue: (filters: { status?: ShortNoteStatus | "proposed"; department_id?: number; search?: string; page?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.department_id) params.set("department_id", String(filters.department_id));
+    if (filters.search) params.set("search", filters.search);
+    if (filters.page) params.set("page", String(filters.page));
+    return fetchApi<ShortNoteQueue>(`/admin/short-notes/queue?${params}`, { cache: "no-store" });
+  },
+  detail: (noteId: number) => fetchApi<ShortNoteWorkflowDetail>(`/admin/short-notes/${noteId}/workflow`, { cache: "no-store" }),
+  revision: (noteId: number, revisionId: number) =>
+    fetchApi<ShortNoteRevisionDetail>(`/admin/short-notes/${noteId}/revisions/${revisionId}`, { cache: "no-store" }),
+  setPlaces: (noteId: number, places: Array<Partial<ShortNotePlace>>) =>
+    fetchApi<{ places: ShortNotePlace[] }>(`/admin/short-notes/${noteId}/places`, { method: "PUT", body: JSON.stringify({ places }) }),
+  submit: (noteId: number, note?: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/submit`, note ? { note } : {}),
+  publish: (noteId: number, note?: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/publish`, note ? { note } : {}),
+  returnForChanges: (noteId: number, note: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/return`, { note }),
+  archive: (noteId: number, note?: string) => noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/archive`, note ? { note } : {}),
+  applyRevision: (noteId: number, revisionId: number) =>
+    noteActionPost<ShortNoteStateResult>(`/admin/short-notes/${noteId}/revisions/${revisionId}/apply`),
+  rejectRevision: (noteId: number, revisionId: number, note?: string) =>
+    noteActionPost<unknown>(`/admin/short-notes/${noteId}/revisions/${revisionId}/reject`, note ? { note } : {}),
+  relatedQuestions: (noteId: number, page = 1) =>
+    fetchApi<{ items: Array<{ id: number; question_type: string | null; question_text: string | null }>; total: number; current_page?: number; last_page?: number }>(
+      `/admin/short-notes/${noteId}/related-questions?page=${page}`,
+      { cache: "no-store" }
+    ),
+  exportDepartment: async (departmentId: number, filters: { status?: ShortNoteStatus; course_id?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.course_id) params.set("course_id", String(filters.course_id));
+    return fetchApi<any>(`/admin/short-notes/departments/${departmentId}/export?${params}`, { cache: "no-store", timeout: 300000 } as any);
+  },
+  /** Sent as a file so the note HTML reaches the server exactly as written. */
+  previewImport: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<ShortNoteImportPreview>(`/admin/short-notes/departments/${departmentId}/import/preview`, {
+      method: "POST",
+      body: form,
+      timeout: 300000,
+    } as any);
+  },
+  importFile: (departmentId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return fetchApi<{ created: number[]; updated: number[]; proposed: Array<{ note_id: number; revision_id: number }>; unchanged: number }>(
+      `/admin/short-notes/departments/${departmentId}/import`,
+      { method: "POST", body: form, timeout: 300000 } as any
+    );
+  },
+};
+
 export const questionQualityDashboardApi = {
   summary: (filters: QuestionQualityFilters, fresh = false) =>
     fetchApi<QuestionQualitySummary>(`/admin/question-quality/summary?${qualityQuery(filters, { fresh: fresh ? 1 : undefined })}`, { cache: "no-store" }),
