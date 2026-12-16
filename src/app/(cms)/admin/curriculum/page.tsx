@@ -53,6 +53,7 @@ import {
   Upload,
   Download,
   FileJson,
+  History,
 } from "lucide-react";
 
 // ─── Constants ──────────────────────────────────────────
@@ -1189,6 +1190,15 @@ export default function CurriculumPage() {
                     >
                       <Upload className="mr-1.5 h-4 w-4" />
                       Import JSON
+                    </Button>
+                  </Link>
+                  <Link href="/admin/curriculum/versions">
+                    <Button
+                      variant="outline"
+                      className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                    >
+                      <History className="mr-1.5 h-4 w-4" />
+                      Versions
                     </Button>
                   </Link>
 

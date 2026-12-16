@@ -1780,6 +1780,60 @@ export const subtopicApi = {
   delete: (id: number) => fetchApi<void>(`/curriculum/subtopics/${id}`, { method: "DELETE" }),
 };
 
+// ============ CURRICULUM VERSIONS (admin) ============
+// Saved copies of a department's curriculum. Backend: /api/curriculum/versions.
+
+export interface CurriculumVersionSummary {
+  id: number;
+  department_id: number;
+  version_number: number;
+  label: string | null;
+  source: "manual" | "before_import" | "import" | string;
+  schema_version: string;
+  checksum: string;
+  counts: Partial<Record<"courses" | "chapters" | "topics" | "subtopics", number>> | null;
+  note: string | null;
+  created_by: number | null;
+  created_at: string | null;
+}
+
+export type CurriculumDiffLevel = "course" | "chapter" | "topic" | "subtopic";
+
+export interface CurriculumDiffRecord {
+  level: CurriculumDiffLevel;
+  id: number;
+  parent_id: number | null;
+  name: string | null;
+  fields?: Record<string, { from: unknown; to: unknown }>;
+}
+
+export interface CurriculumVersionComparison {
+  department_id: number;
+  from: { id: number | null; version_number: number | null; label: string | null };
+  to: { id: number | null; version_number: number | null; label: string | null };
+  diff: {
+    summary: Record<CurriculumDiffLevel, { added: number; removed: number; changed: number }>;
+    added: CurriculumDiffRecord[];
+    removed: CurriculumDiffRecord[];
+    changed: CurriculumDiffRecord[];
+  };
+}
+
+export const curriculumVersionApi = {
+  list: (departmentId: number) =>
+    fetchApi<CurriculumVersionSummary[]>(`/curriculum/versions/department/${departmentId}`),
+  save: (departmentId: number, data: { label?: string; note?: string } = {}) =>
+    fetchApi<CurriculumVersionSummary>(`/curriculum/versions/department/${departmentId}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  /** `to` is another version id, or "current" for the live curriculum. */
+  compare: (fromId: number, to: number | "current" = "current") =>
+    fetchApi<CurriculumVersionComparison>(
+      `/curriculum/versions/compare?from=${fromId}&to=${encodeURIComponent(String(to))}`
+    ),
+};
+
 // ============ CURRICULUM IMPORT / EXPORT ============
 
 export interface CurriculumValidationMessage {
@@ -1884,8 +1938,10 @@ export const curriculumApi = {
       body: JSON.stringify(payload),
     });
   },
+  // The department route refuses to create a department that doesn't exist and
+  // saves a curriculum version before and after the import.
   importDepartment: (departmentId: number, payload: unknown, strategy: CurriculumImportStrategy = "create") =>
-    fetchApi<CurriculumImportResult>(`/curriculum/import?strategy=${encodeURIComponent(strategy)}&department_id=${departmentId}`, {
+    fetchApi<CurriculumImportResult>(`/curriculum/import/department/${departmentId}?strategy=${encodeURIComponent(strategy)}`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),
