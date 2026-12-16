@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminTokenStore } from "@/lib/admin-token-store";
 import { curriculumStore } from "./curriculum-store";
+import { curriculumBackendUrl } from "./curriculum-source";
 
 export type CurriculumImportStrategy = "create" | "create_only" | "skip" | "update" | "update_existing" | "preview" | "preview_only" | "replace";
 
@@ -325,4 +326,68 @@ export async function handleCurriculumApi(request: NextRequest): Promise<NextRes
   }
 
   return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
+}
+
+/**
+ * Sends a curriculum request to Laravel (/api/curriculum/*) and passes the
+ * answer back unchanged. Used whenever CURRICULUM_SOURCE is not "store", so
+ * the CMS edits the real curriculum tables instead of an in-memory copy.
+ * Laravel enforces sign-in and roles on writes, imports and exports.
+ */
+export async function forwardCurriculumToBackend(
+  request: NextRequest,
+  backendUrl: string,
+  rawAuthHeader: string | null,
+  normalizedPath: string
+): Promise<NextResponse> {
+  const url = curriculumBackendUrl(backendUrl, normalizedPath, request.nextUrl.search);
+  if (!url) {
+    return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
+  }
+
+  const method = request.method.toUpperCase();
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+  };
+  // Only the caller's own token goes to Laravel. Never fall back to a cached
+  // admin token here: that would let a signed-out caller act as an admin.
+  const authHeader = rawAuthHeader || request.headers.get("authorization");
+  if (authHeader && authHeader.trim()) headers.Authorization = authHeader;
+
+  let body: string | undefined;
+  if (method !== "GET" && method !== "HEAD") {
+    body = await request.text();
+    if (body) headers["Content-Type"] = request.headers.get("content-type") || "application/json";
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers,
+      body: body || undefined,
+      cache: "no-store",
+      // Department imports can be large; give them time.
+      signal: AbortSignal.timeout(method === "GET" ? 30_000 : 120_000),
+    });
+  } catch (e: any) {
+    return NextResponse.json(
+      { success: false, error: "Could not reach the backend", message: e?.message || "Backend unreachable" },
+      { status: 502 }
+    );
+  }
+
+  if (res.status === 204) return new NextResponse(null, { status: 204 });
+
+  const text = await res.text();
+  if (!text) return new NextResponse(null, { status: res.status });
+  try {
+    return NextResponse.json(JSON.parse(text), { status: res.status });
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "The backend sent a response that is not JSON", status: res.status },
+      { status: res.ok ? 502 : res.status }
+    );
+  }
 }

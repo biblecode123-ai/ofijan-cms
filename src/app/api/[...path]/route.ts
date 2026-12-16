@@ -21,7 +21,9 @@ import {
   handleCurriculumImport,
   handleCurriculumApi,
   handleCurriculumAudit,
+  forwardCurriculumToBackend,
 } from "@/lib/curriculum-import-export-handler";
+import { curriculumUsesLocalStore, isCurriculumPath } from "@/lib/curriculum-source";
 import { fetchQuestionForDepartment } from "@/lib/telegram-questions-service";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
@@ -1507,7 +1509,13 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     return handleDepartmentExamApply(request, backendUrl, authHeader, deptId);
   }
 
-  // ── Curriculum Import / Export / CRUD Handlers ─────────────────────────────
+  // ── Curriculum Import / Export / CRUD ──────────────────────────────────────
+  // By default curriculum requests go to Laravel (/api/curriculum/*), which
+  // saves to the real tables and checks sign-in and roles. The in-memory store
+  // answers only when CURRICULUM_SOURCE=store (tests and local demos).
+  if (isCurriculumPath(normalizedPath) && !curriculumUsesLocalStore()) {
+    return forwardCurriculumToBackend(request, LARAVEL_API_URL, authHeader, normalizedPath);
+  }
   if (
     normalizedPath.startsWith("/curriculum") ||
     fullPath.startsWith("/curriculum") ||
