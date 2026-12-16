@@ -378,13 +378,14 @@ async function fetchWithFallback(
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ path: string[] }> }
-) {
-  const resolvedParams = await params;
-  return proxyRequest(request, resolvedParams.path);
-}
+  export async function GET(
+    request: NextRequest,
+    { params }: { params: Promise<{ path: string[] }> }
+  ) {
+    const resolvedParams = await params;
+    return proxyRequest(request, resolvedParams.path);
+  }
+
 
 export async function POST(
   request: NextRequest,
@@ -566,6 +567,7 @@ function cleanTelegramText(html: string = ''): string {
 
 async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");
+  
   const fullPath = `/${pathString}`;
 
   // Normalize path: strip /v1 prefix so /v1/colleges matches /colleges, etc.
@@ -1531,8 +1533,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // CRITICAL: Preserve query parameters (page, per_page, q, filters, etc.)
   const queryString = request.nextUrl.search; // includes '?' prefix
   const url = `${backendUrl.replace(/\/api\/?$/, '')}/api/${pathString}${queryString}`;
-   
+  
   // Get the request body for POST/PUT/DELETE
+
   // Handle multipart/form-data separately (file uploads)
   const contentType = request.headers.get("content-type") || "";
   const isFormData = contentType.includes("multipart/form-data");
@@ -1713,12 +1716,14 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       // SECURITY: Sanitize response data if it contains user content
       const sanitizedData = sanitizeRequestData(data);
       
-      // Add security headers to response
-      const responseHeaders = new Headers();
-      responseHeaders.set("Content-Type", "application/json");
-      responseHeaders.set("X-Content-Type-Options", "nosniff");
-      responseHeaders.set("X-Frame-Options", "DENY");
-      responseHeaders.set("X-XSS-Protection", "1; mode=block");
+    // Add security headers to response
+    const responseHeaders = new Headers();
+    responseHeaders.set("Content-Type", "application/json");
+    responseHeaders.set("X-Content-Type-Options", "nosniff");
+    responseHeaders.set("X-Frame-Options", "DENY");
+    responseHeaders.set("X-XSS-Protection", "1; mode=block");
+    responseHeaders.set("X-API-Proxy-URL", url); // <--- Add this
+
 
       // Forward Set-Cookie headers from Laravel backend for session persistence
       const setCookieHeader = response.headers.get("set-cookie");

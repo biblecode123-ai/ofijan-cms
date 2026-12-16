@@ -920,49 +920,51 @@ export default function CurriculumPage() {
                 <span className="text-xs text-[#A8A29E]">Inactive</span>
               )}
             </TableCell>
-            <TableCell className="text-right pr-6 flex items-center justify-end gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDownloadTemplate(item);
-                }}
-              >
-                <Download className="mr-1.5 h-3.5 w-3.5" />
-                Template
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenDepartmentImport(item);
-                }}
-              >
-                <Upload className="mr-1.5 h-3.5 w-3.5" />
-                Import
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
-                disabled={exportingDeptId === item.id}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleExportDepartment(item);
-                }}
-              >
-                {exportingDeptId === item.id ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : (
+            <TableCell className="text-right pr-6">
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDownloadTemplate(item);
+                  }}
+                >
                   <Download className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {exportingDeptId === item.id ? "Exporting..." : "Export"}
-              </Button>
-              <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
+                  Template
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenDepartmentImport(item);
+                  }}
+                >
+                  <Upload className="mr-1.5 h-3.5 w-3.5" />
+                  Import
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                  disabled={exportingDeptId === item.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleExportDepartment(item);
+                  }}
+                >
+                  {exportingDeptId === item.id ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  {exportingDeptId === item.id ? "Exporting..." : "Export"}
+                </Button>
+                <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
+              </div>
             </TableCell>
           </>
         );

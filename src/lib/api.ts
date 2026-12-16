@@ -1548,6 +1548,7 @@ export const departmentApi = {
     }
     throw endpointsFailedError("All department deletion endpoints failed", lastError);
   },
+  export: (id: number) => fetchApi<any>(`/departments/${id}/export`, { cache: 'no-store' }),
 };
 
 // ============ COURSES & CHAPTERS ============

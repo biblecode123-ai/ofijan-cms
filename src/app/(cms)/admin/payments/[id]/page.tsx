@@ -380,7 +380,7 @@ export default function AdminPaymentDetailPage() {
               )}
 
               {/* Action Buttons */}
-              {canAct && !showApproveConfirm && !showRejectForm && !showReUploadForm && (
+              {canAct && !isChapa && !showApproveConfirm && !showRejectForm && !showReUploadForm && (
                 <div className="space-y-3">
                   <Button
                     className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-11 rounded-xl"
