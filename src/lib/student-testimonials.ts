@@ -2,8 +2,8 @@
  * Admin > Student Testimonials.
  *
  * The reviews students write on ofijan.com ("What our students say"). This is
- * not exam feedback (bug reports and ratings on exams), which lives on the
- * Exam feedback page and uses feedbackApi.
+ * not exam feedback (problems students report on exam questions), which lives
+ * on the Exam feedback page and uses src/lib/question-feedback.ts.
  *
  * Backend: Laravel /api/v1/admin/student-testimonials (role:admin).
  */

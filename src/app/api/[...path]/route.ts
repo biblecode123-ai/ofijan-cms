@@ -148,6 +148,8 @@ const ADMIN_ALLOWLIST = [
   '/admin/jobs',
   '/admin/feedback',
   '/admin/feedbacks',
+  // Question reports students send from exams (Admin > Exam feedback).
+  '/admin/question-feedback',
 ];
 
   // /admin/telegram sub-path handlers. These are opinionated JSON endpoints
