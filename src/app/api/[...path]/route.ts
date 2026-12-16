@@ -112,6 +112,8 @@ const ADMIN_ALLOWLIST = [
   '/admin/universities',
   '/admin/milestones',
   '/admin/leagues',
+  // Student reviews shown on the website homepage (Admin > Student Testimonials).
+  '/admin/student-testimonials',
   '/admin/streak-milestones',
   '/admin/leaderboard',
   '/admin/ads',
