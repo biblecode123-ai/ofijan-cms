@@ -1,6 +1,7 @@
 import { telegramSettingsStore } from "@/lib/telegram-settings-store";
 import { adminTokenStore } from "@/lib/admin-token-store";
 import { getBackendBaseUrl } from "@/lib/backend-url";
+import { shuffle } from "@/lib/telegram-dispatch-log";
 
 const LARAVEL_API_URL = getBackendBaseUrl();
 
@@ -9,7 +10,7 @@ export interface FetchedTelegramQuestion {
   question_text: string;
   explanation?: string;
   options: Array<{
-    id?: number;
+    id?: number | string;
     option_text: string;
     is_correct: boolean | number;
     option_label?: string | null;
@@ -17,6 +18,8 @@ export interface FetchedTelegramQuestion {
   department_id?: number;
   exam_id?: number;
   exam_title?: string;
+  text?: string;
+  title?: string;
 }
 
 /**
@@ -41,8 +44,11 @@ function normalizeQuestionOptions(rawOptions: any[]): any[] {
   if (!Array.isArray(rawOptions)) return [];
   return rawOptions.map((opt, idx) => {
     const text = typeof opt === "string" ? opt : (opt.option_text || opt.text || "");
+    // Backend flags can be true/1/"1"/"true"; the string "0" must NOT count as correct.
+    const flag = (v: any) =>
+      v === true || v === 1 || v === "1" || (typeof v === "string" && v.toLowerCase() === "true");
     const isCorrect = typeof opt === "object" && opt !== null
-      ? Boolean(opt.is_correct || opt.is_correct === 1 || opt.isCorrect)
+      ? flag(opt.is_correct) || flag(opt.isCorrect)
       : false;
     return {
       id: opt?.id,
@@ -110,7 +116,7 @@ export async function fetchQuestionsForDepartment(
 
     if (departmentExams.length > 0) {
       // Shuffle exams to give variety across days
-      const shuffledExams = [...departmentExams].sort(() => Math.random() - 0.5);
+      const shuffledExams: any[] = shuffle<any>(departmentExams);
 
       for (const exam of shuffledExams) {
         if (!exam?.id) continue;
@@ -251,7 +257,7 @@ export async function fetchQuestionsForDepartment(
   // If questions were fetched from live backend, update local department cache
   if (collected.length > 0) {
     telegramSettingsStore.cacheQuestions(deptId, collected);
-    const shuffled = [...collected].sort(() => Math.random() - 0.5);
+    const shuffled = shuffle(collected);
     return shuffled.slice(0, count);
   }
 
@@ -267,7 +273,7 @@ export async function fetchQuestionsForDepartment(
   });
 
   if (validCached.length > 0) {
-    const shuffled = [...validCached].sort(() => Math.random() - 0.5);
+    const shuffled = shuffle(validCached);
     return shuffled.slice(0, count);
   }
 

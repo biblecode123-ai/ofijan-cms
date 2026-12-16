@@ -30,11 +30,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EditExamDialog } from "@/components/admin/EditExamDialog";
+import { DepartmentExamImportDialog } from "@/components/admin/DepartmentExamImportDialog";
+import { DepartmentQuestionImportDialog } from "@/components/admin/DepartmentQuestionImportDialog";
+import { DepartmentCurriculumMappingDialog } from "@/components/admin/DepartmentCurriculumMappingDialog";
 import { toast } from "sonner";
-import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink } from "lucide-react";
-import { departmentApi, collegeApi, categoryApi, examApi, questionApi } from "@/lib/api";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download, FileUp, FileJson, CheckCircle, AlertTriangle, ListTree } from "lucide-react";
+import { departmentApi, collegeApi, categoryApi, examApi, examImportApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { buildQuestionStatsByExam, buildDepartmentQuestionSummaries, buildMetadataBreakdown, type QuestionStats } from "@/lib/exam-department-stats";
+import { buildMetadataBreakdown, type QuestionStats, type DepartmentQuestionSummary } from "@/lib/exam-department-stats";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
 import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 
@@ -78,11 +81,10 @@ export default function AdminDepartmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Full exam + question corpus for per-department question-metadata stats.
-  // Loaded once alongside departments so the detail panels don't fire an N+1
-  // request per exam.
-  const [exams, setExams] = useState<any[]>([]);
-  const [questions, setQuestions] = useState<any[]>([]);
+  // Compact SQL aggregates from the backend; never download the full question
+  // corpus just to render department and exam metadata statistics.
+  const [departmentSummaries, setDepartmentSummaries] = useState<Record<number, DepartmentQuestionSummary>>({});
+  const [statisticsLoaded, setStatisticsLoaded] = useState(false);
 
   // Which department row is showing its per-exam detail panel.
   const [expandedDeptId, setExpandedDeptId] = useState<number | null>(null);
@@ -90,6 +92,15 @@ export default function AdminDepartmentsPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [importDepartment, setImportDepartment] = useState<Department | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+
+  // Corrected question-bank import (curriculum-mapped JSON), separate from the
+  // exam synchronisation dialog above.
+  const [questionImportDepartment, setQuestionImportDepartment] = useState<Department | null>(null);
+  const [isQuestionImportOpen, setIsQuestionImportOpen] = useState(false);
+  const [mappingDepartment, setMappingDepartment] = useState<Department | null>(null);
+  const [isMappingOpen, setIsMappingOpen] = useState(false);
 
   // Surfaces WHY the college dropdown is empty (e.g. a 401/404 on /colleges)
   // instead of silently looking like there are no colleges to pick.
@@ -108,11 +119,11 @@ export default function AdminDepartmentsPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [pagination, setPagination] = useState({ page: 1, limit: 5, total: 0, totalPages: 0 });
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
 
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 5;
 
   // Selection + bulk-edit for the shared BulkSelectionBar. Bulk category
   // defaults to "keep" (unchanged) — pick a category or "None" to apply.
@@ -131,6 +142,26 @@ export default function AdminDepartmentsPage() {
     if (res.data && Array.isArray(res.data)) return res.data;
     if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
     return [];
+  };
+
+  // Fetch the department catalogue without fetchAllPages(), which deliberately
+  // waits between every page. The API caps page size at 100, so request the
+  // remaining pages concurrently when the catalogue is larger than 100.
+  const fetchDepartmentsFast = async () => {
+    const firstPage: any = await departmentApi.getPaginated(1, 100);
+    const firstRows = extractArray(firstPage);
+    const lastPage = Math.max(
+      1,
+      Number(firstPage?.last_page ?? firstPage?.meta?.last_page ?? firstPage?.data?.last_page ?? 1)
+    );
+    if (lastPage === 1) return firstRows;
+
+    const remainingPages = await Promise.all(
+      Array.from({ length: lastPage - 1 }, (_, index) =>
+        departmentApi.getPaginated(index + 2, 100)
+      )
+    );
+    return firstRows.concat(...remainingPages.map(extractArray));
   };
 
   // Load ONLY the college dropdown data — used both on mount (so the college
@@ -192,8 +223,7 @@ export default function AdminDepartmentsPage() {
 
     // Departments table — loaded independently to keep UI fast.
     try {
-      const depsResult = await departmentApi.getAll();
-      const deps = extractArray(depsResult);
+      const deps = await fetchDepartmentsFast();
       setDepartments(deps);
     } catch (err: any) {
       setDepartments([]);
@@ -204,30 +234,34 @@ export default function AdminDepartmentsPage() {
     }
   };
 
-  // Background-load the full corpus to populate department statistics.
+  // Fetch one compact aggregate response. The backend groups by department
+  // and exam in SQL; question and option records are never sent to the browser.
   useEffect(() => {
-    if (departments.length > 0) {
-      const fetchCorpus = async () => {
-        try {
-          const [examsResult, questionsResult] = await Promise.allSettled([
-            examApi.getAllNoPagination(),
-            questionApi.getAllNoPagination(),
-          ]);
-          setExams(examsResult.status === "fulfilled" ? extractArray(examsResult.value) : []);
-          setQuestions(questionsResult.status === "fulfilled" && Array.isArray(questionsResult.value) ? questionsResult.value : []);
-        } catch (err) {
-          console.error("[Departments] Failed to background-load corpus:", err);
+    let cancelled = false;
+    const fetchStatistics = async () => {
+      try {
+        const response = await departmentApi.getStatistics();
+        const rows = extractArray(response);
+        if (cancelled) return;
+        const next: Record<number, DepartmentQuestionSummary> = {};
+        for (const row of rows) {
+          if (row?.department_id != null) next[Number(row.department_id)] = row;
         }
-      };
-      fetchCorpus();
-    }
-  }, [departments.length]);
+        setDepartmentSummaries(next);
+        setStatisticsLoaded(true);
+      } catch (err) {
+        console.error("[Departments] Failed to fetch aggregated statistics:", err);
+      }
+    };
+    fetchStatistics();
+    return () => { cancelled = true; };
+  }, []);
 
   const fetchDepartments = async () => {
     try {
       setLoading(true);
-      const response = await departmentApi.getAll();
-      setDepartments(extractArray(response));
+      const rows = await fetchDepartmentsFast();
+      setDepartments(rows);
     } catch (err: any) {
       console.error("Failed to fetch departments:", err);
       const detail = err?.message || "Please check your connection or try again.";
@@ -245,15 +279,9 @@ export default function AdminDepartmentsPage() {
     setPagination((prev) => ({ ...prev, page: newPage }));
   };
 
-  // Per-department question-metadata summary, derived once from the full exam
-  // + question corpus so each expanded detail panel is a pure lookup.
-  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
-  const departmentSummaries = useMemo(
-    () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
-    [departments, exams, questionsByExam]
-  );
-
-  const useCorpus = useMemo(() => exams.length > 0, [exams]);
+  // SQL statistics are authoritative when loaded; otherwise use the counts
+  // already returned with each department record.
+  const useCorpus = statisticsLoaded;
 
   const filteredDepartments = useMemo(() => {
     let filtered = [...departments];
@@ -380,6 +408,27 @@ export default function AdminDepartmentsPage() {
       ],
     },
   ];
+
+  const handleExportDepartment = async (dept: Department) => {
+    try {
+      toast.loading(`Exporting "${dept.name}"...`, { id: `export-${dept.id}` });
+      const data = await examApi.export({ department_id: dept.id });
+      if (!data || !Array.isArray(data.exams) || !Number.isFinite(Number(data.total_exams)) || !Number.isFinite(Number(data.total_questions))) {
+        throw new Error("Export response is missing verified exam/question totals. No file was downloaded.");
+      }
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const cleanName = dept.name.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+      a.download = `${cleanName}_complete_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${data.total_exams} exams and ${data.total_questions} questions for "${dept.name}" successfully`, { id: `export-${dept.id}` });
+    } catch (err: any) {
+      toast.error(`Failed to export "${dept.name}": ${err.message}`, { id: `export-${dept.id}` });
+    }
+  };
 
   const handleCreate = async () => {
     try {
@@ -749,7 +798,43 @@ export default function AdminDepartmentsPage() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">
+                               <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => handleExportDepartment(item)}
+                                title="Export Department Exams"
+                              >
+                                <Download className="h-4 w-4" />
+                              </Button>
+                               <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => { setImportDepartment(item); setIsImportOpen(true); }}
+                                title="Import Updated Exams"
+                              >
+                                <FileUp className="h-4 w-4 text-[#594fb6]" />
+                              </Button>
                               <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => { setQuestionImportDepartment(item); setIsQuestionImportOpen(true); }}
+                                title="Import Question Bank JSON"
+                              >
+                                <FileJson className="h-4 w-4 text-emerald-600" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => { setMappingDepartment(item); setIsMappingOpen(true); }}
+                                title="Curriculum mapping (course, chapter, topic, sub-topic)"
+                              >
+                                <ListTree className="h-4 w-4 text-amber-600" />
+                              </Button>
+                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8"
@@ -761,14 +846,14 @@ export default function AdminDepartmentsPage() {
                               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(item)}>
                                 <Edit className="h-4 w-4" />
                               </Button>
-                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
-                                <Trash2 className="h-4 w-4 text-red-500" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
+                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
+                                  <Trash2 className="h-4 w-4 text-red-500" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
 
-                        {isExpanded && (
+                          {isExpanded && (
                           <TableRow className="bg-slate-50/40 border-t-0">
                               <TableCell colSpan={11} className="px-4 sm:px-6 py-4">
                                 <div className="space-y-4">
@@ -1130,6 +1215,31 @@ export default function AdminDepartmentsPage() {
         open={isEditExamOpen} 
         onOpenChange={setIsEditExamOpen} 
         onSaved={fetchDepartments} 
+      />
+      <DepartmentExamImportDialog
+        department={importDepartment}
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        onImported={() => {
+          fetchDepartments();
+        }}
+      />
+      <DepartmentCurriculumMappingDialog
+        department={mappingDepartment}
+        open={isMappingOpen}
+        onOpenChange={setIsMappingOpen}
+        onApplied={() => {
+          fetchDepartments();
+        }}
+      />
+      <DepartmentQuestionImportDialog
+        department={questionImportDepartment}
+        departments={departments.map((dept) => ({ id: dept.id, name: dept.name }))}
+        open={isQuestionImportOpen}
+        onOpenChange={setIsQuestionImportOpen}
+        onImported={() => {
+          fetchDepartments();
+        }}
       />
     </div>
   );

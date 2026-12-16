@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useRef } from "react";
+import { fromAddisInputValue, toAddisInputValue } from "@/lib/addis-time";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, quizEngineAdminApi, examModeApi, examImportApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
@@ -315,10 +316,12 @@ const [examStats, setExamStats] = useState<any>(null);
           examModeApi.getAll(),
         ]);
         
-        const deptList = Array.isArray(deptData) ? deptData : (deptData?.data && Array.isArray(deptData.data) ? deptData.data : []);
+        const deptPayload: any = deptData;
+        const deptList = Array.isArray(deptData) ? deptData : (deptPayload?.data && Array.isArray(deptPayload.data) ? deptPayload.data : []);
         setDepartments(deptList);
         
-        const modeList = Array.isArray(modeData) ? modeData : (modeData?.data && Array.isArray(modeData.data) ? modeData.data : []);
+        const modePayload: any = modeData;
+        const modeList = Array.isArray(modeData) ? modeData : (modePayload?.data && Array.isArray(modePayload.data) ? modePayload.data : []);
         setExamModes(modeList);
       } catch (err) {
         console.warn("Failed to fetch metadata for edit dialog", err);
@@ -908,9 +911,9 @@ const [examStats, setExamStats] = useState<any>(null);
       a.download = `ofijan_exams_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success("Exams exported in JSON format successfully", { id: "export-exams" });
-    } catch (err) {
-      toast.error("Failed to export exams in JSON format", { id: "export-exams" });
+      toast.success(`Exported ${data.total_exams} exams and ${data.total_questions} questions successfully`, { id: "export-exams" });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export exams in JSON format", { id: "export-exams" });
     }
   };
 
@@ -926,9 +929,12 @@ const [examStats, setExamStats] = useState<any>(null);
       a.download = `${cleanTitle}_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(`Exported "${exam.exam_title}" in JSON format`, { id: `export-${exam.id}` });
-    } catch (err) {
-      toast.error(`Failed to export "${exam.exam_title}"`, { id: `export-${exam.id}` });
+      toast.success(
+        `Exported 1 exam and ${data.total_questions} questions from "${exam.exam_title}" successfully`,
+        { id: `export-${exam.id}` }
+      );
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to export "${exam.exam_title}"`, { id: `export-${exam.id}` });
     }
   };
 
@@ -1683,21 +1689,21 @@ const [examStats, setExamStats] = useState<any>(null);
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="grid gap-2">
-                        <Label htmlFor="edit_active_from">Available From</Label>
+                        <Label htmlFor="edit_active_from">Available From (Addis Ababa time)</Label>
                         <Input
                           id="edit_active_from"
                           type="datetime-local"
-                          value={editingExam.active_from ? editingExam.active_from.slice(0, 16) : ""}
-                          onChange={(e) => setEditingExam({ ...editingExam, active_from: e.target.value || null })}
+                          value={toAddisInputValue(editingExam.active_from)}
+                          onChange={(e) => setEditingExam({ ...editingExam, active_from: fromAddisInputValue(e.target.value) })}
                         />
                       </div>
                       <div className="grid gap-2">
-                        <Label htmlFor="edit_active_until">Available Until</Label>
+                        <Label htmlFor="edit_active_until">Available Until (Addis Ababa time)</Label>
                         <Input
                           id="edit_active_until"
                           type="datetime-local"
-                          value={editingExam.active_until ? editingExam.active_until.slice(0, 16) : ""}
-                          onChange={(e) => setEditingExam({ ...editingExam, active_until: e.target.value || null })}
+                          value={toAddisInputValue(editingExam.active_until)}
+                          onChange={(e) => setEditingExam({ ...editingExam, active_until: fromAddisInputValue(e.target.value) })}
                         />
                       </div>
                     </div>

@@ -12,26 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Clock, Shield, X, AlertCircle } from "lucide-react";
-import { realExamApi, examApi } from "@/lib/api";
-
-interface RealExam {
-  id: number;
-  exam_title: string;
-  category: {
-    id: number;
-    category_name: string;
-    slug: string;
-    is_real_exam: boolean;
-  };
-  total_time: number;
-  total_questions: number;
-  is_active: boolean;
-  active_from?: string;
-  active_until?: string;
-  description?: string;
-  attempts_count?: number;
-  user_attempted?: boolean;
-}
+import { realExamApi, examApi, type Exam } from "@/lib/api";
 
 interface RealExamPopupProps {
   open: boolean;
@@ -40,7 +21,7 @@ interface RealExamPopupProps {
 }
 
 export function RealExamPopup({ open, onOpenChange, onExamStart }: RealExamPopupProps) {
-  const [exams, setExams] = useState<RealExam[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dismissedExams, setDismissedExams] = useState<Set<number>>(new Set());
@@ -63,7 +44,7 @@ export function RealExamPopup({ open, onOpenChange, onExamStart }: RealExamPopup
         // 3. Are within the active window
         // 4. Have not been attempted by the student (if attempt limit = 1)
         const now = new Date();
-        const eligible = allExams.filter((exam: any) => {
+        const eligible = allExams.filter((exam: Exam) => {
           const isRealExam =
             exam.category?.slug === "real-exam" || exam.category?.is_real_exam === true;
 
@@ -169,7 +150,7 @@ export function RealExamPopup({ open, onOpenChange, onExamStart }: RealExamPopup
                         <span>{formatDuration(exam.total_time)}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <span>{exam.total_questions} questions</span>
+                        <span>{exam.total_questions ?? 0} questions</span>
                       </div>
                     </div>
 

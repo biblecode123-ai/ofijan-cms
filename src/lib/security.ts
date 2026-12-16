@@ -63,7 +63,7 @@ export const schemas = {
   // User registration/login
   email: z.string().email('Invalid email address').max(255),
   password: z.string()
-    .min(8, 'Password must be at least 8 characters')
+    .min(1, 'Password must be at least 1 character')
     .max(128, 'Password must be less than 128 characters'),
   
   // Exam data

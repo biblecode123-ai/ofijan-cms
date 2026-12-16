@@ -16,6 +16,7 @@ import {
   XCircle,
   Eye,
   Wallet,
+  Banknote,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -130,6 +131,15 @@ export default function AdminPaymentsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setStatusFilter("accounts")}
+            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold"
+          >
+            <Banknote className="h-4 w-4 mr-2" />
+            Manage Accounts
+          </Button>
           <Button
             variant="outline"
             size="sm"
