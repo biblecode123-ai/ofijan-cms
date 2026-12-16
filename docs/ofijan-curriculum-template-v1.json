@@ -1,0 +1,52 @@
+{
+  "type": "ofijan_curriculum",
+  "schema_version": "1.0",
+  "department": {
+    "name": "REPLACE_WITH_EXACT_DEPARTMENT_NAME",
+    "abbreviation": "DEPT"
+  },
+  "curriculum": [
+    {
+      "course": {
+        "code": "COURSE-101",
+        "name": "REPLACE_WITH_COURSE_NAME",
+        "description": null,
+        "credit_hours": null,
+        "is_active": true,
+        "order_index": 1
+      },
+      "chapters": [
+        {
+          "name": "Chapter 1: REPLACE_WITH_CHAPTER_NAME",
+          "title": "Chapter 1: REPLACE_WITH_CHAPTER_NAME",
+          "description": null,
+          "order_index": 1,
+          "learning_objectives": [],
+          "is_active": true,
+          "topics": [
+            {
+              "name": "REPLACE_WITH_TOPIC_NAME",
+              "description": null,
+              "order_index": 1,
+              "learning_objectives": [],
+              "is_active": true,
+              "subtopics": [
+                {
+                  "name": "REPLACE_WITH_SUBTOPIC_NAME",
+                  "title": "REPLACE_WITH_SUBTOPIC_NAME",
+                  "description": null,
+                  "content": null,
+                  "order_index": 1,
+                  "is_active": true,
+                  "has_visualization": false,
+                  "visualization_type": null,
+                  "visualization_config": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
