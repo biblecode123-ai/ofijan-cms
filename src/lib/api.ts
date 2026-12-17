@@ -2057,6 +2057,12 @@ export interface QuestionQualityFilters {
 export interface QuestionQualitySummary {
   filters: QuestionQualityFilters;
   generated_at: string;
+  /** False when the question list has no AI review data to count. */
+  review_data_available?: boolean;
+  /** False when the question list has no batch/export data to count. */
+  batch_data_available?: boolean;
+  partial?: boolean;
+  progress?: { loaded: number; total: number };
   total: number;
   completeness: {
     with_text: number; missing_text: number; options_apply: number; with_valid_options: number; invalid_options: number;
@@ -2275,10 +2281,12 @@ export const shortNoteWorkflowApi = {
 };
 
 export const questionQualityDashboardApi = {
+  // Summary and lists come from a locally computed snapshot. The first call
+  // builds it, which can take a few minutes for the full question bank.
   summary: (filters: QuestionQualityFilters, fresh = false) =>
-    fetchApi<QuestionQualitySummary>(`/admin/question-quality/summary?${qualityQuery(filters, { fresh: fresh ? 1 : undefined })}`, { cache: "no-store" }),
+    fetchApi<QuestionQualitySummary>(`/admin/question-quality/summary?${qualityQuery(filters, { fresh: fresh ? 1 : undefined })}`, { cache: "no-store", timeout: 300000 } as any),
   questions: (filters: QuestionQualityFilters, metric: QuestionQualityMetric, page = 1, perPage = 25) =>
-    fetchApi<Paginated<QuestionQualityRow>>(`/admin/question-quality/questions?${qualityQuery(filters, { metric, page, per_page: perPage })}`, { cache: "no-store" }),
+    fetchApi<Paginated<QuestionQualityRow>>(`/admin/question-quality/questions?${qualityQuery(filters, { metric, page, per_page: perPage })}`, { cache: "no-store", timeout: 300000 } as any),
 };
 
 export const questionReviewApi = {
@@ -2976,6 +2984,8 @@ export interface QuestionQualityStatistics {
   missing_correct_answer: number;
   missing_explanation: number;
   missing_topic: number;
+  partial?: boolean;
+  progress?: { loaded: number; total: number };
 }
 
 /**
@@ -3008,18 +3018,22 @@ export const questionQualityApi = {
     if (params?.page) searchParams.append("page", params.page.toString());
     if (params?.limit) searchParams.append("per_page", params.limit.toString());
     const query = searchParams.toString();
-    return fetchApi<any>(`/questions/quality${query ? `?${query}` : ""}`);
+    // Quality statistics/search may need a full question scan on the first call
+    // (the route is computed locally with a cached snapshot), so allow 5 minutes.
+    return fetchApi<any>(`/questions/quality${query ? `?${query}` : ""}`, { timeout: 300000 } as any);
   },
   // The backend answers complete_questions / incomplete_questions; map them to
   // the names the questions page reads (it showed "-" before).
   getStatistics: async (): Promise<QuestionQualityStatistics> => {
-    const raw = await fetchApi<any>("/questions/quality/statistics");
+    const raw = await fetchApi<any>("/questions/quality/statistics", { timeout: 300000 } as any);
     return {
       complete: Number(raw?.complete ?? raw?.complete_questions ?? 0),
       incomplete: Number(raw?.incomplete ?? raw?.incomplete_questions ?? 0),
       missing_correct_answer: Number(raw?.missing_correct_answer ?? 0),
       missing_explanation: Number(raw?.missing_explanation ?? 0),
       missing_topic: Number(raw?.missing_topic ?? 0),
+      partial: Boolean(raw?.partial),
+      progress: raw?.progress,
     };
   },
 };

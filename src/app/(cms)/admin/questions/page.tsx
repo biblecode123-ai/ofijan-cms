@@ -179,6 +179,8 @@ export default function AdminQuestionsPage() {
     queryKey: ['quality-stats'],
     queryFn: () => questionQualityApi.getStatistics(),
     staleTime: 5 * 60 * 1000, // 5 minutes
+    // Keep refreshing while the quality snapshot is still being built.
+    refetchInterval: (query: any) => (query.state.data?.partial ? 4000 : false),
   });
 
   // React Query for quality data - cached and only fetches once

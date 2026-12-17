@@ -52,7 +52,7 @@ const TYPE_LABELS: Record<string, string> = {
   unset: "No type",
 };
 
-type Stat = { label: string; value: number; of?: number; metric?: QuestionQualityMetric; tone?: "good" | "bad" | "warn" };
+type Stat = { label: string; value: number; of?: number; metric?: QuestionQualityMetric; tone?: "good" | "bad" | "warn"; unavailable?: boolean };
 
 function StatGroup({ title, description, stats, onPick, active }: { title: string; description?: string; stats: Stat[]; onPick: (m: QuestionQualityMetric, label: string) => void; active: QuestionQualityMetric | null }) {
   return (
@@ -64,14 +64,19 @@ function StatGroup({ title, description, stats, onPick, active }: { title: strin
       <CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {stats.map((s) => {
           const tone = s.tone === "bad" ? "text-rose-700" : s.tone === "warn" ? "text-amber-700" : s.tone === "good" ? "text-emerald-700" : "text-slate-800";
-          const body = (
+          const body = s.unavailable ? (
+            <>
+              <p className="text-xs text-slate-500">{s.label}</p>
+              <p className="text-sm font-medium text-slate-400">Not available</p>
+            </>
+          ) : (
             <>
               <p className="text-xs text-slate-500">{s.label}</p>
               <p className={`text-xl font-semibold ${tone}`}>{s.value.toLocaleString()}</p>
               {s.of !== undefined && <p className="text-[11px] text-slate-400">{pct(s.value, s.of)}% of {s.of.toLocaleString()}</p>}
             </>
           );
-          return s.metric ? (
+          return s.metric && !s.unavailable ? (
             <button
               key={s.label}
               onClick={() => onPick(s.metric!, s.label)}
@@ -116,15 +121,24 @@ export default function QuestionQualityPage() {
       .catch(() => toast.error("Could not load departments."));
   }, []);
 
+  const reviewAvailable = summary?.review_data_available !== false;
+  const batchAvailable = summary?.batch_data_available !== false;
+
   useEffect(() => {
     setCourses([]);
     if (!filters.department_id) return;
     curriculumApi.getCourses(filters.department_id).then((r) => setCourses(toOptions(r))).catch(() => setCourses([]));
+  }, [filters.department_id]);
+
+  useEffect(() => {
+    setBatches([]);
+    // Only ask for batches when the summary says batch data exists.
+    if (!filters.department_id || summary?.batch_data_available !== true) return;
     questionReviewApi
       .batches({ department_id: filters.department_id })
       .then((r) => setBatches(Array.isArray(r?.data) ? r.data : []))
       .catch(() => setBatches([]));
-  }, [filters.department_id]);
+  }, [filters.department_id, summary?.batch_data_available]);
 
   useEffect(() => {
     setChapters([]);
@@ -157,6 +171,16 @@ export default function QuestionQualityPage() {
     load();
     setMetric(null);
   }, [load]);
+
+  // While the snapshot is still building, refresh every few seconds so the
+  // numbers fill in without the user reloading the page.
+  useEffect(() => {
+    if (!summary?.partial) return;
+    const timer = setTimeout(() => {
+      load();
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [summary?.partial, summary?.progress?.loaded, load]);
 
   useEffect(() => {
     if (!metric) return;
@@ -229,20 +253,32 @@ export default function QuestionQualityPage() {
               <option key={k} value={k}>{v}</option>
             ))}
           </select>
-          <select className={select} disabled={!batches.length} value={filters.batch_id ?? ""} onChange={(e) => setFilter({ batch_id: num(e.target.value) })}>
-            <option value="">All batches</option>
-            {batches.map((b) => (
-              <option key={b.id} value={b.id}>{b.batch_code}</option>
-            ))}
+          <select className={select} disabled={!batchAvailable || !batches.length} value={filters.batch_id ?? ""} onChange={(e) => setFilter({ batch_id: num(e.target.value) })}>
+            {!batchAvailable ? (
+              <option value="">Batch data not available</option>
+            ) : (
+              <>
+                <option value="">All batches</option>
+                {batches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.batch_code}</option>
+                ))}
+              </>
+            )}
           </select>
-          <select className={select} value={filters.review_status ?? ""} onChange={(e) => setFilter({ review_status: (e.target.value || undefined) as QuestionReviewItemStatus | undefined })}>
-            <option value="">Any review status</option>
-            <option value="pending">Waiting for approval</option>
-            <option value="flagged">Flagged</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="skipped">Skipped</option>
-            <option value="invalid">Failed checks</option>
+          <select className={select} disabled={!reviewAvailable} value={filters.review_status ?? ""} onChange={(e) => setFilter({ review_status: (e.target.value || undefined) as QuestionReviewItemStatus | undefined })}>
+            {!reviewAvailable ? (
+              <option value="">Review data not available</option>
+            ) : (
+              <>
+                <option value="">Any review status</option>
+                <option value="pending">Waiting for approval</option>
+                <option value="flagged">Flagged</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="skipped">Skipped</option>
+                <option value="invalid">Failed checks</option>
+              </>
+            )}
           </select>
         </CardContent>
       </Card>
@@ -256,6 +292,12 @@ export default function QuestionQualityPage() {
             <span className="text-2xl font-semibold text-slate-800 mr-2">{s.total.toLocaleString()}</span>
             questions in this selection · worked out {new Date(s.generated_at).toLocaleTimeString()}
           </p>
+          {s.partial && (
+            <p className="text-xs text-amber-700">
+              Still counting: {s.progress?.loaded?.toLocaleString() ?? 0} of {s.progress?.total?.toLocaleString() ?? 0} questions checked.
+              The numbers update automatically.
+            </p>
+          )}
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <StatGroup
@@ -286,32 +328,40 @@ export default function QuestionQualityPage() {
             />
             <StatGroup
               title="Checking"
-              description="An answer counts as verified when an admin approved an AI review of the question."
+              description={
+                reviewAvailable
+                  ? "An answer counts as verified when an admin approved an AI review of the question."
+                  : "AI review data is not available from the question list. Only explanation checks are shown."
+              }
               onPick={pick}
               active={metric?.key ?? null}
               stats={[
-                { label: "Verified answers", value: s.verification.verified_answer, of: s.completeness.answer_needed, metric: "verified_answer", tone: "good" },
-                { label: "Not verified yet", value: s.verification.unverified_answer, of: s.completeness.answer_needed, metric: "unverified_answer" },
-                { label: "Answer may be wrong", value: s.verification.answer_needs_correction, metric: "answer_needs_correction", tone: "bad" },
+                { label: "Verified answers", value: s.verification.verified_answer, of: s.completeness.answer_needed, metric: reviewAvailable ? "verified_answer" : undefined, tone: "good", unavailable: !reviewAvailable },
+                { label: "Not verified yet", value: s.verification.unverified_answer, of: s.completeness.answer_needed, metric: reviewAvailable ? "unverified_answer" : undefined, unavailable: !reviewAvailable },
+                { label: "Answer may be wrong", value: s.verification.answer_needs_correction, metric: reviewAvailable ? "answer_needs_correction" : undefined, tone: "bad", unavailable: !reviewAvailable },
                 { label: "Full explanation", value: s.verification.complete_explanation, of: s.total, tone: "good" },
                 { label: "Very short explanation", value: s.verification.short_explanation, of: s.total, metric: "short_explanation", tone: "warn" },
-                { label: "Needs academic review", value: s.verification.needs_academic_review, metric: "needs_academic_review", tone: "warn" },
+                { label: "Needs academic review", value: s.verification.needs_academic_review, metric: reviewAvailable ? "needs_academic_review" : undefined, tone: "warn", unavailable: !reviewAvailable },
               ]}
             />
             <StatGroup
               title="AI processing"
-              description={`${s.workflow.batches.in_review} batch(es) in review, ${s.workflow.batches.completed} completed, ${s.workflow.batches.cancelled} cancelled.`}
+              description={
+                batchAvailable
+                  ? `${s.workflow.batches.in_review} batch(es) in review, ${s.workflow.batches.completed} completed, ${s.workflow.batches.cancelled} cancelled.`
+                  : "Batch and AI processing data is not available from the question list."
+              }
               onPick={pick}
               active={metric?.key ?? null}
               stats={[
-                { label: "Questions exported", value: s.workflow.exported_questions },
-                { label: "Questions imported", value: s.workflow.imported_questions },
-                { label: "Waiting for approval", value: s.workflow.awaiting_approval, metric: "review_pending", tone: "warn" },
-                { label: "Flagged", value: s.workflow.flagged, metric: "review_flagged", tone: "warn" },
-                { label: "Approved", value: s.workflow.approved, metric: "review_approved", tone: "good" },
-                { label: "Rejected", value: s.workflow.rejected, metric: "review_rejected" },
-                { label: "Skipped", value: s.workflow.skipped, metric: "review_skipped" },
-                { label: "Failed checks", value: s.workflow.failed_validation, metric: "review_invalid", tone: "bad" },
+                { label: "Questions exported", value: s.workflow.exported_questions, unavailable: !batchAvailable },
+                { label: "Questions imported", value: s.workflow.imported_questions, unavailable: !batchAvailable },
+                { label: "Waiting for approval", value: s.workflow.awaiting_approval, metric: batchAvailable ? "review_pending" : undefined, tone: "warn", unavailable: !batchAvailable },
+                { label: "Flagged", value: s.workflow.flagged, metric: batchAvailable ? "review_flagged" : undefined, tone: "warn", unavailable: !batchAvailable },
+                { label: "Approved", value: s.workflow.approved, metric: batchAvailable ? "review_approved" : undefined, tone: "good", unavailable: !batchAvailable },
+                { label: "Rejected", value: s.workflow.rejected, metric: batchAvailable ? "review_rejected" : undefined, unavailable: !batchAvailable },
+                { label: "Skipped", value: s.workflow.skipped, metric: batchAvailable ? "review_skipped" : undefined, unavailable: !batchAvailable },
+                { label: "Failed checks", value: s.workflow.failed_validation, metric: batchAvailable ? "review_invalid" : undefined, tone: "bad", unavailable: !batchAvailable },
               ]}
             />
           </div>
@@ -385,7 +435,7 @@ export default function QuestionQualityPage() {
                         <td className="py-1.5 pr-3">{pct(c.fully_mapped, c.total)}%</td>
                         <td className="py-1.5 pr-3">{c.missing_answer.toLocaleString()}</td>
                         <td className="py-1.5 pr-3">{c.missing_explanation.toLocaleString()}</td>
-                        <td className="py-1.5 pr-3">{c.needs_academic_review.toLocaleString()}</td>
+                        <td className="py-1.5 pr-3">{reviewAvailable ? c.needs_academic_review.toLocaleString() : "—"}</td>
                       </tr>
                     ))}
                   </tbody>
