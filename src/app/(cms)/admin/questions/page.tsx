@@ -173,6 +173,8 @@ export default function AdminQuestionsPage() {
 
   // Quality state
   const [qualityFilters, setQualityFilters] = useState<string[]>([]);
+  const [questionsPartial, setQuestionsPartial] = useState(false);
+  const [questionsProgress, setQuestionsProgress] = useState<{ loaded: number; total: number } | null>(null);
 
   // React Query for quality stats - cached and deduplicated
   const { data: qualityStats } = useQuery({
@@ -205,7 +207,7 @@ export default function AdminQuestionsPage() {
   // React Query for questions - cached with proper pagination
   const { data: questionsData, isLoading: questionsLoading, error: questionsError } = useQuery({
     queryKey: ['questions', pagination.page, searchQuery, qualityFilters],
-    queryFn: async (): Promise<{ questions: AdminQuestionRow[]; total: number; totalPages: number }> => {
+    queryFn: async (): Promise<{ questions: AdminQuestionRow[]; total: number; totalPages: number; partial: boolean; progress: { loaded: number; total: number } | null }> => {
       try {
         const result = await questionQualityApi.getAll({
           search: searchQuery,
@@ -233,6 +235,8 @@ export default function AdminQuestionsPage() {
           questions: rows,
           total,
           totalPages: Math.max(1, Math.ceil(total / pagination.limit)),
+          partial: Boolean((result as any)?.partial),
+          progress: (result as any)?.progress ?? null,
         };
       } catch {
         // Fall back to the plain question list when the quality endpoint fails.
@@ -263,10 +267,14 @@ export default function AdminQuestionsPage() {
             })),
           total: filtered.length,
           totalPages: Math.max(1, Math.ceil(filtered.length / pagination.limit)),
+          partial: false,
+          progress: null,
         };
       }
     },
     staleTime: 2 * 60 * 1000, // 2 minutes
+    // Keep refreshing while quality-filtered results come from a partial snapshot.
+    refetchInterval: (query: any) => (query.state.data?.partial ? 4000 : false),
   });
 
   // Sync React Query data with state
@@ -274,6 +282,8 @@ export default function AdminQuestionsPage() {
     if (questionsData) {
       setQuestions(questionsData.questions);
       setPagination(prev => ({ ...prev, total: questionsData.total, totalPages: questionsData.totalPages }));
+      setQuestionsPartial(Boolean(questionsData.partial));
+      setQuestionsProgress(questionsData.progress ?? null);
       setError(questionsError?.message || null);
     }
   }, [questionsData, questionsError]);
@@ -580,6 +590,27 @@ export default function AdminQuestionsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Partial quality snapshot note */}
+      {(qualityStats?.partial || questionsPartial) && (() => {
+        const progress = qualityStats?.partial ? qualityStats.progress : questionsProgress;
+        const loaded = progress?.loaded ?? 0;
+        const total = progress?.total ?? 0;
+        return (
+          <div role="status" className="mb-6 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+            <Loader2 className="h-4 w-4 mt-0.5 shrink-0 animate-spin" />
+            <div>
+              <p className="text-sm font-medium">Partial question quality data</p>
+              <p className="text-xs">
+                {total > 0
+                  ? `${loaded.toLocaleString()} of ${total.toLocaleString()} questions checked. `
+                  : "Loading the question list. "}
+                These quality numbers are not final. They update automatically when the count finishes.
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Quality Statistics Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">

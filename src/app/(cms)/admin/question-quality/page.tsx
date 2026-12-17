@@ -112,6 +112,7 @@ export default function QuestionQualityPage() {
   const [rowsPage, setRowsPage] = useState(1);
   const [rowsLast, setRowsLast] = useState(1);
   const [rowsTotal, setRowsTotal] = useState(0);
+  const [rowsPartial, setRowsPartial] = useState(false);
   const [loadingRows, setLoadingRows] = useState(false);
 
   useEffect(() => {
@@ -191,10 +192,12 @@ export default function QuestionQualityPage() {
         setRows(r.data ?? []);
         setRowsLast(r.last_page ?? 1);
         setRowsTotal(r.total ?? 0);
+        setRowsPartial(Boolean((r as any).partial));
       })
       .catch((e) => toast.error(e?.message || "Could not load the questions."))
       .finally(() => setLoadingRows(false));
-  }, [filters, metric, rowsPage]);
+    // Reload the list when the background build flips from partial to complete.
+  }, [filters, metric, rowsPage, summary?.partial]);
 
   const pick = (key: QuestionQualityMetric, label: string) => {
     setRowsPage(1);
@@ -285,10 +288,18 @@ export default function QuestionQualityPage() {
             questions in this selection · worked out {new Date(s.generated_at).toLocaleTimeString()}
           </p>
           {s.partial && (
-            <p className="text-xs text-amber-700">
-              Still counting: {s.progress?.loaded?.toLocaleString() ?? 0} of {s.progress?.total?.toLocaleString() ?? 0} questions checked.
-              The numbers update automatically.
-            </p>
+            <div role="status" className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+              <Loader2 className="h-4 w-4 mt-0.5 shrink-0 animate-spin" />
+              <div>
+                <p className="text-sm font-medium">Partial data: question quality is still loading.</p>
+                <p className="text-xs">
+                  {(s.progress?.total ?? 0) > 0
+                    ? `${(s.progress?.loaded ?? 0).toLocaleString()} of ${(s.progress?.total ?? 0).toLocaleString()} questions checked. `
+                    : "Loading the question list. "}
+                  These numbers are not final. They update automatically when the count finishes.
+                </p>
+              </div>
+            </div>
           )}
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -364,9 +375,14 @@ export default function QuestionQualityPage() {
                 <CardTitle className="text-base">
                   {metric.label}: {rowsTotal.toLocaleString()} question{rowsTotal === 1 ? "" : "s"}
                 </CardTitle>
-                <Button size="sm" variant="ghost" onClick={() => setMetric(null)}>Close</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setMetric(null); setRowsPartial(false); }}>Close</Button>
               </CardHeader>
               <CardContent>
+                {rowsPartial && (
+                  <p className="mb-2 text-xs text-amber-700">
+                    Partial list: the quality count is still loading. This list reloads when the count finishes.
+                  </p>
+                )}
                 {loadingRows ? (
                   <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
                 ) : rows.length === 0 ? (
