@@ -1120,28 +1120,30 @@ export default function ExamQuestionsViewPage() {
     try {
       const full = await questionApi.getById(question.id);
       const q = full || question;
+      const qa = q as any;
       setEditingQuestion(q);
       const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
       setEditForm({
-        question_type: q.question_type || q.questionType || "",
-        difficulty: (q as any).difficulty || (calc ? calc.difficulty : ""),
-        knowledge_domain: (q as any).knowledge_domain || (q as any).domain || (q as any).knowledgeDomain || "",
-        bloom_level: (q as any).bloom_level || (q as any).bloomLevel || (q as any).bloom || "",
-        sub_topic_id: (q as any).sub_topic_id || (q as any).subtopic_id || (q as any).subTopicId || "",
+        question_type: q.question_type || qa.questionType || "",
+        difficulty: qa.difficulty || (calc ? calc.difficulty : ""),
+        knowledge_domain: qa.knowledge_domain || qa.domain || qa.knowledgeDomain || "",
+        bloom_level: qa.bloom_level || qa.bloomLevel || qa.bloom || "",
+        sub_topic_id: qa.sub_topic_id || qa.subtopic_id || qa.subTopicId || "",
         points: q.points || "",
         explanation: q.explanation || "",
-        answer: q.answer || q.correct_answer || "",
-        topic_id: q.topic_id || q.topicId || q.topic?.id || "",
-        department_id: (q as any).department_id || (q as any).departmentId || q.course?.department_id || "",
-        course_id: (q as any).course_id || (q as any).courseId || q.topic?.chapter?.course_id || "",
-        chapter_id: (q as any).chapter_id || (q as any).chapterId || q.topic?.chapter_id || "",
+        answer: q.answer || qa.correct_answer || "",
+        topic_id: q.topic_id || qa.topicId || qa.topic?.id || "",
+        department_id: qa.department_id || qa.departmentId || qa.course?.department_id || "",
+        course_id: qa.course_id || qa.courseId || qa.topic?.chapter?.course_id || "",
+        chapter_id: qa.chapter_id || qa.chapterId || qa.topic?.chapter_id || "",
       });
       resolveQuestionChain(q);
     } catch {
+      const qa = question as any;
       setEditingQuestion(question);
       const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
       setEditForm({
-        question_type: question.question_type || (question as any).questionType || "",
+        question_type: question.question_type || qa.questionType || "",
         difficulty: (question as any).difficulty || (calc ? calc.difficulty : ""),
         knowledge_domain: (question as any).knowledge_domain || (question as any).domain || (question as any).knowledgeDomain || "",
         bloom_level: (question as any).bloom_level || (question as any).bloomLevel || (question as any).bloom || "",
