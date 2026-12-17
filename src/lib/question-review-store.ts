@@ -163,6 +163,78 @@ function backendV1(backendUrl: string): string {
   return `${backendUrl.replace(/\/api\/?$/, "")}/api/v1`;
 }
 
+const PLACE_KEYS = ["course_id", "chapter_id", "topic_id", "sub_topic_id"] as const;
+
+function truthy(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+function normalizeProposedOptions(options: unknown): any[] | null {
+  if (!Array.isArray(options)) return null;
+  return options.map((option: any) => {
+    if (typeof option === "string") return { option_text: option, is_correct: false };
+    const normalized: Record<string, any> = {
+      option_text: String(option?.option_text ?? option?.text ?? option?.label ?? ""),
+      is_correct: truthy(option?.is_correct ?? option?.isCorrect),
+    };
+    if (option?.id !== undefined && option?.id !== null) normalized.id = option.id;
+    return normalized;
+  });
+}
+
+/** Build the PUT /questions/{id} body from an item's proposed changes. */
+function buildQuestionUpdatePayload(item: ReviewItem): Record<string, any> {
+  const proposed = item.proposed;
+  if (!proposed || typeof proposed !== "object") return {};
+  const payload: Record<string, any> = {};
+  for (const [key, value] of Object.entries(proposed)) {
+    if (key === "places" || value === undefined) continue;
+    payload[key] = key === "options" ? normalizeProposedOptions(value) ?? value : value;
+  }
+  if (Array.isArray(proposed.places) && proposed.places.length > 0) {
+    const place = proposed.places.find((p: any) => p?.role === "primary") || proposed.places[0];
+    for (const key of PLACE_KEYS) {
+      if (payload[key] === undefined && place && Object.prototype.hasOwnProperty.call(place, key)) {
+        payload[key] = place[key];
+      }
+    }
+  }
+  return payload;
+}
+
+/** Apply the proposed changes through the question API. Returns an error message or null. */
+async function applyItemChanges(
+  item: ReviewItem,
+  backendUrl: string,
+  authHeader: string | null
+): Promise<string | null> {
+  const payload = buildQuestionUpdatePayload(item);
+  if (Object.keys(payload).length === 0) return null;
+  if (!item.question_id || item.question_id <= 0) return "This item has no question id to update.";
+  try {
+    const res = await fetch(`${backendV1(backendUrl)}/questions/${item.question_id}`, {
+      method: "PUT",
+      headers: {
+        ...backendHeaders(authHeader),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+    if (res.ok) return null;
+    const json = await res.json().catch(() => null);
+    if (res.status === 404) return "The question no longer exists.";
+    if (res.status === 401 || res.status === 403) return "You do not have permission to update this question.";
+    const fieldErrors = json?.errors && typeof json.errors === "object"
+      ? Object.values(json.errors as Record<string, unknown>).flat().filter(Boolean).join(" ")
+      : "";
+    const detail = String(fieldErrors || json?.message || json?.error || "").trim();
+    return `The question API rejected the change (${res.status})${detail ? `: ${detail}` : ""}`.slice(0, 300);
+  } catch (e: any) {
+    return `Could not reach the question API: ${e?.message || "network error"}`.slice(0, 300);
+  }
+}
+
 const departmentNameCache = new Map<number, string>();
 
 async function getDepartmentName(backendUrl: string, authHeader: string | null, departmentId: number): Promise<string> {
@@ -430,11 +502,21 @@ function findItem(batch: ReviewBatch, itemId: number): ReviewItem | undefined {
   return batch.items.find((i) => i.id === itemId);
 }
 
-function applyDecision(batch: ReviewBatch, item: ReviewItem, decision: Decision, note?: string): string | null {
+async function applyDecision(
+  batch: ReviewBatch,
+  item: ReviewItem,
+  decision: Decision,
+  note: string | undefined,
+  backendUrl: string,
+  authHeader: string | null
+): Promise<string | null> {
   if (batch.status !== "in_review") return "This batch is not open for review.";
   if (decision === "approve") {
     if ((item.errors?.length || 0) > 0) return "This item has errors and cannot be approved.";
     if (item.is_stale) return "This question changed since export. Approve it one by one.";
+    const applyError = await applyItemChanges(item, backendUrl, authHeader);
+    if (applyError) return applyError;
+    if (item.current) item.current = { ...item.current, ...buildQuestionUpdatePayload(item) };
     item.status = "approved";
   } else if (decision === "reject") {
     item.status = "rejected";
@@ -451,8 +533,8 @@ function applyDecision(batch: ReviewBatch, item: ReviewItem, decision: Decision,
 }
 
 /**
- * Handle any /admin/question-review request. Returns null when the path is not
- * one of the known question-review routes.
+ * Handle any /admin/question-review request. The backend has no review
+ * routes, so unknown paths get a local JSON 404 instead of being proxied.
  */
 export async function handleQuestionReviewRequest(
   request: Request,
@@ -720,7 +802,7 @@ export async function handleQuestionReviewRequest(
           refused[String(id)] = "Item not found.";
           continue;
         }
-        const error = applyDecision(batch, item, decision, note);
+        const error = await applyDecision(batch, item, decision, note, backendUrl, authHeader);
         if (error) refused[String(id)] = error;
         else done++;
       }
@@ -743,7 +825,7 @@ export async function handleQuestionReviewRequest(
           leftForReview++;
           continue;
         }
-        const error = applyDecision(batch, item, "approve");
+        const error = await applyDecision(batch, item, "approve", undefined, backendUrl, authHeader);
         if (error) {
           failed[String(item.id)] = error;
           leftForReview++;
@@ -768,7 +850,10 @@ export async function handleQuestionReviewRequest(
       return Response.json({ success: true, data: serializeBatch(batch) });
     }
 
-    return null;
+    return Response.json(
+      { success: false, message: `Question review endpoint not found: ${method} ${pathOnly}` },
+      { status: 404 }
+    );
   } catch (e: any) {
     return Response.json({ success: false, message: e?.message || "Question review request failed." }, { status: 500 });
   }
