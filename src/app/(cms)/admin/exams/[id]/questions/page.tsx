@@ -1019,13 +1019,11 @@ export default function ExamQuestionsViewPage() {
     try {
       await loadDepartments();
       if (isChainStale(qId)) return;
-      let courseId = (q as any).course_id;
-      let chapterId = (q as any).chapter_id;
-      const topicId = q.topic_id;
-      const subTopicId = (q as any).sub_topic_id;
-      // Resolved upward; applied all-at-once in the single guarded write at the
-      // end so a stale resolution can never clobber a mid-flight manual edit.
-      let deptId: number | undefined;
+      let courseId = (q as any).course_id || (q as any).courseId || q.topic?.chapter?.course_id || q.course?.id;
+      let chapterId = (q as any).chapter_id || (q as any).chapterId || q.topic?.chapter_id || q.chapter?.id;
+      const topicId = q.topic_id || q.topicId || q.topic?.id;
+      const subTopicId = (q as any).sub_topic_id || (q as any).subtopic_id || (q as any).subTopicId || q.sub_topic?.id;
+      let deptId = (q as any).department_id || (q as any).departmentId || q.course?.department_id || q.department?.id;
 
       if (topicId && !chapterId) {
         try {
@@ -1041,27 +1039,44 @@ export default function ExamQuestionsViewPage() {
         } catch {}
         if (isChainStale(qId)) return;
       }
-      if (courseId) {
+      if (courseId && !deptId) {
         try {
           const course: any = await courseApi.getById(Number(courseId));
           deptId =
             course?.department_id ||
             (Array.isArray(course?.departments) ? course.departments[0]?.id : undefined);
-          if (deptId) {
-            const courses: any = await courseApi.getByDepartment(Number(deptId));
-            if (isChainStale(qId)) return;
-            setHierarchyCourses(Array.isArray(courses) ? courses : courses?.data || []);
-          }
         } catch {}
+        if (isChainStale(qId)) return;
       }
-      if (courseId && chapterId) {
+
+      if (deptId) {
+        try {
+          const courses: any = await courseApi.getByDepartment(Number(deptId));
+          if (isChainStale(qId)) return;
+          const list = Array.isArray(courses) ? courses : courses?.data || [];
+          setHierarchyCourses(list.length > 0 ? list : await courseApi.getAll().catch(() => []));
+        } catch {
+          const all = await courseApi.getAll().catch(() => []);
+          setHierarchyCourses(Array.isArray(all) ? all : (all as any)?.data || []);
+        }
+      } else {
+        const all = await courseApi.getAll().catch(() => []);
+        setHierarchyCourses(Array.isArray(all) ? all : (all as any)?.data || []);
+      }
+
+      if (courseId) {
         try {
           const chapters: any = await chapterApi.getByCourse(Number(courseId));
           if (isChainStale(qId)) return;
-          setHierarchyChapters(Array.isArray(chapters) ? chapters : chapters?.data || []);
-        } catch {}
+          const list = Array.isArray(chapters) ? chapters : chapters?.data || [];
+          setHierarchyChapters(list.length > 0 ? list : await chapterApi.getAll().catch(() => []));
+        } catch {
+          const all = await chapterApi.getAll().catch(() => []);
+          setHierarchyChapters(Array.isArray(all) ? all : (all as any)?.data || []);
+        }
       }
-      if (chapterId && topicId) {
+
+      if (chapterId) {
         try {
           const topics: any = await topicApi.getByChapter(Number(chapterId));
           if (isChainStale(qId)) return;
@@ -1069,13 +1084,15 @@ export default function ExamQuestionsViewPage() {
           if (list.length > 0) setTopicsList(list);
         } catch {}
       }
-      if (topicId && subTopicId) {
+
+      if (topicId) {
         try {
           const subs: any = await subtopicApi.getByTopic(Number(topicId));
           if (isChainStale(qId)) return;
           setHierarchySubtopics(Array.isArray(subs) ? subs : subs?.data || []);
         } catch {}
       }
+
       if (isChainStale(qId)) return;
       setEditForm((prev) => ({
         ...prev,
@@ -1097,47 +1114,45 @@ export default function ExamQuestionsViewPage() {
     if (topicsList.length === 0) {
       try {
         const t = await topicApi.getAll();
-        setTopicsList(t || []);
+        setTopicsList(Array.isArray(t) ? t : (t as any)?.data || []);
       } catch {}
     }
     try {
       const full = await questionApi.getById(question.id);
       const q = full || question;
       setEditingQuestion(q);
-      // Auto-fill difficulty from student results when the question has no
-      // manual difficulty set yet ("must be calculated").
       const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
       setEditForm({
-        question_type: q.question_type || "",
+        question_type: q.question_type || q.questionType || "",
         difficulty: (q as any).difficulty || (calc ? calc.difficulty : ""),
-        knowledge_domain: (q as any).knowledge_domain || "",
-        bloom_level: (q as any).bloom_level || "",
-        sub_topic_id: (q as any).sub_topic_id || "",
+        knowledge_domain: (q as any).knowledge_domain || (q as any).domain || (q as any).knowledgeDomain || "",
+        bloom_level: (q as any).bloom_level || (q as any).bloomLevel || (q as any).bloom || "",
+        sub_topic_id: (q as any).sub_topic_id || (q as any).subtopic_id || (q as any).subTopicId || "",
         points: q.points || "",
         explanation: q.explanation || "",
-        answer: q.answer || "",
-        topic_id: q.topic_id || "",
-        department_id: (q as any).department_id || "",
-        course_id: (q as any).course_id || "",
-        chapter_id: (q as any).chapter_id || "",
+        answer: q.answer || q.correct_answer || "",
+        topic_id: q.topic_id || q.topicId || q.topic?.id || "",
+        department_id: (q as any).department_id || (q as any).departmentId || q.course?.department_id || "",
+        course_id: (q as any).course_id || (q as any).courseId || q.topic?.chapter?.course_id || "",
+        chapter_id: (q as any).chapter_id || (q as any).chapterId || q.topic?.chapter_id || "",
       });
       resolveQuestionChain(q);
     } catch {
       setEditingQuestion(question);
       const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
       setEditForm({
-        question_type: question.question_type || "",
+        question_type: question.question_type || (question as any).questionType || "",
         difficulty: (question as any).difficulty || (calc ? calc.difficulty : ""),
-        knowledge_domain: (question as any).knowledge_domain || "",
-        bloom_level: (question as any).bloom_level || "",
-        sub_topic_id: (question as any).sub_topic_id || "",
+        knowledge_domain: (question as any).knowledge_domain || (question as any).domain || (question as any).knowledgeDomain || "",
+        bloom_level: (question as any).bloom_level || (question as any).bloomLevel || (question as any).bloom || "",
+        sub_topic_id: (question as any).sub_topic_id || (question as any).subtopic_id || (question as any).subTopicId || "",
         points: (question as any).points || "",
         explanation: question.explanation || "",
-        answer: question.answer || "",
-        topic_id: question.topic_id || "",
-        department_id: (question as any).department_id || "",
-        course_id: (question as any).course_id || "",
-        chapter_id: (question as any).chapter_id || "",
+        answer: question.answer || (question as any).correct_answer || "",
+        topic_id: question.topic_id || (question as any).topicId || (question as any).topic?.id || "",
+        department_id: (question as any).department_id || (question as any).departmentId || (question as any).course?.department_id || "",
+        course_id: (question as any).course_id || (question as any).courseId || (question as any).topic?.chapter?.course_id || "",
+        chapter_id: (question as any).chapter_id || (question as any).chapterId || (question as any).topic?.chapter_id || "",
       });
       resolveQuestionChain(question);
     } finally {

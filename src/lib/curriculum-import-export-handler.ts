@@ -328,6 +328,22 @@ export async function handleCurriculumApi(request: NextRequest): Promise<NextRes
   return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
 }
 
+function handleLocalCurriculumFallback(request: NextRequest, normalizedPath: string): Promise<NextResponse> | NextResponse {
+  if (normalizedPath.includes("/audit")) {
+    return handleCurriculumAudit(request, "", null);
+  }
+  if (normalizedPath.includes("/export")) {
+    return handleCurriculumExport(request, "", null);
+  }
+  if (normalizedPath.includes("/import/validate")) {
+    return handleCurriculumValidate(request, "", null);
+  }
+  if (normalizedPath.includes("/import")) {
+    return handleCurriculumImport(request, "", null);
+  }
+  return handleCurriculumApi(request);
+}
+
 /**
  * Sends a curriculum request to Laravel (/api/curriculum/*) and passes the
  * answer back unchanged. Used whenever CURRICULUM_SOURCE is not "store", so
@@ -342,7 +358,7 @@ export async function forwardCurriculumToBackend(
 ): Promise<NextResponse> {
   const url = curriculumBackendUrl(backendUrl, normalizedPath, request.nextUrl.search);
   if (!url) {
-    return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
+    return handleLocalCurriculumFallback(request, normalizedPath);
   }
 
   const method = request.method.toUpperCase();
@@ -355,27 +371,36 @@ export async function forwardCurriculumToBackend(
   const authHeader = rawAuthHeader || request.headers.get("authorization");
   if (authHeader && authHeader.trim()) headers.Authorization = authHeader;
 
-  let body: string | undefined;
+  let bodyText: string | undefined;
   if (method !== "GET" && method !== "HEAD") {
-    body = await request.text();
-    if (body) headers["Content-Type"] = request.headers.get("content-type") || "application/json";
+    bodyText = await request.text();
+    if (bodyText) headers["Content-Type"] = request.headers.get("content-type") || "application/json";
   }
+
+  const clonedRequest = new NextRequest(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: bodyText,
+  });
 
   let res: Response;
   try {
     res = await fetch(url, {
       method,
       headers,
-      body: body || undefined,
+      body: bodyText || undefined,
       cache: "no-store",
       // Department imports can be large; give them time.
       signal: AbortSignal.timeout(method === "GET" ? 30_000 : 120_000),
     });
   } catch (e: any) {
-    return NextResponse.json(
-      { success: false, error: "Could not reach the backend", message: e?.message || "Backend unreachable" },
-      { status: 502 }
-    );
+    // Backend unreachable — fall back to local curriculum store
+    return handleLocalCurriculumFallback(clonedRequest, normalizedPath);
+  }
+
+  if (res.status === 404 || res.status >= 500) {
+    // Backend doesn't have this curriculum endpoint yet or threw server error — fall back to local curriculum store
+    return handleLocalCurriculumFallback(clonedRequest, normalizedPath);
   }
 
   if (res.status === 204) return new NextResponse(null, { status: 204 });
@@ -385,9 +410,6 @@ export async function forwardCurriculumToBackend(
   try {
     return NextResponse.json(JSON.parse(text), { status: res.status });
   } catch {
-    return NextResponse.json(
-      { success: false, error: "The backend sent a response that is not JSON", status: res.status },
-      { status: res.ok ? 502 : res.status }
-    );
+    return handleLocalCurriculumFallback(clonedRequest, normalizedPath);
   }
 }
