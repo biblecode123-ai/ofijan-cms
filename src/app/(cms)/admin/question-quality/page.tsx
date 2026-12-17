@@ -253,33 +253,25 @@ export default function QuestionQualityPage() {
               <option key={k} value={k}>{v}</option>
             ))}
           </select>
-          <select className={select} disabled={!batchAvailable || !batches.length} value={filters.batch_id ?? ""} onChange={(e) => setFilter({ batch_id: num(e.target.value) })}>
-            {!batchAvailable ? (
-              <option value="">Batch data not available</option>
-            ) : (
-              <>
-                <option value="">All batches</option>
-                {batches.map((b) => (
-                  <option key={b.id} value={b.id}>{b.batch_code}</option>
-                ))}
-              </>
-            )}
-          </select>
-          <select className={select} disabled={!reviewAvailable} value={filters.review_status ?? ""} onChange={(e) => setFilter({ review_status: (e.target.value || undefined) as QuestionReviewItemStatus | undefined })}>
-            {!reviewAvailable ? (
-              <option value="">Review data not available</option>
-            ) : (
-              <>
-                <option value="">Any review status</option>
-                <option value="pending">Waiting for approval</option>
-                <option value="flagged">Flagged</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="skipped">Skipped</option>
-                <option value="invalid">Failed checks</option>
-              </>
-            )}
-          </select>
+          {batchAvailable && (
+            <select className={select} disabled={!batches.length} value={filters.batch_id ?? ""} onChange={(e) => setFilter({ batch_id: num(e.target.value) })}>
+              <option value="">All batches</option>
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>{b.batch_code}</option>
+              ))}
+            </select>
+          )}
+          {reviewAvailable && (
+            <select className={select} value={filters.review_status ?? ""} onChange={(e) => setFilter({ review_status: (e.target.value || undefined) as QuestionReviewItemStatus | undefined })}>
+              <option value="">Any review status</option>
+              <option value="pending">Waiting for approval</option>
+              <option value="flagged">Flagged</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="skipped">Skipped</option>
+              <option value="invalid">Failed checks</option>
+            </select>
+          )}
         </CardContent>
       </Card>
 
@@ -315,15 +307,13 @@ export default function QuestionQualityPage() {
             />
             <StatGroup
               title="Curriculum places"
+              description="Several places, broken places and place review states are not available from the question list."
               onPick={pick}
               active={metric?.key ?? null}
               stats={[
                 { label: "Mapped to a topic", value: s.classification.fully_mapped, of: s.total, metric: "fully_mapped", tone: "good" },
                 { label: "Course or chapter only", value: s.classification.partially_mapped, of: s.total, metric: "partially_mapped", tone: "warn" },
                 { label: "Not mapped", value: s.classification.unmapped, of: s.total, metric: "unmapped", tone: "bad" },
-                { label: "In several places", value: s.classification.multiple_places, of: s.total, metric: "multiple_places" },
-                { label: "Broken places", value: s.classification.invalid_places, metric: "invalid_places", tone: "bad" },
-                { label: "Places waiting for review", value: s.classification.places_awaiting_review, metric: "places_awaiting_review", tone: "warn" },
               ]}
             />
             <StatGroup
@@ -331,39 +321,41 @@ export default function QuestionQualityPage() {
               description={
                 reviewAvailable
                   ? "An answer counts as verified when an admin approved an AI review of the question."
-                  : "AI review data is not available from the question list. Only explanation checks are shown."
+                  : "AI review and answer verification data is not available from the question list. Only explanation checks are shown."
               }
               onPick={pick}
               active={metric?.key ?? null}
               stats={[
-                { label: "Verified answers", value: s.verification.verified_answer, of: s.completeness.answer_needed, metric: reviewAvailable ? "verified_answer" : undefined, tone: "good", unavailable: !reviewAvailable },
-                { label: "Not verified yet", value: s.verification.unverified_answer, of: s.completeness.answer_needed, metric: reviewAvailable ? "unverified_answer" : undefined, unavailable: !reviewAvailable },
-                { label: "Answer may be wrong", value: s.verification.answer_needs_correction, metric: reviewAvailable ? "answer_needs_correction" : undefined, tone: "bad", unavailable: !reviewAvailable },
+                ...(reviewAvailable
+                  ? [
+                      { label: "Verified answers", value: s.verification.verified_answer, of: s.completeness.answer_needed, metric: "verified_answer" as QuestionQualityMetric, tone: "good" as const },
+                      { label: "Not verified yet", value: s.verification.unverified_answer, of: s.completeness.answer_needed, metric: "unverified_answer" as QuestionQualityMetric },
+                      { label: "Answer may be wrong", value: s.verification.answer_needs_correction, metric: "answer_needs_correction" as QuestionQualityMetric, tone: "bad" as const },
+                      { label: "Needs academic review", value: s.verification.needs_academic_review, metric: "needs_academic_review" as QuestionQualityMetric, tone: "warn" as const },
+                    ]
+                  : []),
                 { label: "Full explanation", value: s.verification.complete_explanation, of: s.total, tone: "good" },
                 { label: "Very short explanation", value: s.verification.short_explanation, of: s.total, metric: "short_explanation", tone: "warn" },
-                { label: "Needs academic review", value: s.verification.needs_academic_review, metric: reviewAvailable ? "needs_academic_review" : undefined, tone: "warn", unavailable: !reviewAvailable },
               ]}
             />
-            <StatGroup
-              title="AI processing"
-              description={
-                batchAvailable
-                  ? `${s.workflow.batches.in_review} batch(es) in review, ${s.workflow.batches.completed} completed, ${s.workflow.batches.cancelled} cancelled.`
-                  : "Batch and AI processing data is not available from the question list."
-              }
-              onPick={pick}
-              active={metric?.key ?? null}
-              stats={[
-                { label: "Questions exported", value: s.workflow.exported_questions, unavailable: !batchAvailable },
-                { label: "Questions imported", value: s.workflow.imported_questions, unavailable: !batchAvailable },
-                { label: "Waiting for approval", value: s.workflow.awaiting_approval, metric: batchAvailable ? "review_pending" : undefined, tone: "warn", unavailable: !batchAvailable },
-                { label: "Flagged", value: s.workflow.flagged, metric: batchAvailable ? "review_flagged" : undefined, tone: "warn", unavailable: !batchAvailable },
-                { label: "Approved", value: s.workflow.approved, metric: batchAvailable ? "review_approved" : undefined, tone: "good", unavailable: !batchAvailable },
-                { label: "Rejected", value: s.workflow.rejected, metric: batchAvailable ? "review_rejected" : undefined, unavailable: !batchAvailable },
-                { label: "Skipped", value: s.workflow.skipped, metric: batchAvailable ? "review_skipped" : undefined, unavailable: !batchAvailable },
-                { label: "Failed checks", value: s.workflow.failed_validation, metric: batchAvailable ? "review_invalid" : undefined, tone: "bad", unavailable: !batchAvailable },
-              ]}
-            />
+            {batchAvailable && (
+              <StatGroup
+                title="AI processing"
+                description={`${s.workflow.batches.in_review} batch(es) in review, ${s.workflow.batches.completed} completed, ${s.workflow.batches.cancelled} cancelled.`}
+                onPick={pick}
+                active={metric?.key ?? null}
+                stats={[
+                  { label: "Questions exported", value: s.workflow.exported_questions },
+                  { label: "Questions imported", value: s.workflow.imported_questions },
+                  { label: "Waiting for approval", value: s.workflow.awaiting_approval, metric: "review_pending", tone: "warn" },
+                  { label: "Flagged", value: s.workflow.flagged, metric: "review_flagged", tone: "warn" },
+                  { label: "Approved", value: s.workflow.approved, metric: "review_approved", tone: "good" },
+                  { label: "Rejected", value: s.workflow.rejected, metric: "review_rejected" },
+                  { label: "Skipped", value: s.workflow.skipped, metric: "review_skipped" },
+                  { label: "Failed checks", value: s.workflow.failed_validation, metric: "review_invalid", tone: "bad" },
+                ]}
+              />
+            )}
           </div>
 
           {metric && (
@@ -416,7 +408,7 @@ export default function QuestionQualityPage() {
                       <th className="py-2 pr-3">Mapped to topic</th>
                       <th className="py-2 pr-3">Missing answer</th>
                       <th className="py-2 pr-3">Missing explanation</th>
-                      <th className="py-2 pr-3">Needs review</th>
+                      {reviewAvailable && <th className="py-2 pr-3">Needs review</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -435,7 +427,7 @@ export default function QuestionQualityPage() {
                         <td className="py-1.5 pr-3">{pct(c.fully_mapped, c.total)}%</td>
                         <td className="py-1.5 pr-3">{c.missing_answer.toLocaleString()}</td>
                         <td className="py-1.5 pr-3">{c.missing_explanation.toLocaleString()}</td>
-                        <td className="py-1.5 pr-3">{reviewAvailable ? c.needs_academic_review.toLocaleString() : "—"}</td>
+                        {reviewAvailable && <td className="py-1.5 pr-3">{c.needs_academic_review.toLocaleString()}</td>}
                       </tr>
                     ))}
                   </tbody>
