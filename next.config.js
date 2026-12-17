@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Generate a self-contained Node.js deployment package for cPanel.
+  output: 'standalone',
   reactStrictMode: true,
   output: 'standalone',
   
@@ -57,7 +59,7 @@ const nextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'ofijan.barakaagroplc.com',
+        hostname: '2019api.ofijan.com',
       },
       {
         protocol: 'https',

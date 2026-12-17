@@ -15,7 +15,7 @@ async function fetchApi<T>(
 ): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const API_URL = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
-    'https://ofijan.barakaagroplc.com/api/v1'; // Default to production backend
+    'https://2019api.ofijan.com/api/v1'; // Default to production backend
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
