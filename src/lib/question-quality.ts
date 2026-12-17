@@ -536,7 +536,14 @@ export async function handleQuestionQualityStatistics(backendUrl: string, authHe
   try {
     const state = await getSnapshotForRequest(backendUrl, authHeader);
     const stats = computeStatistics(state.snapshot?.rows || []);
-    return Response.json({ success: true, data: stats, partial: !state.complete, progress: state.progress });
+    const partial = !state.complete;
+    // fetchApi unwraps `data` for this endpoint, so keep partial/progress inside it.
+    return Response.json({
+      success: true,
+      data: { ...stats, partial, progress: state.progress },
+      partial,
+      progress: state.progress,
+    });
   } catch (e: any) {
     const status = e?.status === 401 || e?.status === 403 ? e.status : 502;
     return Response.json({ success: false, message: e?.message || "Failed to compute question quality statistics" }, { status });
@@ -786,7 +793,6 @@ export async function handleQuestionQualityDashboardSummary(request: Request, ba
         fully_mapped: "Questions placed on a topic.",
         partially_mapped: "Questions with a course or chapter but no topic.",
         unmapped: "Questions with no course, chapter or topic.",
-        unverified_answer: "Answers not yet checked by an admin AI review. Review data is not available from the question list, so all answers show as not verified.",
       },
     };
 
