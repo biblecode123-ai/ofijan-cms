@@ -19,18 +19,63 @@ interface CleanQuestion {
   id?: number;
   question_text: string;
   explanation?: string;
+  answer?: string | null;
   points?: number;
   difficulty?: string;
-  bloom_level?: string;
+  bloom_level?: string | null;
+  knowledge_domain?: string | null;
   question_type?: string;
   topic_id?: number | null;
   topic_name?: string;
   course_id?: number | null;
   chapter_id?: number | null;
-  subtopic_id?: number | null;
+  sub_topic_id?: number | null;
   order_number?: number;
   image_url?: string | null;
   options: CleanOption[];
+}
+
+function toId(value: any): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function firstText(...values: any[]): string | null {
+  for (const v of values) {
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  }
+  return null;
+}
+
+const BACKEND_BLOOM_LEVELS = ["remember", "understand", "apply", "analyze", "evaluate", "create"];
+const BACKEND_DOMAINS = ["cognitive", "affective", "psychomotor"];
+
+/**
+ * Metadata fields accepted by POST/PUT /questions. Mirrors the fields the
+ * "Edit Question Metadata" dialog saves, so imported questions keep their
+ * curriculum placement, knowledge domain, Bloom level and answer key.
+ */
+function questionMetadataPayload(q: CleanQuestion): Record<string, any> {
+  const payload: Record<string, any> = {
+    difficulty: q.difficulty || "medium",
+    question_type: q.question_type || "multiple_choice",
+  };
+  if (q.knowledge_domain) {
+    payload.knowledge_domain = q.knowledge_domain;
+    const lowerDomain = q.knowledge_domain.toLowerCase();
+    if (BACKEND_DOMAINS.includes(lowerDomain)) payload.domain = lowerDomain;
+  }
+  const lowerBloom = (q.bloom_level || "").toLowerCase();
+  if (lowerBloom && BACKEND_BLOOM_LEVELS.includes(lowerBloom)) payload.bloom_level = lowerBloom;
+  if (q.course_id) payload.course_id = q.course_id;
+  if (q.chapter_id) payload.chapter_id = q.chapter_id;
+  if (q.topic_id) payload.topic_id = q.topic_id;
+  if (q.sub_topic_id) payload.sub_topic_id = q.sub_topic_id;
+  if (q.answer) payload.answer = q.answer;
+  if (q.order_number) payload.order_number = q.order_number;
+  return payload;
 }
 
 interface CleanExam {
@@ -88,20 +133,22 @@ function normalizeQuestions(rawQuestions: any[]): CleanQuestion[] {
 
       const rawOpts = q.options || q.question_options || [];
       return {
-        id: q.id,
+        id: toId(q.id ?? q.database_id ?? q.external_id) || undefined,
         question_text: text,
         explanation: q.explanation || "",
+        answer: firstText(q.answer, q.correct_answer, q.correctAnswer),
         points: Number(item.points || q.points) || 1,
         difficulty: q.difficulty || "medium",
-        bloom_level: q.bloom_level || q.bloom_taxonomy,
+        bloom_level: firstText(q.bloom_level, q.bloom_taxonomy, q.bloomLevel, q.bloom),
+        knowledge_domain: firstText(q.knowledge_domain, q.domain, q.knowledgeDomain),
         question_type: q.question_type || (rawOpts.length > 0 ? "multiple_choice" : "open"),
-        topic_id: q.topic_id || null,
-        topic_name: q.topic?.name || q.topic_name,
-        course_id: q.course_id || null,
-        chapter_id: q.chapter_id || null,
-        subtopic_id: q.subtopic_id || null,
+        topic_id: toId(q.topic_id ?? q.topic?.id ?? q.topicId),
+        topic_name: q.topic?.name || q.topic?.topic_name || q.topic_name,
+        course_id: toId(q.course_id ?? q.course?.id ?? q.courseId),
+        chapter_id: toId(q.chapter_id ?? q.chapter?.id ?? q.chapterId),
+        sub_topic_id: toId(q.sub_topic_id ?? q.subtopic_id ?? q.subTopicId ?? q.sub_topic?.id ?? q.subtopic?.id),
         order_number: q.order_number || item.order_number || 1,
-        image_url: q.image_url || q.media_url || null,
+        image_url: q.image_url || q.media_url || q.question_image || null,
         options: normalizeOptions(rawOpts),
       };
     })
@@ -478,8 +525,27 @@ export async function handleExamCreateNew(
         examPayload.instructions = examItem.instructions;
       }
 
-      // 1. Try backend atomic create-json endpoint first (DB::transaction with rollback) with a short 3s timeout
-      try {
+      // Normalize once so the atomic payload and the fallback both carry the
+      // same canonical metadata fields (course, chapter, topic, sub-topic,
+      // knowledge domain, Bloom level, answer key).
+      const rawQuestions = examItem.questions || examItem.exam_questions || [];
+      const questions = normalizeQuestions(rawQuestions);
+      const hasMetadataToPreserve = questions.some(
+        (q) =>
+          q.course_id ||
+          q.chapter_id ||
+          q.topic_id ||
+          q.sub_topic_id ||
+          q.knowledge_domain ||
+          q.bloom_level ||
+          q.answer
+      );
+
+      // 1. Try backend atomic create-json endpoint first (DB::transaction with rollback) with a short 3s timeout.
+      // Skip it when questions carry metadata: the atomic endpoint is not
+      // reliable for curriculum/classification fields, while the per-question
+      // path below writes every field the metadata editor writes.
+      if (!hasMetadataToPreserve) try {
         const atomicController = new AbortController();
         const atomicTimer = setTimeout(() => atomicController.abort(), 3000);
 
@@ -489,7 +555,7 @@ export async function handleExamCreateNew(
           signal: atomicController.signal,
           body: JSON.stringify({
             exam: examItem,
-            questions: examItem.questions || examItem.exam_questions || [],
+            questions,
             config: {
               ...config,
               exam_title: examTitle,
@@ -552,8 +618,6 @@ export async function handleExamCreateNew(
       }
 
       // 2. Create and attach questions in concurrent batches of 5 for speed
-      const rawQuestions = examItem.questions || examItem.exam_questions || [];
-      const questions = normalizeQuestions(rawQuestions);
       const createdQIds: number[] = [];
       const BATCH_SIZE = 5;
 
@@ -569,14 +633,13 @@ export async function handleExamCreateNew(
                 question_text: q.question_text,
                 explanation: q.explanation || "",
                 points: qPoints,
-                difficulty: q.difficulty || "medium",
-                question_type: q.question_type || "multiple_choice",
+                ...questionMetadataPayload(q),
                 options: q.options.map((o) => ({
                   option_text: o.option_text,
                   is_correct: o.is_correct ? 1 : 0,
                 })),
               };
-              if (q.topic_id) qPayload.topic_id = q.topic_id;
+              if (q.image_url) qPayload.question_image = q.image_url;
 
               const qRes = await fetch(`${baseApi}/api/v1/questions`, {
                 method: "POST",
@@ -591,6 +654,9 @@ export async function handleExamCreateNew(
                   createdQIds.push(createdQ.id);
                   totalQuestionsCreated++;
                 }
+              } else {
+                const errBody = await qRes.text().catch(() => "");
+                console.warn(`[API Create New] Question create failed (${qRes.status}):`, errBody.slice(0, 300));
               }
             } catch (qErr: any) {
               console.warn("[API Create New] Failed to create question:", qErr.message);
@@ -738,7 +804,7 @@ export async function handleExamApplyUpdate(
                 question_text: q.question_text,
                 explanation: q.explanation,
                 points: q.points,
-                difficulty: q.difficulty,
+                ...questionMetadataPayload(q),
                 options: q.options.map((o) => ({
                   id: o.id,
                   option_text: o.option_text,
@@ -1281,13 +1347,12 @@ export async function handleDepartmentExamApply(
             question_text: q.question_text,
             explanation: q.explanation || "",
             points: q.points || 1,
-            difficulty: q.difficulty || "medium",
-            question_type: q.question_type || "multiple_choice",
             department_id: targetDeptId,
+            ...questionMetadataPayload(q),
             course_id: q.course_id ?? undefined,
             chapter_id: q.chapter_id ?? undefined,
             topic_id: q.topic_id ?? undefined,
-            subtopic_id: q.subtopic_id ?? undefined,
+            sub_topic_id: q.sub_topic_id ?? undefined,
             options: q.options.map((o) => ({
               id: o.id,
               option_text: o.option_text,

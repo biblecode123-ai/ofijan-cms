@@ -30,14 +30,22 @@ describe("Exams Import/Export API Endpoints", () => {
   describe("GET /api/v1/admin/exams/export", () => {
     it("exports exam and its questions successfully (status 200)", async () => {
       fetchMock.mockImplementation(async (url: string) => {
-        if (url.includes("/api/v1/exams/10861/questions")) {
+        if (url.includes("/api/v1/admin/exams/export")) {
           return createMockResponse(200, {
-            data: {
-              exam_questions: [
-                {
-                  id: 1,
-                  points: 2,
-                  question: {
+            schema_version: "1.0",
+            total_exams: 1,
+            exams: [
+              {
+                id: 10861,
+                exam_title: "Software Engineering Model Exit Exam",
+                category_id: 5,
+                department_id: 844,
+                total_time: 180,
+                passing_percentage: 50,
+                audience: "public",
+                is_active: 1,
+                questions: [
+                  {
                     id: 501,
                     question_text: "What is an architectural pattern in software engineering?",
                     explanation: "An architectural pattern is a general, reusable solution.",
@@ -49,23 +57,9 @@ describe("Exams Import/Export API Endpoints", () => {
                       { id: 1002, option_text: "Random loop", is_correct: 0 },
                     ],
                   },
-                },
-              ],
-            },
-          });
-        }
-        if (url.includes("/api/v1/exams/10861")) {
-          return createMockResponse(200, {
-            data: {
-              id: 10861,
-              exam_title: "Software Engineering Model Exit Exam",
-              category_id: 5,
-              department_id: 844,
-              total_time: 180,
-              passing_percentage: 50,
-              audience: "public",
-              is_active: 1,
-            },
+                ],
+              },
+            ],
           });
         }
         return createMockResponse(404, { message: "Not found" });
@@ -85,6 +79,10 @@ describe("Exams Import/Export API Endpoints", () => {
       const res = await GET(req, { params });
 
       expect(res.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/admin/exams/export?exam_ids%5B%5D=10861"),
+        expect.objectContaining({ method: "GET" })
+      );
       const json = await res.json();
       expect(json.version).toBe("1.0");
       expect(json.total_exams).toBe(1);
