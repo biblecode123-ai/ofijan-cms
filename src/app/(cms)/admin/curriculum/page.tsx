@@ -529,14 +529,10 @@ export default function CurriculumPage() {
     return () => { cancelled = true; };
   }, []);
 
-  // Backfill course counts for departments at the root level when the list
-  // response doesn't include a count field. Page through the course list — a
-  // single capped fetch would silently undercount past the page size — and only
-  // publish totals once every page has arrived.
+  // Backfill course counts for departments at the root level.
+  // Always fetch and aggregate course counts so "No courses" and counts are accurate.
   useEffect(() => {
     if (level !== "department" || items.length === 0) return;
-    const needsCounts = items.some((d: any) => d.courses_count == null && d.total_courses == null);
-    if (!needsCounts) return;
     if (deptCountsFetchedRef.current.has(DEPT_COUNTS_LOADED)) return;
     deptCountsFetchedRef.current.add(DEPT_COUNTS_LOADED);
 
@@ -759,7 +755,7 @@ export default function CurriculumPage() {
   const sortedItems = useMemo(() => {
     if (level !== "department") return items;
     const hasCourses = (d: any) => {
-      const c = d.courses_count ?? d.total_courses ?? deptCourseCounts[d.id];
+      const c = deptCourseCounts[d.id] ?? d.courses_count ?? d.total_courses;
       return typeof c === "number" && c > 0;
     };
     return [...items].sort((a: any, b: any) => {
@@ -886,7 +882,7 @@ export default function CurriculumPage() {
 
     switch (level) {
       case "department": {
-        const knownCount = item.courses_count ?? item.total_courses ?? deptCourseCounts[item.id];
+        const knownCount = deptCourseCounts[item.id] ?? item.courses_count ?? item.total_courses;
         const hasKnownCount = typeof knownCount === "number";
         const desc = item.description || item.department_description || "Academic department";
         return (
@@ -1273,8 +1269,8 @@ export default function CurriculumPage() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
                 {[
                   { label: "Departments", value: filteredItems.length, icon: Building2, color: "text-violet-600", bg: "bg-violet-50" },
-                  { label: "With courses", value: filteredItems.filter((d: any) => (d.courses_count ?? d.total_courses ?? deptCourseCounts[d.id]) > 0).length, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
-                  { label: "Total courses", value: Object.values(deptCourseCounts).reduce((a, b) => a + b, 0), icon: Layers, color: "text-emerald-600", bg: "bg-emerald-50" },
+                  { label: "With courses", value: filteredItems.filter((d: any) => (deptCourseCounts[d.id] ?? d.courses_count ?? d.total_courses) > 0).length, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
+                  { label: "Total courses", value: Object.keys(deptCourseCounts).length > 0 ? Object.values(deptCourseCounts).reduce((a, b) => a + b, 0) : filteredItems.reduce((acc, d) => acc + (d.courses_count ?? d.total_courses ?? 0), 0), icon: Layers, color: "text-emerald-600", bg: "bg-emerald-50" },
                   { label: "Exam categories", value: examCategories.length, icon: Tag, color: "text-amber-600", bg: "bg-amber-50" },
                 ].map((s) => (
                   <div key={s.label} className="cms-kpi p-4 flex items-center gap-3">

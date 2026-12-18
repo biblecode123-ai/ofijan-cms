@@ -472,7 +472,7 @@ async function analyzeMappingFile(
   authHeader: string | null
 ): Promise<MappingAnalysis> {
   const fileErrors: string[] = [];
-  const fileDept = doc?.department_id ?? doc?.department?.id;
+  const fileDept = doc?.department_id ?? doc?.department?.id ?? doc?.data?.department_id ?? doc?.data?.department?.id;
   if (fileDept !== null && fileDept !== undefined && Number(fileDept) !== departmentId) {
     fileErrors.push(`This file is for department ${Number(fileDept)}, not department ${departmentId}.`);
   }
@@ -481,6 +481,74 @@ async function analyzeMappingFile(
   if (Array.isArray(doc)) questionsInput = doc;
   else if (Array.isArray(doc?.questions)) questionsInput = doc.questions;
   else if (Array.isArray(doc?.mappings)) questionsInput = doc.mappings;
+  else if (Array.isArray(doc?.items)) questionsInput = doc.items;
+  else if (Array.isArray(doc?.data)) questionsInput = doc.data;
+  else if (Array.isArray(doc?.data?.questions)) questionsInput = doc.data.questions;
+  else if (Array.isArray(doc?.data?.items)) questionsInput = doc.data.items;
+  else if (Array.isArray(doc?.rows)) questionsInput = doc.rows;
+  else if (Array.isArray(doc?.exam_questions)) questionsInput = doc.exam_questions;
+  else if (Array.isArray(doc?.exams)) {
+    questionsInput = doc.exams.flatMap((ex: any) => (Array.isArray(ex?.questions) ? ex.questions : []));
+  }
+  else if (Array.isArray(doc?.data?.exams)) {
+    questionsInput = doc.data.exams.flatMap((ex: any) => (Array.isArray(ex?.questions) ? ex.questions : []));
+  }
+  else if (Array.isArray(doc?.curriculum)) {
+    questionsInput = doc.curriculum.flatMap((course: any) =>
+      (course?.chapters ?? []).flatMap((chapter: any) =>
+        (chapter?.topics ?? []).flatMap((topic: any) =>
+          (topic?.subtopics?.length ? topic.subtopics : [topic]).flatMap((sub: any) =>
+            Array.isArray(sub?.questions) ? sub.questions : []
+          )
+        )
+      )
+    );
+    if (!questionsInput || questionsInput.length === 0) {
+      questionsInput = doc.curriculum.flatMap((course: any) => [
+        ...(Array.isArray(course?.questions) ? course.questions : []),
+        ...(course?.chapters ?? []).flatMap((chapter: any) => [
+          ...(Array.isArray(chapter?.questions) ? chapter.questions : []),
+          ...(chapter?.topics ?? []).flatMap((topic: any) => [
+            ...(Array.isArray(topic?.questions) ? topic.questions : []),
+            ...(topic?.subtopics ?? []).flatMap((sub: any) => (Array.isArray(sub?.questions) ? sub.questions : [])),
+          ]),
+        ]),
+      ]);
+    }
+  }
+  else if (Array.isArray(doc?.data?.curriculum)) {
+    questionsInput = doc.data.curriculum.flatMap((course: any) =>
+      (course?.chapters ?? []).flatMap((chapter: any) =>
+        (chapter?.topics ?? []).flatMap((topic: any) =>
+          (topic?.subtopics?.length ? topic.subtopics : [topic]).flatMap((sub: any) =>
+            Array.isArray(sub?.questions) ? sub.questions : []
+          )
+        )
+      )
+    );
+  }
+  else if (Array.isArray(doc?.courses)) {
+    questionsInput = doc.courses.flatMap((course: any) =>
+      (course?.chapters ?? []).flatMap((chapter: any) =>
+        (chapter?.topics ?? []).flatMap((topic: any) =>
+          (topic?.subtopics?.length ? topic.subtopics : [topic]).flatMap((sub: any) =>
+            Array.isArray(sub?.questions) ? sub.questions : []
+          )
+        )
+      )
+    );
+  }
+  else if (Array.isArray(doc?.data?.courses)) {
+    questionsInput = doc.data.courses.flatMap((course: any) =>
+      (course?.chapters ?? []).flatMap((chapter: any) =>
+        (chapter?.topics ?? []).flatMap((topic: any) =>
+          (topic?.subtopics?.length ? topic.subtopics : [topic]).flatMap((sub: any) =>
+            Array.isArray(sub?.questions) ? sub.questions : []
+          )
+        )
+      )
+    );
+  }
   else fileErrors.push("The file has no questions array.");
 
   const emptyReport = (errors: string[]): MappingAnalysis => ({
