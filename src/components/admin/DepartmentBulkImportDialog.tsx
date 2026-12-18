@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { FileUp, FileJson, ListTree, RefreshCw, BookOpenCheck, GitBranch } from "lucide-react";
+import { FileUp, FileJson, ListTree, RefreshCw } from "lucide-react";
 import { DepartmentExamImportDialog } from "@/components/admin/DepartmentExamImportDialog";
 import { DepartmentQuestionImportDialog } from "@/components/admin/DepartmentQuestionImportDialog";
 import { DepartmentCurriculumMappingDialog } from "@/components/admin/DepartmentCurriculumMappingDialog";
