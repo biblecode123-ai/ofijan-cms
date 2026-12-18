@@ -10,6 +10,7 @@ export type StandaloneQuiz = {
   duration_seconds?: number | null;
   questions_count?: number;
   attempts_count?: number;
+  xp_reward?: number;
 };
 
 export const standaloneQuizApi = {
