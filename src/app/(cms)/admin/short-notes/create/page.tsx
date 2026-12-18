@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getToken, shortNoteApi, chapterApi, courseApi, topicApi, subtopicApi } from "@/lib/api";
+import { getToken, shortNoteApi, chapterApi, courseApi, topicApi, subtopicApi, departmentApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,7 +93,7 @@ export default function CreateShortNotePage() {
   const loadDepartments = async () => {
     try {
       setPageLoading(true);
-      const res = await proxyGet("/api/departments");
+      const res = await departmentApi.getAll();
       setDepartments(extractArray(res));
     } catch (err: any) {
       toast.error(err?.message || "Failed to load departments");
@@ -287,21 +287,22 @@ export default function CreateShortNotePage() {
   const subtopicName = subTopics.find(s => s.id.toString() === selectedSubTopicId)?.name;
 
   return (
-    <div className="sn-surface min-h-screen">
-      <div className="max-w-6xl mx-auto px-6 py-8 pb-16">
+    <div className="pb-12">
+      <div className="mx-auto max-w-6xl">
         {/* Page Header */}
-        <div className="sn-page-header">
+        <div className="flex items-center gap-3 border-b border-[#E0E1DA] pb-5">
           <button
             type="button"
             onClick={() => router.push("/admin/short-notes")}
-            className="w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D9DBD2] bg-white text-[#4B4A56] transition-colors hover:border-[#1B1A22] hover:text-[#1B1A22]"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-4 w-4" />
           </button>
           <div>
-            <h1 className="sn-page-title">Create Short Note</h1>
-            <p className="sn-page-subtitle">
-              Link study materials to your curriculum hierarchy.
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Study management</p>
+            <h1 className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.025em] text-[#1B1A22]">Create short note</h1>
+            <p className="mt-2 text-sm text-[#6E6D78]">
+              Link study material to the curriculum tree.
             </p>
           </div>
         </div>
@@ -311,12 +312,12 @@ export default function CreateShortNotePage() {
             {/* Left: Form */}
             <div className="space-y-6">
               {/* ── Curriculum Location ─────────────────────────────────────── */}
-              <div className="sn-card p-6">
+              <div className="cms-panel p-6">
                 <div className="flex items-start gap-3 mb-5">
-                  <div className="sn-accent-bar h-5 mt-0.5" />
+                  <div className="mt-1 h-5 w-[3px] rounded-full bg-[#D99A1E]" />
                   <div>
-                    <h2 className="text-base font-semibold text-slate-800">Curriculum Location</h2>
-                    <p className="text-sm text-slate-500 mt-0.5">Where this note lives in the hierarchy.</p>
+                    <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-[#1B1A22]">Curriculum location</h2>
+                    <p className="mt-0.5 text-sm text-[#6E6D78]">Where this note lives in the hierarchy.</p>
                   </div>
                 </div>
                 <div className="space-y-4 ml-4">
@@ -451,12 +452,12 @@ export default function CreateShortNotePage() {
               </div>
 
               {/* ── Note Details ────────────────────────────────────────────── */}
-              <div className="sn-card p-6">
+              <div className="cms-panel p-6">
                 <div className="flex items-start gap-3 mb-5">
-                  <div className="sn-accent-bar h-5 mt-0.5" />
+                  <div className="mt-1 h-5 w-[3px] rounded-full bg-[#D99A1E]" />
                   <div>
-                    <h2 className="text-base font-semibold text-slate-800">Note Details</h2>
-                    <p className="text-sm text-slate-500 mt-0.5">Basic information about this note.</p>
+                    <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-[#1B1A22]">Note details</h2>
+                    <p className="mt-0.5 text-sm text-[#6E6D78]">Basic information about this note.</p>
                   </div>
                 </div>
                 <div className="space-y-4 ml-4">
@@ -499,14 +500,14 @@ export default function CreateShortNotePage() {
               {/* ── Actions ─────────────────────────────────────────────────── */}
               <div className="flex items-center justify-end gap-3 pt-2">
 
-                <button type="button" className="sn-btn-ghost" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
+                <button type="button" className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D9DBD2] bg-white px-4 text-sm font-medium text-[#1B1A22] transition-colors hover:border-[#1B1A22]" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
                   Cancel
                 </button>
-                <button type="submit" className="sn-btn-primary" disabled={isSubmitting}>
+                <button type="submit" className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#594fb6] px-4 text-sm font-medium text-white transition-colors hover:bg-[#4a41a0] disabled:opacity-50" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <><Loader2 className="h-4 w-4 animate-spin" />Creating...</>
                   ) : (
-                    <><Check className="h-4 w-4" />Create Short Note</>
+                    <><Check className="h-4 w-4" />Create short note</>
                   )}
                 </button>
               </div>

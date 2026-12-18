@@ -34,6 +34,7 @@ import {
   handleQuestionQualityDashboardQuestions,
 } from "@/lib/question-quality";
 import { handleQuestionReviewRequest } from "@/lib/question-review-store";
+import { handleQuestionMappingRequest } from "@/lib/question-mapping-handler";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
 // The resolver ignores localhost URLs when running on Vercel to prevent 502 errors.
@@ -166,6 +167,8 @@ const ADMIN_ALLOWLIST = [
   '/admin/feedbacks',
   // Question reports students send from exams (Admin > Exam feedback).
   '/admin/question-feedback',
+  '/admin/live',
+  '/standalone-quiz/live',
 ];
 
   // /admin/telegram sub-path handlers. These are opinionated JSON endpoints
@@ -1666,6 +1669,12 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   if (normalizedPath.startsWith("/admin/question-review") || fullPath.startsWith("/admin/question-review")) {
     const reviewResponse = await handleQuestionReviewRequest(request, backendUrl, authHeader, normalizedPath);
     if (reviewResponse) return reviewResponse;
+  }
+
+  // ── Admin question mapping (local store; no backend routes) ──────────────
+  if (normalizedPath.startsWith("/admin/question-mapping") || fullPath.startsWith("/admin/question-mapping")) {
+    const mappingResponse = await handleQuestionMappingRequest(request, backendUrl, authHeader, normalizedPath);
+    if (mappingResponse) return mappingResponse;
   }
 
   // ── Admin question quality dashboard (computed locally; no backend route) ──

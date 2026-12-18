@@ -113,50 +113,49 @@ const settingsSections = [
 
 export default function AdminSettingsPage() {
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <div className="p-2.5 bg-primary/10 rounded-2xl">
-            <Settings className="h-6 w-6 text-primary" />
-          </div>
+    <div className="mx-auto max-w-[1480px] space-y-6 pb-12">
+      {/* Masthead */}
+      <header className="cms-hero px-6 py-7 sm:px-8">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#D99A1E]">
+          Workspace
+        </p>
+        <div className="mt-2 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-              Admin Settings
+            <h1 className="font-display text-3xl font-semibold tracking-[-0.03em] text-[#F7F6F1] sm:text-[34px]">
+              Settings
             </h1>
-            <p className="text-slate-500 mt-0.5">
-              Configure and manage your platform settings
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/55">
+              Control access, exams, payments, AI tools, and the platform look from one place.
             </p>
           </div>
+          <span className="font-mono text-[11px] text-white/50">
+            {settingsSections.length} sections
+          </span>
         </div>
-      </div>
+      </header>
 
       {/* Settings Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {settingsSections.map((section) => {
           const Icon = section.icon;
           return (
-            <Link key={section.id} href={section.href}>
-              <Card className="group border border-slate-200 hover:border-primary/30 hover:shadow-lg transition-all duration-300 cursor-pointer rounded-2xl overflow-hidden">
-                <CardContent className="p-6 flex items-start gap-4">
-                  <div
-                    className={`p-3 rounded-xl ${section.bg} group-hover:scale-110 transition-transform duration-300`}
-                  >
-                    <Icon className={`h-5 w-5 ${section.color}`} />
+            <Link key={section.id} href={section.href} className="group">
+              <div className="cms-kpi flex h-full items-start gap-4 p-5 transition-colors group-hover:border-[#BFC2B7]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#14122B] text-[#D99A1E]">
+                  <Icon className="h-[18px] w-[18px]" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-[#1B1A22]">
+                      {section.title}
+                    </h3>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#C9CBC1] transition-colors group-hover:text-[#594fb6]" />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-bold text-slate-900 group-hover:text-primary transition-colors">
-                        {section.title}
-                      </h3>
-                      <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-primary group-hover:translate-x-1 transition-all" />
-                    </div>
-                    <p className="text-sm text-slate-500 mt-1 line-clamp-2">
-                      {section.description}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
+                  <p className="mt-1 text-sm leading-relaxed text-[#6E6D78]">
+                    {section.description}
+                  </p>
+                </div>
+              </div>
             </Link>
           );
         })}

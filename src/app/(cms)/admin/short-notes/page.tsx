@@ -534,41 +534,43 @@ export default function AdminShortNotesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Bookmark className="h-6 w-6 text-amber-500" />
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Study management</p>
+          <h1 className="mt-1 flex items-center gap-2.5 font-display text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">
             Short Notes
           </h1>
-          <p className="text-slate-500">Browse by department and course, or manage all notes in a flat list.</p>
+          <p className="mt-2 text-sm text-[#6E6D78]">Browse by department and course, or manage every note in one list.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-slate-200 overflow-hidden">
-            <Button
-              variant={viewMode === "browse" ? "default" : "ghost"}
-              size="sm"
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[#D9DBD2] bg-white p-0.5">
+            <button
+              type="button"
               onClick={() => setViewMode("browse")}
-              className="rounded-none border-0"
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                viewMode === "browse" ? "bg-[#14122B] text-white" : "text-[#6E6D78] hover:text-[#1B1A22]"
+              }`}
             >
-              <LayoutGrid className="h-4 w-4 mr-1.5" />
+              <LayoutGrid className="h-3.5 w-3.5" />
               Browse
-            </Button>
-            <Button
-              variant={viewMode === "list" ? "default" : "ghost"}
-              size="sm"
+            </button>
+            <button
+              type="button"
               onClick={() => setViewMode("list")}
-              className="rounded-none border-0"
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                viewMode === "list" ? "bg-[#14122B] text-white" : "text-[#6E6D78] hover:text-[#1B1A22]"
+              }`}
             >
-              <List className="h-4 w-4 mr-1.5" />
-              All Notes
-            </Button>
+              <List className="h-3.5 w-3.5" />
+              All notes
+            </button>
           </div>
           <Button
             onClick={() => router.push("/admin/short-notes/create")}
-            className="bg-amber-500 hover:bg-amber-600 text-white font-semibold shadow-md shadow-amber-500/10"
+            className="bg-[#594fb6] hover:bg-[#4a41a0] text-white font-medium"
           >
-            <Plus className="w-4 h-4 mr-2" />
-            Create Short Note
+            <Plus className="w-4 h-4 mr-1.5" />
+            New short note
           </Button>
         </div>
       </div>

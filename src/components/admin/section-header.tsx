@@ -11,35 +11,31 @@ interface SectionHeaderProps {
 }
 
 export function SectionHeader({
-  icon: Icon,
   title,
   description,
   action,
   className,
-  iconClassName,
 }: SectionHeaderProps) {
   return (
-    <div className={cn("flex items-start justify-between gap-4", className)}>
-      <div className="flex items-center gap-3 min-w-0">
-        {Icon && (
-          <div className={cn("p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 shrink-0", iconClassName)}>
-            <Icon className="h-5 w-5" />
+    <div
+      className={cn(
+        "flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 sm:flex-row sm:items-end sm:justify-between",
+        className
+      )}
+    >
+      <div className="min-w-0">
+        {typeof title === "string" ? (
+          <h1 className="font-display text-[28px] font-semibold leading-[1.1] tracking-[-0.025em] text-[#1B1A22]">
+            {title}
+          </h1>
+        ) : (
+          title
+        )}
+        {description && (
+          <div className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#6E6D78]">
+            {description}
           </div>
         )}
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            {typeof title === "string" ? (
-              <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
-            ) : (
-              title
-            )}
-          </div>
-          {description && (
-            <div className="text-sm text-slate-500 mt-0.5">
-              {typeof description === "string" ? description : description}
-            </div>
-          )}
-        </div>
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

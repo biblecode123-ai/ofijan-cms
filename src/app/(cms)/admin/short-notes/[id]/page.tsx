@@ -130,7 +130,7 @@ export default function ViewShortNotePage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-6 w-6 animate-spin text-[#594fb6]" />
       </div>
     );
   }
@@ -140,57 +140,55 @@ export default function ViewShortNotePage() {
   const topicName = note.topic?.topic_name || note.topic?.name;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-12 animate-in fade-in duration-500">
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
       {/* Header */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-start gap-3 border-b border-[#E0E1DA] pb-5">
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon"
           onClick={() => router.push("/admin/short-notes")}
-          className="rounded-2xl hover:bg-slate-100 shrink-0"
+          className="mt-0.5 shrink-0 bg-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </Button>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Bookmark className="h-6 w-6 text-amber-500 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Short note</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h1 className="flex items-center gap-2 font-display text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[#1B1A22]">
+              <Bookmark className="h-5 w-5 shrink-0 text-[#D99A1E]" />
               {safeRender(note.title)}
             </h1>
             <Badge
               variant={note.is_active === false ? "secondary" : "default"}
-              className={
-                note.is_active === false
-                  ? "text-slate-500"
-                  : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
-              }
+              className={note.is_active === false ? "" : "bg-[#1F6F54] text-white hover:bg-[#1F6F54]"}
             >
               {note.is_active === false ? "Inactive" : "Active"}
             </Badge>
           </div>
           {note.description && (
-            <p className="text-sm text-slate-500 mt-1 line-clamp-2">{safeRender(note.description)}</p>
-          )}
-          {note.content && (
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle>Learning Content</CardTitle>
-                <CardDescription>The lesson content for this Short Note.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ShortNoteContent content={note.content} />
-              </CardContent>
-            </Card>
+            <p className="mt-2 line-clamp-2 text-sm text-[#6E6D78]">{safeRender(note.description)}</p>
           )}
         </div>
         <Button
           onClick={() => router.push(`/admin/short-notes/${id}/edit`)}
-          className="bg-amber-500 hover:bg-amber-600 text-white font-semibold shadow-md shadow-amber-500/10 shrink-0"
+          className="shrink-0"
         >
           <Edit className="h-4 w-4 mr-2" />
           Edit
         </Button>
       </div>
+
+      {note.content && (
+        <Card className="cms-panel">
+          <CardHeader className="border-b border-[#ECEDE7] pb-4">
+            <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Learning content</CardTitle>
+            <CardDescription>The lesson content for this short note.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-5">
+            <ShortNoteContent content={note.content} />
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left column — main info */}
@@ -198,15 +196,15 @@ export default function ViewShortNotePage() {
           {/* Review state, curriculum places and version history */}
           <ShortNoteWorkflowPanel noteId={Number(note.id)} departmentId={note.department_id ?? null} />
           {/* Details card */}
-          <Card className="border-t-4 border-t-amber-500">
-            <CardHeader>
-              <CardTitle>Note Details</CardTitle>
+          <Card className="cms-panel">
+            <CardHeader className="border-b border-[#ECEDE7] pb-4">
+              <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Note details</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-4 pt-5">
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-slate-400 shrink-0" />
-                  <span className="text-slate-500">Level</span>
+                  <Layers className="h-4 w-4 shrink-0 text-[#9A99A3]" />
+                  <span className="text-[#6E6D78]">Level</span>
                   <Badge
                     variant="outline"
                     className={LEVEL_COLORS[note.level] || ""}
@@ -215,9 +213,9 @@ export default function ViewShortNotePage() {
                   </Badge>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
-                  <span className="text-slate-500">Created</span>
-                  <span className="font-medium text-slate-800">
+                  <Calendar className="h-4 w-4 shrink-0 text-[#9A99A3]" />
+                  <span className="text-[#6E6D78]">Created</span>
+                  <span className="font-medium text-[#1B1A22]">
                     {new Date(note.created_at).toLocaleDateString(undefined, {
                       year: "numeric",
                       month: "short",
@@ -226,9 +224,9 @@ export default function ViewShortNotePage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
-                  <span className="text-slate-500">Updated</span>
-                  <span className="font-medium text-slate-800">
+                  <Calendar className="h-4 w-4 shrink-0 text-[#9A99A3]" />
+                  <span className="text-[#6E6D78]">Updated</span>
+                  <span className="font-medium text-[#1B1A22]">
                     {new Date(note.updated_at).toLocaleDateString(undefined, {
                       year: "numeric",
                       month: "short",
@@ -241,24 +239,24 @@ export default function ViewShortNotePage() {
           </Card>
 
           {/* Media / File card */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Attached Media</CardTitle>
+          <Card className="cms-panel">
+            <CardHeader className="border-b border-[#ECEDE7] pb-4">
+              <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Attached media</CardTitle>
               <CardDescription>The primary file or link carried by this note.</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-5">
               {note.file_path || note.material_url ? (
                 <div className="space-y-3">
                   {note.file_path && !note.file_path.endsWith(".link") && (
-                    <div className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-amber-50/50">
+                    <div className="flex items-center gap-3 rounded-lg border border-[#E0E1DA] bg-[#FAFAF8] p-3">
                       <MediaIcon type={note.material_type} />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-900 truncate">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-[#1B1A22]">
                           {note.original_filename || note.file_path}
                         </p>
-                        <p className="text-xs text-slate-500 capitalize">{note.material_type || "File"}</p>
+                        <p className="text-xs capitalize text-[#6E6D78]">{note.material_type || "File"}</p>
                       </div>
-                      <Badge variant="outline" className="text-xs shrink-0">
+                      <Badge variant="outline" className="shrink-0 text-xs">
                         uploaded
                       </Badge>
                     </div>
@@ -267,14 +265,14 @@ export default function ViewShortNotePage() {
                     <Button variant="outline" asChild className="w-full">
                       <a href={note.material_url} target="_blank" rel="noopener noreferrer">
                         <ExternalLink className="h-4 w-4 mr-2" />
-                        Open Material
+                        Open material
                       </a>
                     </Button>
                   )}
                 </div>
               ) : (
-                <div className="text-center py-8 text-slate-400 border-2 border-dashed border-slate-200 rounded-xl">
-                  <FileText className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+                <div className="rounded-lg border border-dashed border-[#D9DBD2] py-8 text-center text-[#6E6D78]">
+                  <FileText className="mx-auto mb-2 h-7 w-7 text-[#C9CBC1]" />
                   <p className="text-sm">No media attached</p>
                 </div>
               )}
@@ -282,29 +280,29 @@ export default function ViewShortNotePage() {
           </Card>
 
           {/* Related Attachments card */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Paperclip className="h-4 w-4 text-slate-500" />
-                Other Resources at This Location
+          <Card className="cms-panel">
+            <CardHeader className="border-b border-[#ECEDE7] pb-4">
+              <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold text-[#1B1A22]">
+                <Paperclip className="h-4 w-4 text-[#594fb6]" />
+                Other resources at this location
               </CardTitle>
               <CardDescription>
                 Other files or links at this curriculum location.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-5">
               {attachments.length > 0 ? (
                 <div className="space-y-3">
                   {attachments.map((att) => (
                     <div
                       key={att.id}
-                      className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-colors"
+                      className="flex items-center gap-3 rounded-lg border border-[#E0E1DA] bg-white p-3 transition-colors hover:bg-[#FAFAF8]"
                     >
                       <div className="shrink-0">
                         <MediaIcon type={att.material_type} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-900 truncate">
+                        <p className="truncate text-sm font-medium text-[#1B1A22]">
                           {att.title || att.original_filename || att.material_url || `Attachment #${att.id}`}
                         </p>
                         <div className="flex items-center gap-2 mt-0.5">
@@ -312,7 +310,7 @@ export default function ViewShortNotePage() {
                             {att.material_type || "other"}
                           </Badge>
                           {att.material_url && (
-                            <span className="text-xs text-slate-400 truncate max-w-[240px]">
+                            <span className="max-w-[240px] truncate text-xs text-[#9A99A3]">
                               {att.material_url}
                             </span>
                           )}
@@ -323,7 +321,7 @@ export default function ViewShortNotePage() {
                           href={att.material_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="shrink-0 text-slate-400 hover:text-amber-500 transition-colors"
+                          className="shrink-0 text-[#9A99A3] transition-colors hover:text-[#594fb6]"
                         >
                           <ExternalLink className="h-4 w-4" />
                         </a>
@@ -332,8 +330,8 @@ export default function ViewShortNotePage() {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-8 text-slate-400 border-2 border-dashed border-slate-200 rounded-xl">
-                  <Paperclip className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+                <div className="rounded-lg border border-dashed border-[#D9DBD2] py-8 text-center text-[#6E6D78]">
+                  <Paperclip className="mx-auto mb-2 h-7 w-7 text-[#C9CBC1]" />
                   <p className="text-sm">No related attachments</p>
                 </div>
               )}
@@ -354,58 +352,58 @@ export default function ViewShortNotePage() {
           />
 
           {/* Quick info card */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm font-semibold text-slate-700">Curriculum Info</CardTitle>
+          <Card className="cms-panel">
+            <CardHeader className="border-b border-[#ECEDE7] pb-4">
+              <CardTitle className="font-display text-base font-semibold text-[#1B1A22]">Curriculum info</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
+            <CardContent className="space-y-3 pt-5 text-sm">
               {note.department && (
                 <div className="flex items-start gap-2">
-                  <GraduationCap className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                  <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-[#9A99A3]" />
                   <div>
-                    <p className="text-xs text-slate-400">Department</p>
-                    <p className="font-medium text-slate-800">{note.department.name}</p>
+                    <p className="text-xs text-[#9A99A3]">Department</p>
+                    <p className="font-medium text-[#1B1A22]">{note.department.name}</p>
                   </div>
                 </div>
               )}
               {note.course && (
                 <div className="flex items-start gap-2">
-                  <BookOpen className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                  <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-[#9A99A3]" />
                   <div>
-                    <p className="text-xs text-slate-400">Course</p>
-                    <p className="font-medium text-slate-800">{note.course.name}</p>
+                    <p className="text-xs text-[#9A99A3]">Course</p>
+                    <p className="font-medium text-[#1B1A22]">{note.course.name}</p>
                   </div>
                 </div>
               )}
               {note.chapter && (
                 <div className="flex items-start gap-2">
-                  <FileText className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#9A99A3]" />
                   <div>
-                    <p className="text-xs text-slate-400">Chapter</p>
-                    <p className="font-medium text-slate-800">{note.chapter.name}</p>
+                    <p className="text-xs text-[#9A99A3]">Chapter</p>
+                    <p className="font-medium text-[#1B1A22]">{note.chapter.name}</p>
                   </div>
                 </div>
               )}
               {note.topic && (
                 <div className="flex items-start gap-2">
-                  <Layers className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                  <Layers className="mt-0.5 h-4 w-4 shrink-0 text-[#9A99A3]" />
                   <div>
-                    <p className="text-xs text-slate-400">Topic</p>
-                    <p className="font-medium text-slate-800">{topicName}</p>
+                    <p className="text-xs text-[#9A99A3]">Topic</p>
+                    <p className="font-medium text-[#1B1A22]">{topicName}</p>
                   </div>
                 </div>
               )}
               {note.subTopic && (
                 <div className="flex items-start gap-2">
-                  <Hash className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                  <Hash className="mt-0.5 h-4 w-4 shrink-0 text-[#9A99A3]" />
                   <div>
-                    <p className="text-xs text-slate-400">Sub Topic</p>
-                    <p className="font-medium text-slate-800">{note.subTopic.name}</p>
+                    <p className="text-xs text-[#9A99A3]">Sub topic</p>
+                    <p className="font-medium text-[#1B1A22]">{note.subTopic.name}</p>
                   </div>
                 </div>
               )}
               {!note.department && !note.course && (
-                <p className="text-slate-400 text-xs italic">No curriculum location assigned.</p>
+                <p className="text-xs italic text-[#9A99A3]">No curriculum location assigned.</p>
               )}
             </CardContent>
           </Card>
@@ -415,16 +413,13 @@ export default function ViewShortNotePage() {
       {/* Bottom action bar */}
       <Separator />
       <div className="flex items-center justify-between">
-        <Button variant="ghost" onClick={() => router.push("/admin/short-notes")}>
+        <Button variant="outline" onClick={() => router.push("/admin/short-notes")} className="bg-white">
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Back to Short Notes
+          Back to short notes
         </Button>
-        <Button
-          onClick={() => router.push(`/admin/short-notes/${id}/edit`)}
-          className="bg-amber-500 hover:bg-amber-600 text-white font-semibold"
-        >
+        <Button onClick={() => router.push(`/admin/short-notes/${id}/edit`)}>
           <Edit className="h-4 w-4 mr-2" />
-          Edit Note
+          Edit note
         </Button>
       </div>
     </div>

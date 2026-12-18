@@ -39,17 +39,17 @@ export default function AdminCreateQuestionPage() {
   }, []);
 
   if (loading) return (
-    <div className="flex h-screen items-center justify-center bg-[#f9fafb]">
+    <div className="flex min-h-[60vh] items-center justify-center">
       <div className="flex flex-col items-center gap-3">
-        <Loader2 className="h-10 w-10 animate-spin text-[#594fb6]" />
-        <p className="text-sm font-medium text-slate-500">Loading...</p>
+        <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
+        <p className="text-sm text-[#6E6D78]">Loading exams...</p>
       </div>
     </div>
   );
 
   if (editorOpen && selectedExamId > 0) {
     return (
-      <div className="min-h-screen bg-[#f9fafb] p-4 sm:p-8">
+      <div>
         <QuestionEditor
           examId={selectedExamId}
           onSuccess={() => {
@@ -62,40 +62,44 @@ export default function AdminCreateQuestionPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f9fafb] p-4 sm:p-8">
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => router.push("/admin/questions")} className="rounded-full">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <h1 className="text-xl font-bold">Add to Question Bank</h1>
-          </div>
+    <div className="mx-auto max-w-2xl space-y-6 pb-12">
+      <div className="flex items-center gap-3 border-b border-[#E0E1DA] pb-5">
+        <Button variant="outline" size="icon" onClick={() => router.push("/admin/questions")} className="bg-white">
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div>
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Question bank</p>
+          <h1 className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.025em] text-[#1B1A22]">
+            Add a question
+          </h1>
+          <p className="mt-2 text-sm text-[#6E6D78]">
+            Pick the exam that should receive this question.
+          </p>
         </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Select Destination Exam</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <select 
-              className="w-full h-10 px-3 border rounded-md"
-              value={selectedExamId} 
-              onChange={e => setSelectedExamId(Number(e.target.value))}
-            >
-              <option value={0}>-- Select an exam --</option>
-              {exams.map(e => <option key={e.id} value={e.id}>{e.exam_title}</option>)}
-            </select>
-            <Button 
-              disabled={selectedExamId === 0} 
-              onClick={() => setEditorOpen(true)}
-              className="w-full"
-            >
-              Open question editor
-            </Button>
-          </CardContent>
-        </Card>
       </div>
+
+      <Card className="cms-panel">
+        <CardHeader className="border-b border-[#E0E1DA] pb-4">
+          <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Destination exam</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4 pt-5">
+          <select 
+            className="h-10 w-full rounded-lg border border-[#D9DBD2] bg-white px-3 text-sm text-[#1B1A22] outline-none focus:border-primary"
+            value={selectedExamId} 
+            onChange={e => setSelectedExamId(Number(e.target.value))}
+          >
+            <option value={0}>Select an exam</option>
+            {exams.map(e => <option key={e.id} value={e.id}>{e.exam_title}</option>)}
+          </select>
+          <Button 
+            disabled={selectedExamId === 0} 
+            onClick={() => setEditorOpen(true)}
+            className="w-full"
+          >
+            Open question editor
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }

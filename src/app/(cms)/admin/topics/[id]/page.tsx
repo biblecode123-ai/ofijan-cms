@@ -216,21 +216,21 @@ export default function TopicDetailPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" onClick={() => router.push("/admin/topics")}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Topics
+      <div className="flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex items-start gap-3">
+          <Button variant="outline" size="icon" onClick={() => router.push("/admin/topics")} className="mt-1 bg-white">
+            <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Topic</p>
+            <h1 className="mt-1 font-display text-[28px] font-semibold leading-none tracking-[-0.025em] text-[#1B1A22]">
               {topic?.topic_name || topic?.name || `Topic #${topicId}`}
             </h1>
-            <p className="text-slate-500">
+            <p className="mt-2 text-sm text-[#6E6D78]">
               {questions.length} questions found
               {topic?.category_id && categories.find(c => c.id === topic.category_id) && (
-                <span className="ml-2">
-                  • Category: {categories.find(c => c.id === topic.category_id)?.category_name || categories.find(c => c.id === topic.category_id)?.name}
+                <span>
+                  {" / "}Category: {categories.find(c => c.id === topic.category_id)?.category_name || categories.find(c => c.id === topic.category_id)?.name}
                 </span>
               )}
             </p>
@@ -239,7 +239,6 @@ export default function TopicDetailPage() {
         
         <div className="flex items-center gap-2">
           <Button 
-            className="bg-[#594fb6] hover:bg-[#4a42a0] text-white shadow-md transition-all hover:scale-105 active:scale-95"
             onClick={handleGenerateExam}
             disabled={generating || questions.length === 0}
           >
@@ -251,12 +250,12 @@ export default function TopicDetailPage() {
             ) : (
               <>
                 <Plus className="h-4 w-4 mr-2" />
-                Generate Exam from Topic
+                Generate exam from topic
               </>
             )}
           </Button>
 
-          <div className="flex items-center gap-2 border border-slate-200 rounded-lg p-1 bg-white">
+          <div className="flex items-center gap-1 rounded-lg border border-[#D9DBD2] bg-white p-1">
             <Button
               variant={viewMode === 'list' ? 'default' : 'ghost'}
               size="sm"
@@ -279,7 +278,7 @@ export default function TopicDetailPage() {
 
       {/* Topic Info Card */}
       {topic && (
-        <Card className="border-0 shadow-sm">
+        <Card className="cms-panel">
           <CardContent className="p-4">
             <div className="flex flex-wrap items-center gap-4">
               {topic.category_id && (
@@ -307,53 +306,35 @@ export default function TopicDetailPage() {
 
       {/* Question Stats Summary */}
       {questions.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <Card className="border-0 shadow-sm">
-            <CardContent className="p-3">
-              <div className="text-xs text-slate-500">Total</div>
-              <div className="text-lg font-bold text-slate-900">{questionStats.total}</div>
-            </CardContent>
-          </Card>
-          <Card className="border-0 shadow-sm">
-            <CardContent className="p-3">
-              <div className="text-xs text-green-600">Approved</div>
-              <div className="text-lg font-bold text-green-700">{questionStats.approved}</div>
-            </CardContent>
-          </Card>
-          <Card className="border-0 shadow-sm">
-            <CardContent className="p-3">
-              <div className="text-xs text-yellow-600">Pending</div>
-              <div className="text-lg font-bold text-yellow-700">{questionStats.pending}</div>
-            </CardContent>
-          </Card>
-          <Card className="border-0 shadow-sm">
-            <CardContent className="p-3">
-              <div className="text-xs text-blue-600">Total Points</div>
-              <div className="text-lg font-bold text-blue-700">{questionStats.totalPoints}</div>
-            </CardContent>
-          </Card>
-          <Card className="border-0 shadow-sm">
-            <CardContent className="p-3">
-              <div className="text-xs text-purple-600">Source Exams</div>
-              <div className="text-lg font-bold text-purple-700">{questionStats.uniqueExams}</div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] md:grid-cols-5">
+          {[
+            { label: "Total", value: questionStats.total, tone: "text-[#594fb6]" },
+            { label: "Approved", value: questionStats.approved, tone: "text-[#1F6F54]" },
+            { label: "Pending", value: questionStats.pending, tone: "text-[#B5832B]" },
+            { label: "Total points", value: questionStats.totalPoints, tone: "text-[#3B6EA5]" },
+            { label: "Source exams", value: questionStats.uniqueExams, tone: "text-[#7A5FA8]" },
+          ].map((s) => (
+            <div key={s.label} className="bg-white px-5 py-4">
+              <p className="text-xs font-medium text-[#6E6D78]">{s.label}</p>
+              <p className={`mt-1 font-display text-[26px] font-semibold leading-none tabular-nums ${s.tone}`}>{s.value}</p>
+            </div>
+          ))}
         </div>
       )}
 
       {/* Category Distribution Summary */}
       {questions.length > 0 && Object.keys(questionStats.categoryDistribution).length > 0 && (
-        <Card className="border-0 shadow-sm bg-slate-50/50 mb-6">
-          <CardHeader className="py-3 px-4 pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-700">
+        <Card className="cms-panel mb-6">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[#1B1A22]">
               <Tag className="h-4 w-4 text-[#594fb6]" />
-              Exam Category Distribution
+              Exam category distribution
             </CardTitle>
           </CardHeader>
-          <CardContent className="px-4 pb-4 pt-1">
+          <CardContent className="pt-0">
             <div className="flex flex-wrap gap-2">
               {Object.entries(questionStats.categoryDistribution).map(([cat, count]) => (
-                <div key={cat} className="flex items-center gap-2 bg-white border border-slate-200 rounded-full px-3 py-1.5 text-xs shadow-sm">
+                <div key={cat} className="flex items-center gap-2 rounded-md border border-[#D9DBD2] bg-white px-3 py-1.5 text-xs">
                   <span className="font-semibold text-slate-700">{cat}</span>
                   <Badge variant="secondary" className="h-4 px-1.5 text-[9px] bg-[#594fb6]/10 text-[#594fb6] border-none font-bold">
                     {count} Qs
@@ -375,30 +356,30 @@ export default function TopicDetailPage() {
           </CardContent>
         </Card>
       ) : viewMode === 'list' ? (
-        <Card className="border-0 shadow-sm">
-          <CardHeader className="bg-white border-b border-slate-50">
-            <CardTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-blue-500" />
+        <Card className="cms-panel overflow-hidden">
+          <CardHeader className="border-b border-[#E0E1DA] pb-4">
+            <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold text-[#1B1A22]">
+              <BookOpen className="h-5 w-5 text-[#594fb6]" />
               Questions ({questions.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50/50">
-                  <tr>
-                    <th className="text-left p-3 font-medium w-12">#</th>
-                    <th className="text-left p-3 font-medium">Question</th>
-                    <th className="text-left p-3 font-medium">Type</th>
-                    <th className="text-left p-3 font-medium">Difficulty</th>
-                    <th className="text-right p-3 font-medium">Points</th>
-                    <th className="text-left p-3 font-medium">Status</th>
-                    <th className="text-left p-3 font-medium">Source Exam</th>
+                <thead className="bg-[#FAFAF8]">
+                  <tr className="border-b border-[#E0E1DA]">
+                    <th className="w-12 p-3 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">#</th>
+                    <th className="p-3 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">Question</th>
+                    <th className="p-3 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">Type</th>
+                    <th className="p-3 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">Difficulty</th>
+                    <th className="p-3 text-right font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">Points</th>
+                    <th className="p-3 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">Status</th>
+                    <th className="p-3 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">Source exam</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#ECEDE7]">
                   {questions.map((q, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/50">
+                    <tr key={idx} className="hover:bg-[#FAFAF8]">
                       <td className="p-3 text-slate-400 font-mono text-xs">{idx + 1}</td>
                       <td className="p-3 font-medium text-slate-900 max-w-md">
                         <div>
@@ -486,7 +467,7 @@ export default function TopicDetailPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {questions.map((q, idx) => (
-            <Card key={idx} className="border-0 shadow-sm hover:shadow-md transition-shadow">
+            <Card key={idx} className="cms-kpi">
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2">

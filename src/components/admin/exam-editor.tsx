@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { fromAddisInputValue, toAddisInputValue } from "@/lib/addis-time";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, examStructureApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, examStructureApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError, fetchApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -199,6 +199,16 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
 
+  // Quiz question picker (individual questions, not topics)
+  const [quizQuestionDialogOpen, setQuizQuestionDialogOpen] = useState(false);
+  const [quizAvailableQuestions, setQuizAvailableQuestions] = useState<any[]>([]);
+  const [quizLoadingQuestions, setQuizLoadingQuestions] = useState(false);
+  const [quizQuestionSearch, setQuizQuestionSearch] = useState("");
+  const [quizPickedQuestions, setQuizPickedQuestions] = useState<any[]>([]);
+  const [quizQuestionPage, setQuizQuestionPage] = useState(1);
+  const [quizQuestionTotalPages, setQuizQuestionTotalPages] = useState(1);
+  const [quizQuestionTotal, setQuizQuestionTotal] = useState(0);
+
   // Exam structure (general instructions, parts/sections, shared material and
   // the question associations) — teacher exams only.
   const [structure, setStructure] = useState<ExamStructure>(createEmptyStructure());
@@ -302,8 +312,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         const exitExamId = exitExamCategory?.id;
 
         const filtered = departmentsData.filter((d: Department) => {
-          if (!d.exam_category_id) return false;
-          const categoryId = Number(d.exam_category_id);
+          const deptCategoryId = (d as any).exam_category_id ?? (d as any).category_id;
+          if (!deptCategoryId) return false;
+          const categoryId = Number(deptCategoryId);
           const isMatch = categoryId === Number(formData.category_id);
           
           if (isRealExamCategoryMeta(selectedCategory) && exitExamId) {
@@ -511,9 +522,14 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     try {
       setLoadingTopics(true);
       const response = await topicApi.getGroupedWithStats();
-      const topicsList = Array.isArray(response) ? response : [];
-      const eligibleTopics = topicsList.filter((t: any) => (t.total_questions || 0) >= 3);
-      setTopics(eligibleTopics);
+      const grouped = response && typeof response === "object" && !Array.isArray(response) ? response : {};
+      const topicsList: any[] = Array.isArray(response)
+        ? response
+        : Object.values(grouped).flatMap((v: any) => (Array.isArray(v) ? v : []));
+      // Backend /topics/grouped does not return total_questions, so do not
+      // filter by it; instead keep all topics and let handleSelectTopic fetch
+      // the actual questions (the dialog warns when fewer than 3 are found).
+      setTopics(topicsList);
     } catch (err) {
       console.error("Failed to fetch topics:", err);
       toast.error("Failed to load topics");
@@ -527,20 +543,76 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     fetchTopics();
   };
 
+  const loadQuizQuestions = async (page: number) => {
+    setQuizLoadingQuestions(true);
+    try {
+      const res = await questionApi.getWithOptions(page, 10);
+      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      setQuizAvailableQuestions(list);
+      const pag = res?.meta?.pagination;
+      setQuizQuestionPage(pag?.current_page ?? page);
+      setQuizQuestionTotalPages(pag?.total_pages ?? 1);
+      setQuizQuestionTotal(pag?.total ?? list.length);
+    } catch {
+      setQuizAvailableQuestions([]);
+    } finally {
+      setQuizLoadingQuestions(false);
+    }
+  };
+
+  const handleOpenQuizQuestionDialog = () => {
+    setQuizQuestionDialogOpen(true);
+    setQuizQuestionSearch("");
+    setQuizQuestionPage(1);
+    loadQuizQuestions(1);
+  };
+
+  const toggleQuizPickedQuestion = (q: any) => {
+    setQuizPickedQuestions((prev) => {
+      const exists = prev.some((p) => (p.id ?? p.question_id) === (q.id ?? q.question_id));
+      if (exists) return prev.filter((p) => (p.id ?? p.question_id) !== (q.id ?? q.question_id));
+      return [...prev, q];
+    });
+  };
+
   const handleSelectTopic = async (topic: any) => {
     try {
       setSelectedTopic(topic);
       setLoading(true);
-      const questions = await topicApi.getQuestions(topic.topic_id || topic.id);
-      const questionsList = questions?.questions || questions?.data || questions || [];
-      setTopicQuestions(questionsList);
+      let questions: any = null;
+      try {
+        questions = await topicApi.getQuestions(topic.topic_id || topic.id);
+      } catch {
+        // Fallback: some backends expose topic questions via the topic detail endpoint.
+        questions = await fetchApi<any>(`/topics/${topic.topic_id || topic.id}`);
+      }
+      const questionsList = questions?.questions || questions?.data?.questions || questions?.data || questions || [];
+      // Topic detail endpoints often return questions without options; enrich
+      // each question with its full record (including options) so the created
+      // exam keeps answer choices.
+      let enriched = questionsList;
+      if (Array.isArray(questionsList) && questionsList.length > 0 && !questionsList[0]?.options) {
+        enriched = await Promise.all(
+          questionsList.map(async (q: any) => {
+            const id = q.id ?? q.question_id;
+            if (!id) return q;
+            try {
+              const full = await fetchApi<any>(`/questions/${id}`);
+              return full?.data || full || q;
+            } catch {
+              return q;
+            }
+          })
+        );
+      }
+      setTopicQuestions(enriched);
       setFormData((prev) => ({
         ...prev,
         exam_title: `${topic.topic_name || topic.name} Exam`,
         category_id: topic.category_id || prev.category_id,
-        description: `Exam created from topic: ${topic.topic_name || topic.name} (${questionsList.length} questions)`,
+        description: `Exam created from topic: ${topic.topic_name || topic.name} (${enriched.length} questions)`,
       }));
-      toast.success(`Selected topic with ${questionsList.length} questions`);
+      toast.success(`Selected topic with ${enriched.length} questions`);
       setIsTopicDialogOpen(false);
     } catch (err) {
       console.error("Failed to fetch topic questions:", err);
@@ -614,8 +686,18 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
     try {
       setLoading(true);
-      const questions = topicQuestions.length > 0
-        ? topicQuestions.map((q: any) => ({
+      const seenQuestionKeys = new Set<string>();
+      const combinedQuestions = [...topicQuestions, ...quizPickedQuestions].filter((q: any) => {
+        const id = q.id ?? q.question_id;
+        const key = id != null
+          ? `id:${id}`
+          : `text:${(q.question_text || "").trim().toLowerCase()}`;
+        if (seenQuestionKeys.has(key)) return false;
+        seenQuestionKeys.add(key);
+        return true;
+      });
+      const questions = combinedQuestions.length > 0
+        ? combinedQuestions.map((q: any) => ({
             question_text: q.question_text,
             question_type: q.question_type || "multiple_choice",
             points: q.points || 1,
@@ -733,52 +815,54 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30">
-      <div className="max-w-7xl mx-auto space-y-6 p-4 md:p-8">
+    <div>
+      <div className="mx-auto max-w-7xl space-y-6">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#E0E1DA] pb-5 md:flex-row md:items-end">
+          <div className="flex items-start gap-3">
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon"
               onClick={() => router.push(`${basePath}/exams`)}
-              className="rounded-2xl hover:bg-slate-100 h-11 w-11"
+              className="mt-0.5 shrink-0 bg-white"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
-              <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
+              <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#D99A1E]">
                 <Layout className="h-3 w-3" />
-                Content Management
+                Content
                 <ChevronRight className="h-3 w-3" />
                 Exams
                 <ChevronRight className="h-3 w-3" />
-                <span className="text-slate-400">{isEditing ? "Edit" : "Create"}</span>
+                <span className="text-[#6E6D78]">{isEditing ? "Edit" : "Create"}</span>
               </div>
-              <h1 className="text-3xl font-extrabold text-slate-900">
-                {isEditing ? "Edit Exam" : "Create New Exam"}
+              <h1 className="mt-1 font-display text-[28px] font-semibold leading-tight tracking-[-0.025em] text-[#1B1A22]">
+                {isQuizCategory(formData.category_id)
+                  ? (isEditing ? "Edit quiz" : "Create new quiz")
+                  : (isEditing ? "Edit exam" : "Create new exam")}
               </h1>
-              <p className="text-slate-500 text-sm mt-1">
-                {isEditing ? "Update the exam configuration below" : "Set up a new exam with all the required details"}
+              <p className="mt-1.5 text-sm text-[#6E6D78]">
+                {isEditing ? "Update the exam configuration below." : "Set up a new exam with all the required details."}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {!isEditing && role !== "teacher" && (
               <Button
                 variant="outline"
                 onClick={handleOpenTopicDialog}
                 disabled={loadingTopics}
-                className="rounded-2xl border-indigo-200 text-indigo-600 hover:bg-indigo-50 font-semibold"
+                className="bg-white"
               >
                 {loadingTopics ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <BookOpen className="h-4 w-4 mr-2" />}
-                Create from Topic
+                Create from topic
               </Button>
             )}
             <Button
               variant="outline"
               onClick={() => router.push(`${basePath}/exams`)}
-              className="rounded-2xl font-semibold"
+              className="bg-white"
             >
               Cancel
             </Button>
@@ -786,42 +870,41 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               type="submit"
               form="exam-editor-form"
               disabled={loading}
-              className="rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-500/25 px-8 font-bold"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-              {isEditing ? "Save Changes" : "Create Exam"}
+              {isEditing ? "Save changes" : "Create exam"}
             </Button>
           </div>
         </div>
 
         {/* Progress Bar */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div className="cms-panel p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-semibold text-slate-600">Form Completion</span>
-            <span className={cn("text-sm font-bold", formProgress === 100 ? "text-emerald-600" : "text-indigo-600")}>
+            <span className="text-sm font-medium text-[#4B4A56]">Form completion</span>
+            <span className={cn("font-mono text-sm font-semibold", formProgress === 100 ? "text-[#1F6F54]" : "text-[#594fb6]")}>
               {formProgress}%
             </span>
           </div>
           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
             <div
-              className={cn("h-full rounded-full transition-all duration-500", formProgress === 100 ? "bg-emerald-500" : "bg-indigo-500")}
+              className={cn("h-full rounded-full transition-all duration-500", formProgress === 100 ? "bg-[#1F6F54]" : "bg-[#594fb6]")}
               style={{ width: `${formProgress}%` }}
             />
           </div>
-          <div className="flex gap-4 mt-3 text-xs text-slate-500">
-            <span className={cn("flex items-center gap-1", formData.exam_title && "text-emerald-600 font-semibold")}>
+          <div className="mt-3 flex flex-wrap gap-4 text-xs text-[#6E6D78]">
+            <span className={cn("flex items-center gap-1", formData.exam_title && "text-[#1F6F54] font-semibold")}>
               {formData.exam_title ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
               Title
             </span>
-            <span className={cn("flex items-center gap-1", formData.category_id && "text-emerald-600 font-semibold")}>
+            <span className={cn("flex items-center gap-1", formData.category_id && "text-[#1F6F54] font-semibold")}>
               {formData.category_id ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
               Category
             </span>
-            <span className={cn("flex items-center gap-1", formData.department_ids && formData.department_ids.length > 0 && "text-emerald-600 font-semibold")}>
+            <span className={cn("flex items-center gap-1", formData.department_ids && formData.department_ids.length > 0 && "text-[#1F6F54] font-semibold")}>
               {formData.department_ids && formData.department_ids.length > 0 ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
               Department
             </span>
-            <span className={cn("flex items-center gap-1", formData.total_time > 0 && "text-emerald-600 font-semibold")}>
+            <span className={cn("flex items-center gap-1", formData.total_time > 0 && "text-[#1F6F54] font-semibold")}>
               {formData.total_time > 0 ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
               Time
             </span>
@@ -830,25 +913,25 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
         {/* Premium/Free Toggle */}
         <div className={cn(
-          "rounded-2xl border p-5 flex items-center justify-between gap-4 transition-all",
+          "cms-panel flex items-center justify-between gap-4 p-5",
           role === "teacher"
-            ? "bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200"
+            ? "bg-[#FAFAF8]"
             : formData.is_premium
-              ? "bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200"
-              : "bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200"
+              ? "bg-[#FBF6EA]"
+              : "bg-[#FAFAF8]"
         )}>
           <div className="flex items-center gap-4">
             <div className={cn(
-              "p-3 rounded-xl",
-              role === "teacher" || !formData.is_premium ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"
+              "rounded-lg p-3",
+              role === "teacher" || !formData.is_premium ? "bg-[#EEF6F2] text-[#1F6F54]" : "bg-[#FBF1DA] text-[#A9781A]"
             )}>
               {role === "teacher" || !formData.is_premium ? <Zap className="h-6 w-6" /> : <Crown className="h-6 w-6" />}
             </div>
             <div>
-              <p className={cn("font-bold text-lg", role === "teacher" || !formData.is_premium ? "text-emerald-700" : "text-amber-700")}>
-                {role === "teacher" ? "Free Exam" : formData.is_premium ? "Premium Exam" : "Free Exam"}
+              <p className={cn("font-display text-lg font-semibold", role === "teacher" || !formData.is_premium ? "text-[#1B1A22]" : "text-[#1B1A22]")}>
+                {role === "teacher" ? "Free exam" : formData.is_premium ? "Premium exam" : "Free exam"}
               </p>
-              <p className={cn("text-sm", role === "teacher" || !formData.is_premium ? "text-emerald-600/70" : "text-amber-600/70")}>
+              <p className="text-sm text-[#6E6D78]">
                 {role === "teacher"
                   ? "Teacher exams are always free — they appear in your students' catalogue"
                   : formData.is_premium
@@ -864,7 +947,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 id="is_premium"
                 checked={!!formData.is_premium}
                 onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
-                className="data-[state=checked]:bg-amber-500"
+                className="data-[state=checked]:bg-[#1F6F54]"
               />
               <span className={cn("text-sm font-semibold", formData.is_premium ? "text-amber-600" : "text-slate-400")}>Premium</span>
             </div>
@@ -876,7 +959,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           {submitError && (
             <div
               role="alert"
-              className="lg:col-span-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/90 dark:bg-red-950/40 p-4 shadow-sm"
+              className="lg:col-span-5 flex items-start gap-3 rounded-xl border border-[#E6C3BA] bg-[#FBF1EE] p-4 lg:col-span-5"
             >
               <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
@@ -899,15 +982,15 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           {/* Main Form — 3 columns */}
           <div className="lg:col-span-3 space-y-6">
             {/* Exam Details */}
-            <Card className="border border-slate-200 shadow-sm overflow-hidden">
-              <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+            <Card className="cms-panel overflow-hidden">
+              <CardHeader className="border-b border-[#ECEDE7] bg-[#FAFAF8] px-6 py-4">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                  <div className="rounded-lg bg-[#F4F2FC] p-2 text-[#594fb6]">
                     <FileText className="h-5 w-5" />
                   </div>
                   <div>
-                    <CardTitle className="text-lg font-bold text-slate-900">Exam Details</CardTitle>
-                    <CardDescription className="text-slate-500 text-sm">Basic information and classification</CardDescription>
+                    <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Exam Details</CardTitle>
+                    <CardDescription className="text-sm text-[#6E6D78]">Basic information and classification</CardDescription>
                   </div>
                 </div>
               </CardHeader>
@@ -924,7 +1007,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     placeholder="e.g. Higher Education Entrance Math 2024"
                     value={formData.exam_title}
                     onChange={(e) => handleInputChange("exam_title", e.target.value)}
-                    className="h-12 text-base border-slate-200 focus:border-indigo-400 focus:ring-indigo-400/20"
+                    className="h-12 bg-white text-base"
                     required
                   />
                 </div>
@@ -936,7 +1019,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     value={formData.question_mode || "text"}
                     onValueChange={(val: "text" | "image") => handleInputChange("question_mode", val)}
                   >
-                    <SelectTrigger className="h-12 border-slate-200">
+                    <SelectTrigger className="h-12 bg-white">
                       <SelectValue placeholder="Select mode" />
                     </SelectTrigger>
                     <SelectContent>
@@ -961,13 +1044,13 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     >
                       <SelectTrigger
                         className={cn(
-                          "h-12 border-slate-200 focus:border-indigo-400",
+                          "h-12 bg-white",
                           submitError?.fields?.includes("category_id") && "border-red-400 ring-2 ring-red-400/30"
                         )}
                       >
                         <SelectValue placeholder={loadingCategories ? "Loading..." : "Select category"} />
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl">
+                      <SelectContent>
                         {visibleCategories.map((cat: ExamCategory) => (
                           <SelectItem key={cat.id} value={String(cat.id)}>
                             {cat.name || cat.category_name}
@@ -1007,8 +1090,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                                 className={cn(
                                   "px-2 py-1 rounded text-xs font-medium border",
                                   isSelected
-                                    ? "bg-indigo-600 text-white border-indigo-700"
-                                    : "bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-100"
+                                    ? "border-[#594fb6] bg-[#594fb6] text-white"
+                                    : "border-[#D9DBD2] bg-white text-[#4B4A56] hover:border-[#B9BBC6] hover:bg-[#FAFAF8]"
                                 )}
                               >
                                 {dept.name}
@@ -1044,7 +1127,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       type="date"
                       value={academicYearDate}
                       onChange={handleAcademicYearDateChange}
-                      className="h-12 border-slate-200 focus:border-indigo-400"
+                      className="h-12 bg-white"
                     />
                     {formData.academic_year && (
                       <p className="text-xs text-indigo-500 font-medium">{formData.academic_year}</p>
@@ -1063,7 +1146,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                         placeholder="Required for Real Exam"
                         value={formData.password}
                         onChange={(e) => handleInputChange("password", e.target.value)}
-                        className="h-12 border-slate-200 focus:border-indigo-400"
+                        className="h-12 bg-white"
                         required
                       />
                     </div>
@@ -1080,7 +1163,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     value={formData.description}
                     onChange={(e) => handleInputChange("description", e.target.value)}
                     rows={3}
-                    className="border-slate-200 focus:border-indigo-400 resize-none"
+                    className="resize-none"
                   />
                 </div>
               </CardContent>
@@ -1090,17 +1173,17 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 Teacher exams carry the same structure as the create page, so
                 both workflows stay in sync. */}
             {role === "teacher" ? (
-              <Card className="border border-slate-200 shadow-sm overflow-hidden">
-                <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+              <Card className="cms-panel overflow-hidden">
+                <CardHeader className="border-b border-[#ECEDE7] bg-[#FAFAF8] px-6 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                    <div className="rounded-lg bg-[#F4F2FC] p-2 text-[#594fb6]">
                       <BookOpen className="h-5 w-5" />
                     </div>
                     <div>
-                      <CardTitle className="text-lg font-bold text-slate-900">
+                      <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">
                         Exam Structure
                       </CardTitle>
-                      <CardDescription className="text-slate-500 text-sm">
+                      <CardDescription className="text-sm text-[#6E6D78]">
                         General instructions, parts and sections with their shared material
                       </CardDescription>
                     </div>
@@ -1133,23 +1216,23 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
             ) : null}
 
             {/* Live Preview */}
-            <Card className="border border-slate-200 shadow-sm overflow-hidden">
-              <CardHeader className="bg-slate-50 border-b border-slate-100 py-4 px-6">
+            <Card className="cms-panel overflow-hidden">
+              <CardHeader className="border-b border-[#ECEDE7] bg-[#FAFAF8] px-6 py-4">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-violet-100 text-violet-600">
+                  <div className="rounded-lg bg-[#F4F2FC] p-2 text-[#594fb6]">
                     <Eye className="h-5 w-5" />
                   </div>
                   <div>
-                    <CardTitle className="text-lg font-bold text-slate-900">Live Preview</CardTitle>
-                    <CardDescription className="text-slate-500 text-sm">How students will see this exam</CardDescription>
+                    <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Live Preview</CardTitle>
+                    <CardDescription className="text-sm text-[#6E6D78]">How students will see this exam</CardDescription>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="p-6">
-                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <div className="space-y-3 rounded-lg border border-[#E0E1DA] bg-white p-5">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1">
-                      <h3 className="font-bold text-slate-900 text-lg">
+                      <h3 className="font-display text-lg font-semibold text-[#1B1A22]">
                         {formData.exam_title || "Untitled Exam"}
                       </h3>
                       {formData.description && (
@@ -1163,7 +1246,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       {formData.is_premium ? "Premium" : "Free"}
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 text-sm text-slate-500">
+                  <div className="flex flex-wrap items-center gap-4 text-sm text-[#6E6D78]">
                     {selectedCategory && (
                       <span className="flex items-center gap-1">
                         <Building2 className="h-3.5 w-3.5" />
@@ -1202,14 +1285,14 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           {/* Sidebar Settings — 2 columns */}
           <div className="lg:col-span-2 space-y-6">
             <Card className="border border-slate-200 shadow-sm overflow-hidden sticky top-24">
-              <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+              <CardHeader className="border-b border-[#ECEDE7] bg-[#FAFAF8] px-6 py-4">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                  <div className="rounded-lg bg-[#F4F2FC] p-2 text-[#594fb6]">
                     <Settings className="h-5 w-5" />
                   </div>
                   <div>
-                    <CardTitle className="text-lg font-bold text-slate-900">Settings</CardTitle>
-                    <CardDescription className="text-slate-500 text-sm">Exam rules and behavior</CardDescription>
+                    <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Settings</CardTitle>
+                    <CardDescription className="text-sm text-[#6E6D78]">Exam rules and behavior</CardDescription>
                   </div>
                 </div>
               </CardHeader>
@@ -1226,7 +1309,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       min={1}
                       value={formData.total_time}
                       onChange={(e) => handleInputChange("total_time", Number(e.target.value))}
-                      className="h-12 text-lg font-bold border-slate-200 focus:border-indigo-400 pr-12"
+                      className="h-12 bg-white pr-12 text-lg font-semibold"
                     />
                     <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-medium">min</span>
                   </div>
@@ -1262,7 +1345,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       max={100}
                       value={formData.passing_percentage}
                       onChange={(e) => handleInputChange("passing_percentage", Number(e.target.value))}
-                      className="h-12 text-lg font-bold border-slate-200 focus:border-indigo-400 pr-12"
+                      className="h-12 bg-white pr-12 text-lg font-semibold"
                     />
                     <span className="absolute right-4 top-1/2 -translate-y-1/2 text-lg text-slate-400 font-bold">%</span>
                   </div>
@@ -1404,8 +1487,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       <AlertTriangle className="h-5 w-5" />
                     </div>
                     <div>
-                      <CardTitle className="text-lg font-bold text-slate-900">Real Exam Security</CardTitle>
-                      <CardDescription className="text-slate-500 text-sm">
+                      <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Real Exam Security</CardTitle>
+                      <CardDescription className="text-sm text-[#6E6D78]">
                         Anti-cheating controls — enforced server-side, not just in the browser
                       </CardDescription>
                     </div>
@@ -1561,6 +1644,69 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               </Card>
             )}
 
+            {/* Quiz Questions — select the questions that make up this quiz.
+                Only rendered when the selected category is a Quiz. Questions come
+                from a chosen topic (or can be added after creation). */}
+            {isQuizCategory(formData.category_id) && (
+              <Card className="border border-purple-200 shadow-sm overflow-hidden">
+                <CardHeader className="bg-purple-50 border-b border-purple-100 py-5 px-6">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-purple-100 text-purple-600">
+                      <FileText className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Quiz Questions</CardTitle>
+                      <CardDescription className="text-sm text-[#6E6D78]">
+                        Pick a topic to pre-fill the quiz with its questions, or add them later.
+                      </CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-6 space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="text-sm text-slate-600">
+                      {topicQuestions.length + quizPickedQuestions.length > 0
+                        ? `${topicQuestions.length + quizPickedQuestions.length} question${topicQuestions.length + quizPickedQuestions.length === 1 ? "" : "s"} selected`
+                        : "No questions selected yet"}
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleOpenTopicDialog}
+                        disabled={loadingTopics}
+                        className="rounded-xl border-purple-200 text-purple-600 hover:bg-purple-50"
+                      >
+                        {loadingTopics ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <BookOpen className="h-4 w-4 mr-2" />}
+                        Pick from Topic
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleOpenQuizQuestionDialog}
+                        className="rounded-xl border-purple-200 text-purple-600 hover:bg-purple-50"
+                      >
+                        <FileText className="h-4 w-4 mr-2" />
+                        Pick Questions
+                      </Button>
+                    </div>
+                  </div>
+                  {topicQuestions.length > 0 && (
+                    <ul className="text-xs text-slate-500 space-y-1 max-h-40 overflow-y-auto">
+                      {topicQuestions.slice(0, 8).map((q: any, i: number) => (
+                        <li key={q.id ?? i} className="truncate">
+                          {i + 1}. {q.question_text || "(no text)"}
+                        </li>
+                      ))}
+                      {topicQuestions.length > 8 && (
+                        <li className="text-slate-400">…and {topicQuestions.length - 8} more</li>
+                      )}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
             {/* Quiz Configuration — availability window + league competition.
                 Only rendered when the selected category is a Quiz (slug/name),
                 matching the backend's server-side rules. */}
@@ -1572,8 +1718,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       <Gamepad2 className="h-5 w-5" />
                     </div>
                     <div>
-                      <CardTitle className="text-lg font-bold text-slate-900">Quiz Configuration</CardTitle>
-                      <CardDescription className="text-slate-500 text-sm">
+                      <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Quiz Configuration</CardTitle>
+                      <CardDescription className="text-sm text-[#6E6D78]">
                         Gaming Mode only · 1 attempt · no retry (enforced by the backend)
                       </CardDescription>
                     </div>
@@ -1618,7 +1764,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       <SelectTrigger className="h-11 border-slate-200 focus:border-purple-400">
                         <SelectValue placeholder={loadingLeagues ? "Loading leagues..." : "Select a league (optional)"} />
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl">
+                      <SelectContent>
                         <SelectItem value="none">No league</SelectItem>
                         {leagues.map((league) => (
                           <SelectItem key={league.id} value={String(league.id)}>
@@ -1669,8 +1815,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               ) : topics.length === 0 ? (
                 <div className="text-center py-8 text-slate-500">
                   <BookOpen className="h-12 w-12 mx-auto mb-2 text-slate-300" />
-                  <p>No topics found with enough questions.</p>
-                  <p className="text-sm text-slate-400">Topics need at least 3 questions to create an exam.</p>
+                  <p>No topics found.</p>
                 </div>
               ) : (
                 topics
@@ -1690,8 +1835,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                           <h4 className="font-semibold text-slate-900">{topic.topic_name || topic.name}</h4>
                           <div className="flex items-center gap-3 mt-1 text-sm text-slate-500">
                             <span className="flex items-center gap-1">
-                              <FileText className="h-3.5 w-3.5" />
-                              {topic.total_questions || 0} questions
+                                                            <FileText className="h-3.5 w-3.5" />
+                              {typeof topic.total_questions === "number" ? `${topic.total_questions} questions` : "—"}
                             </span>
                             {topic.category_name && (
                               <span className="px-2 py-0.5 rounded-full bg-slate-100 text-xs">
@@ -1713,6 +1858,104 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsTopicDialogOpen(false)} className="rounded-xl">
               Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Quiz Question Picker Dialog */}
+      <Dialog open={quizQuestionDialogOpen} onOpenChange={setQuizQuestionDialogOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <FileText className="h-5 w-5 text-purple-500" />
+              Pick Quiz Questions
+            </DialogTitle>
+            <DialogDescription>
+              Select individual questions to include in this quiz.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Search questions..."
+                value={quizQuestionSearch}
+                onChange={(e) => setQuizQuestionSearch(e.target.value)}
+                className="pl-10 rounded-xl h-12"
+              />
+            </div>
+            <div className="space-y-2 max-h-[400px] overflow-y-auto">
+              {quizLoadingQuestions ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-purple-500" />
+                  <span className="ml-2 text-slate-500">Loading questions...</span>
+                </div>
+              ) : quizAvailableQuestions.length === 0 ? (
+                <div className="text-center py-8 text-slate-500">
+                  <FileText className="h-12 w-12 mx-auto mb-2 text-slate-300" />
+                  <p>No questions found.</p>
+                </div>
+              ) : (
+                quizAvailableQuestions
+                  .filter((q) =>
+                    quizQuestionSearch
+                      ? (q.question_text || "").toLowerCase().includes(quizQuestionSearch.toLowerCase())
+                      : true
+                  )
+                  .map((q) => {
+                    const picked = quizPickedQuestions.some(
+                      (p) => (p.id ?? p.question_id) === (q.id ?? q.question_id)
+                    );
+                    return (
+                      <div
+                        key={q.id ?? q.question_id}
+                        className={`p-3 rounded-xl border transition-all cursor-pointer ${picked ? "border-purple-400 bg-purple-50" : "border-slate-200 hover:border-purple-300"}`}
+                        onClick={() => toggleQuizPickedQuestion(q)}
+                      >
+                        <div className="flex items-start gap-3">
+                          <input type="checkbox" checked={picked} readOnly className="mt-1" />
+                          <div className="flex-1">
+                            <p className="text-sm text-slate-900 line-clamp-2">{q.question_text}</p>
+                            <p className="text-xs text-slate-400 mt-1">{q.options?.length || 0} options</p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+            </div>
+            <div className="flex items-center justify-between pt-2">
+              <p className="text-xs text-slate-500">
+                Page {quizQuestionPage} of {quizQuestionTotalPages} ({quizQuestionTotal} total) — {quizPickedQuestions.length} selected
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-xl"
+                  disabled={quizQuestionPage <= 1 || quizLoadingQuestions}
+                  onClick={() => loadQuizQuestions(quizQuestionPage - 1)}
+                >
+                  Prev
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-xl"
+                  disabled={quizQuestionPage >= quizQuestionTotalPages || quizLoadingQuestions}
+                  onClick={() => loadQuizQuestions(quizQuestionPage + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setQuizQuestionDialogOpen(false)} className="rounded-xl">
+              Done
             </Button>
           </DialogFooter>
         </DialogContent>

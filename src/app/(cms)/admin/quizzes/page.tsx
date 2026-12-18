@@ -485,64 +485,61 @@ export default function AdminQuizzesPage() {
       
       {/* Preview Dialog */}
       <Dialog open={isPreviewDialogOpen} onOpenChange={setIsPreviewDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border-none shadow-2xl" aria-describedby="quiz-preview-desc">
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden rounded-xl border-[#E0E1DA] p-0 shadow-xl" aria-describedby="quiz-preview-desc">
           <DialogDescription id="quiz-preview-desc" className="sr-only">Preview of the quiz with all questions and details</DialogDescription>
-          <div className="bg-slate-900 p-6 text-white shrink-0 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-primary/20 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl opacity-50" />
-            
-            <div className="relative z-10 flex flex-col gap-1">
-              <div className="flex items-center gap-2 text-xs text-white/50 font-bold tracking-widest uppercase">
-                <Eye className="w-3 h-3" />
-                Live Preview Mode
+          <div className="relative shrink-0 overflow-hidden bg-[#14122B] p-6 text-white">
+            <div className="absolute inset-x-0 top-0 h-[3px] bg-[#D99A1E]" />
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#D99A1E]">
+                <Eye className="h-3 w-3" />
+                Quiz preview
               </div>
-              <h2 className="text-2xl font-bold tracking-tight mt-1">{previewQuiz?.exam_title || "Loading Preview..."}</h2>
-              <div className="flex items-center gap-4 mt-3">
-                <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full backdrop-blur-md">
-                  <Calendar className="w-3.5 h-3.5 text-primary" />
-                  <span className="text-xs font-semibold tracking-tight">{previewQuiz?.quiz_date ? new Date(previewQuiz.quiz_date).toDateString() : "-"}</span>
+              <h2 className="font-display text-[24px] font-semibold tracking-[-0.025em] text-[#F7F6F1]">{previewQuiz?.exam_title || "Loading preview..."}</h2>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.06] px-2.5 py-1">
+                  <Calendar className="h-3.5 w-3.5 text-white/50" />
+                  <span className="text-xs text-white/80">{previewQuiz?.quiz_date ? new Date(previewQuiz.quiz_date).toDateString() : "-"}</span>
                 </div>
-                <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full backdrop-blur-md">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-xs font-semibold tracking-tight">{previewQuiz?.exam_questions?.length || 0} Total Questions</span>
+                <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.06] px-2.5 py-1">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-white/50" />
+                  <span className="text-xs text-white/80">{previewQuiz?.exam_questions?.length || 0} questions</span>
                 </div>
-                <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full backdrop-blur-md">
-                  <Clock className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="text-xs font-semibold tracking-tight">{previewQuiz?.total_time || 0} Minutes</span>
+                <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.06] px-2.5 py-1">
+                  <Clock className="h-3.5 w-3.5 text-white/50" />
+                  <span className="text-xs text-white/80">{previewQuiz?.total_time || 0} minutes</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+          <div className="flex-1 overflow-y-auto bg-[#FAFAF8] p-6">
             {isPreviewLoading ? (
               <div className="flex flex-col items-center justify-center h-full py-20 gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-white border border-slate-100 flex items-center justify-center shadow-sm">
-                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                </div>
-                <p className="text-sm font-bold text-slate-800 tracking-tight">Synchronizing Quiz Data...</p>
+                <Loader2 className="h-6 w-6 animate-spin text-[#594fb6]" />
+                <p className="text-sm text-[#6E6D78]">Loading questions...</p>
               </div>
             ) : previewQuiz?.exam_questions && previewQuiz.exam_questions.length > 0 ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between px-1">
-                   <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Question Sequence</h3>
-                   <Badge className="bg-slate-200 text-slate-600 hover:bg-slate-200 border-none px-2 text-[10px] font-bold">EXAM QUESTIONS</Badge>
+                   <h3 className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#6E6D78]">Questions</h3>
+                   <Badge variant="secondary">{previewQuiz.exam_questions.length} total</Badge>
                 </div>
                 <div className="space-y-3">
                   {previewQuiz.exam_questions.map((q, idx) => (
-                    <div key={idx} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:border-primary/20 hover:shadow-md transition-all group">
-                      <div className="flex gap-4">
-                        <div className="w-8 h-8 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 group-hover:bg-primary/10 group-hover:border-primary/20 group-hover:text-primary transition-colors">
-                          <span className="text-xs font-black font-mono">{String(idx + 1).padStart(2, '0')}</span>
+                    <div key={idx} className="rounded-lg border border-[#E0E1DA] bg-white p-4">
+                      <div className="flex gap-3">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#ECEDE7] font-mono text-[10.5px] text-[#4B4A56]">
+                          {String(idx + 1).padStart(2, '0')}
                         </div>
-                        <div className="flex flex-col gap-2">
-                           <p className="text-sm font-bold text-slate-800 leading-snug tracking-tight">
+                        <div className="flex min-w-0 flex-col gap-1.5">
+                           <p className="text-sm font-medium leading-snug text-[#1B1A22]">
                              {q.question?.question_text || "Missing question reference..."}
                            </p>
-                           <div className="flex items-center gap-2 mt-1">
-                             <Badge variant="outline" className="text-[9px] font-black uppercase px-2 h-4 bg-slate-50 border-slate-200 text-slate-500 tracking-wider">
+                           <div className="flex items-center gap-2">
+                             <Badge variant="outline" className="capitalize">
                                {q.question?.question_type?.replace('_', ' ') || "unknown"}
                              </Badge>
-                             <span className="text-[10px] font-bold text-slate-400 font-mono tracking-tighter uppercase">ID: {q.question?.id}</span>
+                             <span className="font-mono text-[10px] text-[#9A99A3]">ID: {q.question?.id}</span>
                            </div>
                         </div>
                       </div>
@@ -551,24 +548,21 @@ export default function AdminQuizzesPage() {
                 </div>
               </div>
             ) : (
-                <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-dashed border-slate-200">
-                  <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center mb-4">
-                    <Plus className="w-8 h-8 text-slate-200" rotate={45} />
-                  </div>
-                  <p className="font-bold text-slate-800 tracking-tight">No Questions Mapped</p>
-                  <p className="text-xs text-slate-400 font-medium max-w-[200px] text-center mt-1 leading-relaxed">
-                    This quiz currently has no questions. Go to Exams to add questions.
-                  </p>
+                <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#D9DBD2] bg-white py-16">
+                  <Plus className="mb-3 h-7 w-7 rotate-45 text-[#C9CBC1]" />
+                  <p className="font-display text-base font-semibold text-[#1B1A22]">No questions yet</p>
+                  <p className="mt-1 max-w-[220px] text-center text-xs text-[#6E6D78]">Add questions from the exam editor first.</p>
                 </div>
             )}
           </div>
 
-          <DialogFooter className="p-6 bg-white border-t border-slate-100 shrink-0">
+          <DialogFooter className="shrink-0 border-t border-[#E0E1DA] bg-white p-4">
             <Button 
+                variant="outline"
                 onClick={() => setIsPreviewDialogOpen(false)} 
-                className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold h-12 rounded-xl"
+                className="w-full bg-white"
             >
-              Close Live Preview
+              Close preview
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -576,24 +570,23 @@ export default function AdminQuizzesPage() {
 
       {/* Broadcast Selection Dialog */}
       <Dialog open={isBroadcastDialogOpen} onOpenChange={setIsBroadcastDialogOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border-none shadow-2xl" aria-describedby="quiz-broadcast-desc">
+        <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col overflow-hidden rounded-xl border-[#E0E1DA] p-0 shadow-xl" aria-describedby="quiz-broadcast-desc">
           <DialogDescription id="quiz-broadcast-desc" className="sr-only">Select premium students to receive a targeted broadcast for this quiz</DialogDescription>
-          <div className="bg-primary p-6 text-white shrink-0 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl opacity-50" />
-            
-            <div className="relative z-10 flex flex-col gap-1">
-              <div className="flex items-center gap-2 text-xs text-white/70 font-bold tracking-widest uppercase">
-                <Send className="w-3 h-3" />
-                Targeted Broadcast
+          <div className="relative shrink-0 overflow-hidden bg-[#14122B] p-6 text-white">
+            <div className="absolute inset-x-0 top-0 h-[3px] bg-[#D99A1E]" />
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#D99A1E]">
+                <Send className="h-3 w-3" />
+                Broadcast
               </div>
-              <h2 className="text-2xl font-bold tracking-tight mt-1">Select Recipients</h2>
-              <p className="text-white/80 text-sm font-medium mt-1">
-                Choose the premium students who will receive the <b>{broadcastQuiz?.quiz_date ? new Date(broadcastQuiz.quiz_date).toLocaleDateString() : 'Quiz'}</b> broadcast.
+              <h2 className="font-display text-[24px] font-semibold tracking-[-0.025em] text-[#F7F6F1]">Select recipients</h2>
+              <p className="text-sm text-white/55">
+                Students who receive the <span className="text-white/85">{broadcastQuiz?.quiz_date ? new Date(broadcastQuiz.quiz_date).toLocaleDateString() : 'quiz'}</span> broadcast.
               </p>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+          <div className="flex-1 overflow-y-auto bg-[#FAFAF8] p-6">
             {/* Filter Buttons */}
             <div className="flex gap-2 mb-4">
               <Button
@@ -720,18 +713,17 @@ export default function AdminQuizzesPage() {
             )}
           </div>
 
-          <DialogFooter className="p-6 bg-white border-t border-slate-100 shrink-0 gap-3">
+          <DialogFooter className="shrink-0 gap-2 border-t border-[#E0E1DA] bg-white p-4">
             <Button 
-                variant="ghost"
+                variant="outline"
                 onClick={() => setIsBroadcastDialogOpen(false)} 
-                className="flex-1 text-slate-500 font-bold"
+                className="bg-white"
             >
               Cancel
             </Button>
             <Button 
                 onClick={confirmBroadcast} 
                 disabled={isSendingBroadcast || selectedUserIds.length === 0}
-                className="flex-[2] bg-primary hover:bg-primary/95 text-white font-bold h-12 rounded-xl shadow-lg shadow-primary/20"
             >
               {isSendingBroadcast ? (
                 <>
@@ -752,7 +744,7 @@ export default function AdminQuizzesPage() {
       <Dialog open={scheduleQuiz !== null} onOpenChange={(open) => { if (!open) setScheduleQuiz(null); }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Schedule quiz</DialogTitle>
+            <DialogTitle className="font-display text-xl font-semibold">Schedule quiz</DialogTitle>
             <DialogDescription>
               {scheduleQuiz?.exam_title}. Times are Addis Ababa time. Students can only start the quiz between these
               times, and the server ends every attempt at the closing time. Leave both empty for a quiz that is always open.
@@ -783,7 +775,7 @@ export default function AdminQuizzesPage() {
               <Label htmlFor="schedule_league">League</Label>
               <select
                 id="schedule_league"
-                className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                className="h-10 rounded-lg border border-[#D9DBD2] bg-white px-3 text-sm outline-none focus:border-primary"
                 value={scheduleForm.league_id}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, league_id: e.target.value })}
               >
@@ -816,7 +808,7 @@ export default function AdminQuizzesPage() {
       <Dialog open={resultsQuiz !== null} onOpenChange={(open) => { if (!open) setResultsQuiz(null); }}>
         <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col">
           <DialogHeader>
-            <DialogTitle>Results: {resultsQuiz?.exam_title}</DialogTitle>
+            <DialogTitle className="font-display text-xl font-semibold">Results: {resultsQuiz?.exam_title}</DialogTitle>
             <DialogDescription>Attempts for this quiz, best score first. Times are Addis Ababa time.</DialogDescription>
           </DialogHeader>
           {isResultsLoading ? (
@@ -834,18 +826,18 @@ export default function AdminQuizzesPage() {
                   ["Finished", resultsPage.summary?.completed_attempts ?? 0],
                   ["Average score", resultsPage.summary?.average_score != null ? `${resultsPage.summary.average_score}%` : "-"],
                 ].map(([label, value]) => (
-                  <div key={String(label)} className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
-                    <div className="text-[11px] font-semibold text-slate-500">{label}</div>
-                    <div className="text-lg font-bold text-slate-900">{value}</div>
+                  <div key={String(label)} className="rounded-lg border border-[#E0E1DA] bg-[#FAFAF8] px-3 py-2">
+                    <div className="text-xs text-[#6E6D78]">{label}</div>
+                    <div className="mt-0.5 font-display text-lg font-semibold text-[#1B1A22]">{value}</div>
                   </div>
                 ))}
               </div>
               {resultsPage.results.length === 0 ? (
                 <p className="py-8 text-center text-sm text-slate-500">No one has taken this quiz yet.</p>
               ) : (
-                <div className="overflow-auto border border-slate-100 rounded-xl">
+                <div className="overflow-auto rounded-lg border border-[#E0E1DA]">
                   <table className="w-full text-sm">
-                    <thead className="bg-slate-50 text-left text-xs text-slate-500">
+                    <thead className="bg-[#FAFAF8] text-left font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6E6D78]">
                       <tr>
                         <th className="px-3 py-2">#</th>
                         <th className="px-3 py-2">Student</th>
@@ -858,7 +850,7 @@ export default function AdminQuizzesPage() {
                     </thead>
                     <tbody>
                       {resultsPage.results.map((r, i) => (
-                        <tr key={r.id} className="border-t border-slate-100">
+                        <tr key={r.id} className="border-t border-[#ECEDE7]">
                           <td className="px-3 py-2 text-slate-400">{(resultsPage.current_page - 1) * resultsPage.per_page + i + 1}</td>
                           <td className="px-3 py-2">
                             <div className="font-medium text-slate-900">{r.student?.name || `Student #${r.student?.id}`}</div>

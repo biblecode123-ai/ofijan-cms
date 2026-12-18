@@ -183,6 +183,20 @@ export default function QuestionQualityPage() {
     return () => clearTimeout(timer);
   }, [summary?.partial, summary?.progress?.loaded, load]);
 
+  // Refresh when the tab becomes visible or the window regains focus.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    const onFocus = () => load();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [load]);
+
   useEffect(() => {
     if (!metric) return;
     setLoadingRows(true);

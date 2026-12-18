@@ -10,13 +10,12 @@ interface SidebarGroupProps {
 
 export function SidebarGroup({ group, searchQuery }: SidebarGroupProps) {
   return (
-    <div className="mb-5">
+    <div className="mb-4">
       {group.title && (
-        <div className="mb-2.5 px-3 flex items-center gap-3">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.15em] text-white/35">
+        <div className="mb-1.5 px-2.5">
+          <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-white/30">
             {group.title}
           </h3>
-          <div className="flex-1 h-px bg-white/[0.04]" />
         </div>
       )}
       <div className="flex flex-col gap-0.5">

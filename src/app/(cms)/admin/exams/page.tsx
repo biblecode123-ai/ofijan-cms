@@ -1296,37 +1296,26 @@ const [examStats, setExamStats] = useState<any>(null);
       />
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
-          <div className="text-xs sm:text-sm text-slate-500 truncate">Total Exams</div>
-          <div className="text-xl sm:text-2xl font-bold text-slate-900 truncate">
-            {(dashboard?.total_exams || 0).toLocaleString()}
+      <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] lg:grid-cols-4">
+        {[
+          { label: "Total exams", value: dashboard?.total_exams || 0, tone: "text-[#594fb6]" },
+          { label: "Total questions", value: dashboard?.total_questions || 0, tone: "text-[#D99A1E]" },
+          { label: "Active exams", value: dashboard?.active_exams || 0, tone: "text-[#1F6F54]" },
+          { label: "Categories", value: dashboard?.total_categories || 0, tone: "text-[#3B6EA5]" },
+        ].map((s) => (
+          <div key={s.label} className="min-w-0 bg-white px-5 py-4">
+            <div className="truncate text-xs font-medium text-[#6E6D78]">{s.label}</div>
+            <div className={`mt-1 truncate font-display text-[28px] font-semibold leading-none tabular-nums ${s.tone}`}>
+              {s.value.toLocaleString()}
+            </div>
           </div>
-        </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
-          <div className="text-xs sm:text-sm text-slate-500 truncate">Total Questions</div>
-          <div className="text-xl sm:text-2xl font-bold text-violet-600 truncate">
-            {(dashboard?.total_questions || 0).toLocaleString()}
-          </div>
-        </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
-          <div className="text-xs sm:text-sm text-slate-500 truncate">Active Exams</div>
-          <div className="text-xl sm:text-2xl font-bold text-emerald-600 truncate">
-            {(dashboard?.active_exams || 0).toLocaleString()}
-          </div>
-        </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
-          <div className="text-xs sm:text-sm text-slate-500 truncate">Categories</div>
-          <div className="text-xl sm:text-2xl font-bold text-[#594fb6] truncate">
-            {(dashboard?.total_categories || 0).toLocaleString()}
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Category Tabs */}
       <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-2">
         <div className="w-full overflow-x-auto pb-1 -mx-3 sm:mx-0 px-3 sm:px-0">
-          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
+          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-[#E4E5DF] p-1 h-auto">
             <TabsTrigger value="all" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
               All Categories
             </TabsTrigger>
@@ -1343,7 +1332,7 @@ const [examStats, setExamStats] = useState<any>(null);
           triggers can never drift from the chart bars or the filter buttons. */}
       <Tabs value={questionTab} onValueChange={setQuestionTab} className="mb-2">
         <div className="w-full overflow-x-auto pb-1 -mx-3 sm:mx-0 px-3 sm:px-0">
-          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
+          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-[#E4E5DF] p-1 h-auto">
             {QUESTION_COUNT_TAB_OPTIONS.map((opt) => (
               <TabsTrigger key={opt.value} value={opt.value} className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
                 {opt.label}
@@ -1375,7 +1364,7 @@ const [examStats, setExamStats] = useState<any>(null);
           Create New Exam
         </Button>
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
+      <div className="flex flex-wrap items-center gap-3 sm:justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
           {groupByDepartment
             ? "Exams Clustered by Department"
@@ -1386,7 +1375,7 @@ const [examStats, setExamStats] = useState<any>(null);
             backfill workflow. */}
         <select
           aria-label="Filter by academic year"
-          className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-700"
+          className="h-9 rounded-lg border border-[#D9DBD2] bg-white px-2.5 text-sm text-[#1B1A22] outline-none focus:border-primary"
           value={yearFilter}
           onChange={(e) => setYearFilter(e.target.value)}
         >

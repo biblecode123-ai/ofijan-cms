@@ -186,7 +186,7 @@ const COURSE_STATUS_STYLES: Record<string, string> = {
 
 function SkeletonTable({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="mt-5 rounded-2xl border border-stone-200/70 bg-white shadow-sm overflow-hidden">
+    <div className="mt-5 rounded-2xl border border-stone-200/70 bg-white shadow-sm overflow-hidden ring-1 ring-stone-100">
       <div className="divide-y divide-stone-200">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex items-center gap-6 px-6 py-4">
@@ -811,11 +811,11 @@ export default function CurriculumPage() {
     switch (level) {
       case "department":
         return [
-          { header: "Department", headClassName: "" },
-          { header: "Description", headClassName: "hidden lg:table-cell" },
-          { header: "Courses", headClassName: "" },
-          { header: "Status", headClassName: "" },
-          { header: "Actions", headClassName: "text-right pr-6" },
+          { header: "Department", headClassName: "min-w-[240px]" },
+          { header: "Description", headClassName: "hidden lg:table-cell min-w-[200px]" },
+          { header: "Courses", headClassName: "whitespace-nowrap" },
+          { header: "Status", headClassName: "whitespace-nowrap" },
+          { header: "Actions", headClassName: "text-right pr-6 whitespace-nowrap" },
         ];
       case "course":
         return [
@@ -891,18 +891,18 @@ export default function CurriculumPage() {
         const desc = item.description || item.department_description || "Academic department";
         return (
           <>
-            <TableCell>
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+            <TableCell className="align-top py-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F4F2FC] text-[#594fb6]">
                   <Building2 className="h-4 w-4" />
                 </div>
-                <p className="font-bold text-sm text-census-ink truncate">{item.name}</p>
+                <p className="text-sm font-semibold leading-snug text-[#1B1A22] break-words [overflow-wrap:anywhere]">{item.name}</p>
               </div>
             </TableCell>
-            <TableCell className="hidden lg:table-cell max-w-[280px]">
-              <p className="text-sm text-[#78716C] truncate">{desc}</p>
+            <TableCell className="hidden lg:table-cell align-top py-4">
+              <p className="line-clamp-2 max-w-[320px] text-sm leading-relaxed text-[#6E6D78]">{desc}</p>
             </TableCell>
-            <TableCell>
+            <TableCell className="whitespace-nowrap py-4 align-top">
               {hasKnownCount && knownCount > 0 && (
                 <StatBadge icon={BookOpen} label="courses" value={knownCount} color="blue" />
               )}
@@ -914,19 +914,20 @@ export default function CurriculumPage() {
               )}
               {!hasKnownCount && <span className="text-xs text-[#D6D3D1]">—</span>}
             </TableCell>
-            <TableCell>
+            <TableCell className="whitespace-nowrap py-4 align-top">
               {item.is_active !== false ? (
                 <StatBadge icon={CheckCircle2} label="active" value="" color="emerald" />
               ) : (
                 <span className="text-xs text-[#A8A29E]">Inactive</span>
               )}
             </TableCell>
-            <TableCell className="text-right pr-6">
-              <div className="flex items-center justify-end gap-2">
+            <TableCell className="py-4 pr-6 text-right align-top">
+              <div className="flex flex-nowrap items-center justify-end gap-1.5">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                  title={`Download template for ${item.name}`}
+                  className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-white px-2.5 text-xs font-medium text-[#4B4A56] hover:border-[#594fb6] hover:bg-[#F4F2FC] hover:text-[#594fb6]"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleDownloadTemplate(item);
@@ -938,7 +939,8 @@ export default function CurriculumPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                  title={`Import courses into ${item.name}`}
+                  className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-white px-2.5 text-xs font-medium text-[#4B4A56] hover:border-[#594fb6] hover:bg-[#F4F2FC] hover:text-[#594fb6]"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleOpenDepartmentImport(item);
@@ -950,7 +952,8 @@ export default function CurriculumPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 rounded-lg text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600"
+                  title={`Export courses from ${item.name}`}
+                  className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-white px-2.5 text-xs font-medium text-[#4B4A56] hover:border-[#594fb6] hover:bg-[#F4F2FC] hover:text-[#594fb6]"
                   disabled={exportingDeptId === item.id}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -964,7 +967,7 @@ export default function CurriculumPage() {
                   )}
                   {exportingDeptId === item.id ? "Exporting..." : "Export"}
                 </Button>
-                <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
+                <ChevronRight className="ml-1 h-4 w-4 shrink-0 text-[#B9BBC6]" />
               </div>
             </TableCell>
           </>
@@ -1117,7 +1120,7 @@ export default function CurriculumPage() {
   // ─── Render ───────────────────────────────────────────
 
   return (
-    <div className="min-h-screen pb-20">
+    <div className="pb-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* ─── Main Curriculum Browser ─────────────────── */}
@@ -1140,25 +1143,23 @@ export default function CurriculumPage() {
             )}
 
             {/* ── Hero header ──────────────────────────── */}
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 p-6 sm:p-8 text-white shadow-xl shadow-indigo-900/10 mt-4">
-              <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
-              <div className="absolute -bottom-28 -left-10 h-64 w-64 rounded-full bg-violet-400/20 blur-3xl" />
+            <div className="cms-hero mt-4 p-6 sm:p-8">
 
               <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
                 <div className="flex items-center gap-4 min-w-0">
-                  <div className="h-14 w-14 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0 border border-white/20 shadow-inner">
-                    <meta.icon className="h-7 w-7" />
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10">
+                    <meta.icon className="h-6 w-6" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-census-ink">{meta.plural}</h1>
+                      <h1 className="font-display text-[28px] sm:text-[32px] font-semibold leading-none tracking-[-0.03em] text-[#F7F6F1]">{meta.plural}</h1>
                       {countLabel && (
-                        <span className="px-2.5 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-semibold tabular-nums whitespace-nowrap">
+                        <span className="rounded-md bg-[#D99A1E] px-2 py-1 font-mono text-[11px] font-medium text-[#14122B] tabular-nums whitespace-nowrap">
                           {countLabel}
                         </span>
                       )}
                     </div>
-                    <p className="text-indigo-100 text-sm mt-1 truncate">
+                    <p className="mt-2 truncate text-sm text-white/55">
                       {path.length > 0 ? `Showing ${meta.plural.toLowerCase()} under "${parentName}"` : meta.description}
                     </p>
                   </div>
@@ -1172,7 +1173,7 @@ export default function CurriculumPage() {
                       placeholder={`Search ${meta.plural.toLowerCase()}...`}
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      className="pl-9 h-10 w-56 lg:w-64 rounded-xl bg-white/10 border-white/20 text-white placeholder:text-white/50 focus-visible:ring-white/40 focus-visible:border-white/30 backdrop-blur"
+                      className="pl-9 h-10 w-56 lg:w-64 rounded-lg bg-white/[0.07] border-white/15 text-white placeholder:text-white/40 focus-visible:ring-white/25 focus-visible:border-white/30"
                     />
                     {search && (
                       <button
@@ -1186,7 +1187,7 @@ export default function CurriculumPage() {
                   <Link href="/admin/curriculum/import">
                     <Button
                       variant="outline"
-                      className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                      className="h-10 rounded-lg bg-transparent hover:bg-white/10 hover:text-white text-white border-white/20 font-medium text-sm"
                     >
                       <Upload className="mr-1.5 h-4 w-4" />
                       Import JSON
@@ -1195,7 +1196,7 @@ export default function CurriculumPage() {
                   <Link href="/admin/curriculum/versions">
                     <Button
                       variant="outline"
-                      className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                      className="h-10 rounded-lg bg-transparent hover:bg-white/10 hover:text-white text-white border-white/20 font-medium text-sm"
                     >
                       <History className="mr-1.5 h-4 w-4" />
                       Versions
@@ -1206,7 +1207,7 @@ export default function CurriculumPage() {
                     variant="outline"
                     onClick={handleExportAll}
                     disabled={exportingAll}
-                    className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white border-white/20 font-bold text-sm backdrop-blur"
+                    className="h-10 rounded-lg bg-transparent hover:bg-white/10 hover:text-white text-white border-white/20 font-medium text-sm"
                   >
                     {exportingAll ? (
                       <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
@@ -1219,7 +1220,7 @@ export default function CurriculumPage() {
                   {canAdd && (
                     <Button
                       onClick={openCreate}
-                      className="h-10 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 font-bold shadow-lg shadow-indigo-900/20 text-sm"
+                      className="h-10 rounded-lg bg-[#D99A1E] text-[#14122B] hover:bg-[#C48A18] font-semibold text-sm border-0"
                     >
                       <Plus className="mr-1.5 h-4 w-4" />
                       Add {meta.label}
@@ -1231,7 +1232,7 @@ export default function CurriculumPage() {
 
 
             {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
-            <div className="bg-white rounded-2xl border border-stone-200 shadow-sm px-4 py-3 mt-4 overflow-x-auto">
+            <div className="cms-panel mt-4 overflow-x-auto px-4 py-3">
               <div className="flex items-center gap-1 min-w-max">
                 {LEVEL_ORDER.map((lvl, i) => {
                   const reached = i <= currentLevelIndex;
@@ -1267,9 +1268,31 @@ export default function CurriculumPage() {
 
 
 
+            {/* ── Quick stats (department level) ── */}
+            {level === "department" && !loading && !error && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+                {[
+                  { label: "Departments", value: filteredItems.length, icon: Building2, color: "text-violet-600", bg: "bg-violet-50" },
+                  { label: "With courses", value: filteredItems.filter((d: any) => (d.courses_count ?? d.total_courses ?? deptCourseCounts[d.id]) > 0).length, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
+                  { label: "Total courses", value: Object.values(deptCourseCounts).reduce((a, b) => a + b, 0), icon: Layers, color: "text-emerald-600", bg: "bg-emerald-50" },
+                  { label: "Exam categories", value: examCategories.length, icon: Tag, color: "text-amber-600", bg: "bg-amber-50" },
+                ].map((s) => (
+                  <div key={s.label} className="cms-kpi p-4 flex items-center gap-3">
+                    <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center shrink-0", s.bg)}>
+                      <s.icon className={cn("h-4 w-4", s.color)} />
+                    </div>
+                    <div>
+                      <p className="font-display text-xl font-semibold text-[#1B1A22] tabular-nums leading-none">{s.value}</p>
+                      <p className="text-[11px] font-medium text-[#6E6D78] mt-1">{s.label}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* ── Exam Category tabs (department level) ── */}
             {level === "department" && examCategories.length > 0 && (
-              <div className="mt-4 px-4 py-3 bg-white rounded-2xl border border-stone-200 shadow-sm flex items-center gap-2 overflow-x-auto">
+              <div className="mt-4 px-4 py-3 bg-white/80 backdrop-blur rounded-2xl border border-stone-200/70 shadow-sm flex items-center gap-2 overflow-x-auto ring-1 ring-stone-100">
                 <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#A8A29E] pr-1 shrink-0">
                   <Tag className="h-3.5 w-3.5" />
                   Exam Category
@@ -1304,7 +1327,7 @@ export default function CurriculumPage() {
 
             {/* ── Error panel ───────────────────────────── */}
             {error && !loading && (
-              <div className="mt-5 rounded-2xl border border-red-200 bg-red-50/70 p-6">
+              <div className="mt-5 rounded-2xl border border-red-200 bg-red-50/70 p-6 ring-1 ring-red-100">
                 <div className="flex items-start gap-4">
                   <div className="h-11 w-11 rounded-xl bg-red-100 flex items-center justify-center shrink-0">
                     <AlertTriangle className="h-5 w-5 text-red-600" />
@@ -1330,7 +1353,7 @@ export default function CurriculumPage() {
               <SkeletonTable rows={6} />
             ) : filteredItems.length === 0 ? (
               /* ── Empty State ────────────────────────── */
-              <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-stone-200/70 shadow-sm mt-5">
+              <div className="flex flex-col items-center justify-center py-24 bg-white rounded-3xl border border-stone-200/70 shadow-md mt-5 ring-1 ring-stone-100">
                 <div className="h-20 w-20 rounded-2xl bg-stone-100/60 flex items-center justify-center mb-5">
                   <meta.icon className="h-10 w-10 text-[#D6D3D1]" />
                 </div>
@@ -1361,15 +1384,15 @@ export default function CurriculumPage() {
               </div>
             ) : (
               /* ══════ TABULAR VIEW (all levels) ══════ */
-              <div className="mt-5 rounded-2xl border border-stone-200/70 bg-white shadow-sm overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-stone-100/60/60">
-                    <TableRow className="hover:bg-transparent">
+              <div className="cms-panel mt-5 overflow-x-auto">
+                <Table className={cn(level === "department" && "min-w-[980px]")}>
+                  <TableHeader className="bg-[#FAFAF8]">
+                    <TableRow className="border-b border-[#E0E1DA] hover:bg-transparent">
                       {tableColumns.map((col, i) => (
                         <TableHead
                           key={i}
                           className={cn(
-                            "text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4",
+                            "py-3 px-4 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]",
                             col.headClassName
                           )}
                         >
@@ -1383,7 +1406,7 @@ export default function CurriculumPage() {
                       <TableRow
                         key={item.id}
                         onClick={() => canDrill && drillDown(item)}
-                        className={cn(canDrill && "cursor-pointer")}
+                        className={cn("border-b border-[#ECEDE7] transition-colors last:border-b-0", canDrill && "cursor-pointer hover:bg-[#FAFAF8]")}
                       >
                         {renderRowCells(item, idx)}
                       </TableRow>
