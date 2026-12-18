@@ -1,14 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { standaloneQuizApi, type StandaloneQuiz } from "@/lib/standalone-quiz-api";
 
-const emptyOptions = [
-  { option_text: "", is_correct: true },
-  { option_text: "", is_correct: false },
-  { option_text: "", is_correct: false },
-  { option_text: "", is_correct: false },
-];
+type OptionDraft = { option_text: string; is_correct: boolean };
+type QuestionDraft = { question_text: string; explanation: string; options: OptionDraft[] };
+const makeQuestion = (): QuestionDraft => ({
+  question_text: "",
+  explanation: "",
+  options: [
+    { option_text: "", is_correct: true },
+    { option_text: "", is_correct: false },
+    { option_text: "", is_correct: false },
+    { option_text: "", is_correct: false },
+  ],
+});
 
 export default function StandaloneQuizzesAdminPage() {
   const [items, setItems] = useState<StandaloneQuiz[]>([]);
@@ -17,56 +23,63 @@ export default function StandaloneQuizzesAdminPage() {
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [question, setQuestion] = useState("");
-  const [explanation, setExplanation] = useState("");
-  const [options, setOptions] = useState(emptyOptions);
+  const [duration, setDuration] = useState("");
+  const [questions, setQuestions] = useState<QuestionDraft[]>([makeQuestion()]);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    setLoading(true); setError("");
     try {
       const response = await standaloneQuizApi.list();
       const raw = response?.data?.data ?? response?.data ?? [];
       setItems(Array.isArray(raw) ? raw : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load standalone quizzes.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
 
-  const createQuiz = async (event: React.FormEvent) => {
+  const updateQuestion = (index: number, patch: Partial<QuestionDraft>) => {
+    setQuestions((old) => old.map((item, i) => i === index ? { ...item, ...patch } : item));
+  };
+
+  const updateOption = (questionIndex: number, optionIndex: number, patch: Partial<OptionDraft>) => {
+    setQuestions((old) => old.map((question, qi) => qi !== questionIndex ? question : {
+      ...question,
+      options: question.options.map((option, oi) => oi === optionIndex ? { ...option, ...patch } : option),
+    }));
+  };
+
+  const createQuiz = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (options.filter((option) => option.option_text.trim()).length < 2) {
-      setError("Add at least two answer options.");
+    if (questions.some((question) => question.options.filter((option) => option.option_text.trim()).length < 2)) {
+      setError("Every question needs at least two non-empty options.");
       return;
     }
-    if (options.filter((option) => option.is_correct && option.option_text.trim()).length !== 1) {
-      setError("Select exactly one correct answer for this single-choice question.");
+    if (questions.some((question) => question.options.filter((option) => option.is_correct && option.option_text.trim()).length !== 1)) {
+      setError("Each single-choice question must have exactly one correct answer.");
       return;
     }
-    setSaving(true);
-    setError("");
+    setSaving(true); setError("");
     try {
       await standaloneQuizApi.create({
-        title, description, quiz_type: "practice",
-        questions: [{
-          question_text: question,
-          explanation,
+        title,
+        description,
+        quiz_type: "practice",
+        duration_seconds: duration ? Number(duration) * 60 : null,
+        questions: questions.map((question) => ({
+          question_text: question.question_text,
+          explanation: question.explanation,
           question_type: "single_choice",
           points: 1,
-          options: options.filter((option) => option.option_text.trim()),
-        }],
+          options: question.options.filter((option) => option.option_text.trim()),
+        })),
       });
-      setTitle(""); setDescription(""); setQuestion(""); setExplanation(""); setOptions(emptyOptions);
+      setTitle(""); setDescription(""); setDuration(""); setQuestions([makeQuestion()]);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the Quiz.");
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   };
 
   const publish = async (id: number) => {
@@ -79,13 +92,13 @@ export default function StandaloneQuizzesAdminPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-wide text-violet-600">Independent module</p>
         <h1 className="mt-1 text-3xl font-bold">Standalone Quiz Studio</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Create and publish quizzes using the new independent Quiz database. Existing Exams and the current Quiz Engine are not modified.</p>
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Create and publish quizzes using the new independent Quiz database. Existing Exams and the current Quiz Engine remain untouched.</p>
       </header>
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
 
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <form onSubmit={createQuiz} className="space-y-4 rounded-xl border p-5">
+      <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+        <form onSubmit={createQuiz} className="space-y-5 rounded-xl border p-5">
           <h2 className="text-xl font-semibold">Create a practice Quiz</h2>
           <label className="block text-sm font-medium">Quiz title
             <input required value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 w-full rounded-md border p-2" placeholder="e.g. Accounting fundamentals" />
@@ -93,22 +106,29 @@ export default function StandaloneQuizzesAdminPage() {
           <label className="block text-sm font-medium">Description
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1 w-full rounded-md border p-2" rows={2} />
           </label>
-          <label className="block text-sm font-medium">First question
-            <textarea required value={question} onChange={(e) => setQuestion(e.target.value)} className="mt-1 w-full rounded-md border p-2" rows={3} />
+          <label className="block text-sm font-medium">Time limit in minutes (optional)
+            <input type="number" min="1" max="1440" value={duration} onChange={(e) => setDuration(e.target.value)} className="mt-1 w-full rounded-md border p-2" placeholder="No time limit" />
           </label>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Answer options — choose the correct answer</p>
-            {options.map((option, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <input aria-label={`Option ${index + 1}`} required value={option.option_text} onChange={(e) => setOptions((old) => old.map((item, i) => i === index ? { ...item, option_text: e.target.value } : item))} className="min-w-0 flex-1 rounded-md border p-2" placeholder={`Option ${index + 1}`} />
-                <label className="flex shrink-0 items-center gap-1 text-xs"><input type="radio" name="correct-option" checked={option.is_correct} onChange={() => setOptions((old) => old.map((item, i) => ({ ...item, is_correct: i === index })))} /> Correct</label>
-              </div>
-            ))}
-          </div>
-          <label className="block text-sm font-medium">Explanation
-            <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} className="mt-1 w-full rounded-md border p-2" rows={2} placeholder="Explain why the correct answer is right." />
-          </label>
-          <button disabled={saving} className="rounded-md bg-violet-700 px-4 py-2 font-medium text-white disabled:opacity-50">{saving ? "Saving…" : "Save draft Quiz"}</button>
+
+          {questions.map((question, questionIndex) => (
+            <section key={questionIndex} className="space-y-3 rounded-lg border bg-muted/20 p-4">
+              <div className="flex items-center justify-between"><h3 className="font-semibold">Question {questionIndex + 1}</h3>{questions.length > 1 && <button type="button" onClick={() => setQuestions((old) => old.filter((_, i) => i !== questionIndex))} className="text-xs text-red-600">Remove question</button>}</div>
+              <textarea required value={question.question_text} onChange={(e) => updateQuestion(questionIndex, { question_text: e.target.value })} className="w-full rounded-md border p-2" rows={3} placeholder="Write the question…" />
+              <p className="text-xs font-medium text-muted-foreground">Options — select one correct answer</p>
+              {question.options.map((option, optionIndex) => (
+                <div key={optionIndex} className="flex items-center gap-2">
+                  <input required value={option.option_text} onChange={(e) => updateOption(questionIndex, optionIndex, { option_text: e.target.value })} className="min-w-0 flex-1 rounded-md border p-2 text-sm" placeholder={`Option ${optionIndex + 1}`} />
+                  <label className="flex shrink-0 items-center gap-1 text-xs"><input type="radio" name={`correct-${questionIndex}`} checked={option.is_correct} onChange={() => setQuestions((old) => old.map((q, qi) => qi !== questionIndex ? q : { ...q, options: q.options.map((o, oi) => ({ ...o, is_correct: oi === optionIndex })) }))} /> Correct</label>
+                </div>
+              ))}
+              <label className="block text-sm font-medium">Explanation
+                <textarea value={question.explanation} onChange={(e) => updateQuestion(questionIndex, { explanation: e.target.value })} className="mt-1 w-full rounded-md border p-2" rows={2} placeholder="Explain why the correct answer is right." />
+              </label>
+            </section>
+          ))}
+
+          <button type="button" onClick={() => setQuestions((old) => [...old, makeQuestion()])} className="rounded-md border px-3 py-2 text-sm font-medium">+ Add question</button>
+          <div><button disabled={saving} className="rounded-md bg-violet-700 px-4 py-2 font-medium text-white disabled:opacity-50">{saving ? "Saving…" : "Save draft Quiz"}</button></div>
         </form>
 
         <section className="space-y-3">
