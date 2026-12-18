@@ -124,7 +124,7 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
-  {
+  {\n    groups: [\n      {\n        title: "Standalone Quiz",\n        items: [\n          { title: "Quiz Studio", href: "/admin/standalone-quizzes", icon: ClipboardCheck },\n        ],\n      },\n    ],\n  },\n  {
     groups: [
       {
         title: "Quiz Engine",
