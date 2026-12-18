@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { standaloneQuizApi, type StandaloneQuiz } from "@/lib/standalone-quiz-api";
 
 type OptionDraft = { option_text: string; is_correct: boolean };
-type QuestionDraft = { question_text: string; explanation: string; options: OptionDraft[] };
+type QuestionDraft = { question_text: string; explanation: string; question_type: "single_choice" | "multiple_choice"; options: OptionDraft[] };
 const makeQuestion = (): QuestionDraft => ({
   question_text: "",
   explanation: "",
+  question_type: "single_choice",
   options: [
     { option_text: "", is_correct: true },
     { option_text: "", is_correct: false },
@@ -55,8 +56,11 @@ export default function StandaloneQuizzesAdminPage() {
       setError("Every question needs at least two non-empty options.");
       return;
     }
-    if (questions.some((question) => question.options.filter((option) => option.is_correct && option.option_text.trim()).length !== 1)) {
-      setError("Each single-choice question must have exactly one correct answer.");
+    if (questions.some((question) => {
+      const correct = question.options.filter((option) => option.is_correct && option.option_text.trim()).length;
+      return question.question_type === "single_choice" ? correct !== 1 : correct < 1;
+    })) {
+      setError("Select one correct answer for single-choice questions and at least one for multiple-choice questions.");
       return;
     }
     setSaving(true); setError("");
@@ -68,7 +72,7 @@ export default function StandaloneQuizzesAdminPage() {
         questions: questions.map((question) => ({
           question_text: question.question_text,
           explanation: question.explanation,
-          question_type: "single_choice",
+          question_type: question.question_type,
           points: 1,
           options: question.options.filter((option) => option.option_text.trim()),
         })),
@@ -109,11 +113,17 @@ export default function StandaloneQuizzesAdminPage() {
             <section key={questionIndex} className="space-y-3 rounded-lg border bg-muted/20 p-4">
               <div className="flex items-center justify-between"><h3 className="font-semibold">Question {questionIndex + 1}</h3>{questions.length > 1 && <button type="button" onClick={() => setQuestions((old) => old.filter((_, i) => i !== questionIndex))} className="text-xs text-red-600">Remove question</button>}</div>
               <textarea required value={question.question_text} onChange={(e) => updateQuestion(questionIndex, { question_text: e.target.value })} className="w-full rounded-md border p-2" rows={3} placeholder="Write the question…" />
-              <p className="text-xs font-medium text-muted-foreground">Options — select one correct answer</p>
+              <label className="block text-sm font-medium">Answer type
+                <select value={question.question_type} onChange={(e) => updateQuestion(questionIndex, { question_type: e.target.value as QuestionDraft["question_type"] })} className="mt-1 w-full rounded-md border p-2">
+                  <option value="single_choice">Single correct answer</option>
+                  <option value="multiple_choice">Multiple correct answers</option>
+                </select>
+              </label>
+              <p className="text-xs font-medium text-muted-foreground">{question.question_type === "single_choice" ? "Options — select one correct answer" : "Options — select every correct answer"}</p>
               {question.options.map((option, optionIndex) => (
                 <div key={optionIndex} className="flex items-center gap-2">
                   <input required value={option.option_text} onChange={(e) => updateOption(questionIndex, optionIndex, { option_text: e.target.value })} className="min-w-0 flex-1 rounded-md border p-2 text-sm" placeholder={`Option ${optionIndex + 1}`} />
-                  <label className="flex shrink-0 items-center gap-1 text-xs"><input type="radio" name={`correct-${questionIndex}`} checked={option.is_correct} onChange={() => setQuestions((old) => old.map((q, qi) => qi !== questionIndex ? q : { ...q, options: q.options.map((o, oi) => ({ ...o, is_correct: oi === optionIndex })) }))} /> Correct</label>
+                  <label className="flex shrink-0 items-center gap-1 text-xs"><input type={question.question_type === "single_choice" ? "radio" : "checkbox"} name={`correct-${questionIndex}`} checked={option.is_correct} onChange={() => setQuestions((old) => old.map((q, qi) => qi !== questionIndex ? q : { ...q, options: q.options.map((o, oi) => ({ ...o, is_correct: q.question_type === "single_choice" ? oi === optionIndex : oi === optionIndex ? !o.is_correct : o.is_correct })) }))} /> Correct</label>
                 </div>
               ))}
               <label className="block text-sm font-medium">Explanation
