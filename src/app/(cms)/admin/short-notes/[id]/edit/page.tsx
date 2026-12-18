@@ -408,7 +408,7 @@ export default function EditShortNotePage() {
   if (pageLoading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-6 w-6 animate-spin text-[#594fb6]" />
       </div>
     );
   }
@@ -416,9 +416,9 @@ export default function EditShortNotePage() {
   if (!note) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <p className="text-slate-500">Short note not found.</p>
+        <p className="text-[#6E6D78]">Short note not found.</p>
         <Button variant="outline" onClick={() => router.push("/admin/short-notes")}>
-          <ArrowLeft className="h-4 w-4 mr-2" />Back to Short Notes
+          <ArrowLeft className="h-4 w-4 mr-2" />Back to short notes
         </Button>
       </div>
     );
@@ -431,34 +431,35 @@ export default function EditShortNotePage() {
     <FileText className="h-5 w-5 text-amber-500" />;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-12 animate-in fade-in duration-500">
-      <div className="flex items-center gap-4">
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      <div className="flex items-start gap-3 border-b border-[#E0E1DA] pb-5">
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon"
           onClick={() => router.push("/admin/short-notes")}
-          className="rounded-2xl hover:bg-slate-100 shrink-0"
+          className="mt-0.5 shrink-0 bg-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Bookmark className="h-6 w-6 text-amber-500" />
-            Edit Short Note
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Short note</p>
+          <h1 className="mt-1 flex items-center gap-2 font-display text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[#1B1A22]">
+            <Bookmark className="h-5 w-5 text-[#D99A1E]" />
+            Edit short note
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="mt-2 text-sm text-[#6E6D78]">
             Update the short note details, curriculum location, or attachments.
           </p>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-8">
-        <Card className="border-t-4 border-t-amber-500">
-          <CardHeader>
-            <CardTitle>Curriculum Location</CardTitle>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card className="cms-panel">
+          <CardHeader className="border-b border-[#ECEDE7] pb-4">
+            <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Curriculum location</CardTitle>
             <CardDescription>Update where this short note belongs.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 pt-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label>Department</Label>
@@ -563,12 +564,12 @@ export default function EditShortNotePage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Note Details</CardTitle>
+        <Card className="cms-panel">
+          <CardHeader className="border-b border-[#ECEDE7] pb-4">
+            <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Note details</CardTitle>
             <CardDescription>Update the basic information.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 pt-5">
             <div className="grid gap-2">
               <Label htmlFor="title">Title <span className="text-destructive">*</span></Label>
               <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -576,10 +577,10 @@ export default function EditShortNotePage() {
             <div className="grid gap-2">
               <Label htmlFor="desc">Description</Label>
               <Textarea id="desc" value={description} onChange={(e) => setDescription(e.target.value)} className="resize-none h-20" />
-              <p className="text-xs text-slate-500">A short summary shown in note listings.</p>
+              <p className="text-xs text-[#6E6D78]">A short summary shown in note listings.</p>
             </div>
             <div className="grid gap-2">
-              <Label>Learning Content</Label>
+              <Label>Learning content</Label>
               <BlockEditor initialBlocks={blocks} onChange={setBlocks} />
             </div>
             <div className="grid gap-2 max-w-xs">
@@ -597,22 +598,22 @@ export default function EditShortNotePage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Attached Media</CardTitle>
+        <Card className="cms-panel">
+          <CardHeader className="border-b border-[#ECEDE7] pb-4">
+            <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Attached media</CardTitle>
             <CardDescription>
               The file or link carried by this note. Uploading a new file replaces the existing one.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 pt-5">
             {note.file_path && !note.file_path.endsWith(".link") && (
-              <div className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-amber-50/50">
+              <div className="flex items-center gap-3 rounded-lg border border-[#E0E1DA] bg-[#FAFAF8] p-3">
                 {mediaIcon(note.material_type)}
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-900 truncate">
+                  <p className="truncate text-sm font-medium text-[#1B1A22]">
                     {note.original_filename || note.file_path}
                   </p>
-                  <p className="text-xs text-slate-500">Current file on the server</p>
+                  <p className="text-xs text-[#6E6D78]">Current file on the server</p>
                 </div>
                 <Badge variant="outline" className="text-xs">existing</Badge>
               </div>
@@ -623,7 +624,7 @@ export default function EditShortNotePage() {
                 <Input
                   type="file"
                   onChange={(e) => setPayloadFile(e.target.files?.[0] || null)}
-                  className="text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2"
+                  className="text-sm file:h-8 file:rounded-md file:border-0 file:bg-[#F4F2FC] file:text-[#594fb6] file:text-xs file:font-medium file:mr-2"
                 />
               </div>
               <div className="grid gap-2">
@@ -642,7 +643,7 @@ export default function EditShortNotePage() {
             </div>
             <div className="grid gap-2">
               <Label className="flex items-center gap-1.5">
-                <LinkIcon className="h-3.5 w-3.5 text-slate-400" /> External link (used if no file chosen)
+                <LinkIcon className="h-3.5 w-3.5 text-[#9A99A3]" /> External link (used if no file chosen)
               </Label>
               <Input
                 value={payloadUrl}
@@ -654,37 +655,37 @@ export default function EditShortNotePage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+        <Card className="cms-panel">
+          <CardHeader className="flex flex-row items-center justify-between border-b border-[#ECEDE7] pb-4">
             <div>
-              <CardTitle>Related Attachments</CardTitle>
+              <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Related attachments</CardTitle>
               <CardDescription>
                 Additional files or links attached to this note&apos;s curriculum location.
               </CardDescription>
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={addNewAttachment}>
+            <Button type="button" variant="outline" size="sm" onClick={addNewAttachment} className="bg-white">
               <Plus className="h-4 w-4 mr-1" />
-              Add Attachment
+              Add attachment
             </Button>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 pt-5">
             {attachments.length > 0 && (
               <div className="space-y-3">
-                <p className="text-sm font-medium text-slate-700">Current Attachments</p>
+                <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">Current attachments</p>
                 {attachments.map((att) => (
-                  <div key={att.id} className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-white">
+                  <div key={att.id} className="flex items-center gap-3 rounded-lg border border-[#E0E1DA] bg-white p-3">
                     <div className="shrink-0">{mediaIcon(att.material_type)}</div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">
+                      <p className="truncate text-sm font-medium text-[#1B1A22]">
                         {att.title || att.original_filename || att.material_url || `Attachment #${att.id}`}
                       </p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <Badge variant="outline" className="text-xs">{att.material_type || "other"}</Badge>
-                        {att.material_url && <span className="text-xs text-slate-400 truncate max-w-[240px]">{att.material_url}</span>}
+                        {att.material_url && <span className="max-w-[240px] truncate text-xs text-[#9A99A3]">{att.material_url}</span>}
                       </div>
                     </div>
                     <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removeAttachment(att.id)}>
-                      <Trash2 className="h-4 w-4 text-red-500" />
+                      <Trash2 className="h-4 w-4 text-[#C2543C]" />
                     </Button>
                   </div>
                 ))}
@@ -694,18 +695,18 @@ export default function EditShortNotePage() {
             <Separator />
 
             {newAttachments.length === 0 && attachments.length === 0 && (
-              <div className="text-center py-6 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl">
-                <Upload className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+              <div className="rounded-lg border border-dashed border-[#D9DBD2] py-6 text-center text-[#6E6D78]">
+                <Upload className="mx-auto mb-2 h-7 w-7 text-[#C9CBC1]" />
                 <p className="text-sm">No attachments. Add files or links related to this note.</p>
               </div>
             )}
 
             {newAttachments.map((att, idx) => (
-              <div key={`new-${idx}`} className="p-4 border border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
+              <div key={`new-${idx}`} className="space-y-3 rounded-lg border border-[#E0E1DA] bg-[#FAFAF8] p-4">
                 <div className="flex items-center justify-between">
                   <Badge variant="outline" className="bg-white font-mono text-xs">New #{idx + 1}</Badge>
                   <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeNewAttachment(idx)}>
-                    <X className="h-4 w-4 text-red-500" />
+                    <X className="h-4 w-4 text-[#C2543C]" />
                   </Button>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -743,10 +744,10 @@ export default function EditShortNotePage() {
                         type="file"
                         onChange={(e) => { const f = e.target.files?.[0] || null; updateNewAttachment(idx, "file", f); }}
                         accept={att.type === "pdf" ? ".pdf" : att.type === "docx" ? ".doc,.docx" : att.type === "image" ? ".jpg,.jpeg,.png,.gif,.webp" : att.type === "video" ? ".mp4,.webm,.avi" : undefined}
-                        className="h-9 text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2"
+                        className="h-9 text-sm file:h-8 file:rounded-md file:border-0 file:bg-[#F4F2FC] file:text-[#594fb6] file:text-xs file:font-medium file:mr-2"
                       />
                       <div className="flex items-center gap-1 shrink-0">
-                        <LinkIcon className="h-3.5 w-3.5 text-slate-400" />
+                        <LinkIcon className="h-3.5 w-3.5 text-[#9A99A3]" />
                         <Input value={att.url} onChange={(e) => updateNewAttachment(idx, "url", e.target.value)} placeholder="Or URL..." className="h-9 w-32 text-xs" />
                       </div>
                     </div>
@@ -761,11 +762,11 @@ export default function EditShortNotePage() {
           <Button type="button" variant="outline" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting} className="bg-amber-500 hover:bg-amber-600 text-white">
+          <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? (
               <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Saving...</>
             ) : (
-              <><Save className="h-4 w-4 mr-2" />Save Changes</>
+              <><Save className="h-4 w-4 mr-2" />Save changes</>
             )}
           </Button>
         </div>

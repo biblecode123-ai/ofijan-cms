@@ -30,12 +30,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EditExamDialog } from "@/components/admin/EditExamDialog";
-import { DepartmentExamImportDialog } from "@/components/admin/DepartmentExamImportDialog";
-import { DepartmentQuestionImportDialog } from "@/components/admin/DepartmentQuestionImportDialog";
-import { DepartmentCurriculumMappingDialog } from "@/components/admin/DepartmentCurriculumMappingDialog";
+import { DepartmentBulkImportDialog } from "@/components/admin/DepartmentBulkImportDialog";
 import { toast } from "sonner";
-import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download, FileUp, FileJson, CheckCircle, AlertTriangle, ListTree } from "lucide-react";
-import { departmentApi, collegeApi, categoryApi, examApi, examImportApi } from "@/lib/api";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download, FileUp, CheckCircle, AlertTriangle } from "lucide-react";
+import { departmentApi, collegeApi, categoryApi, examApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { buildMetadataBreakdown, type QuestionStats, type DepartmentQuestionSummary } from "@/lib/exam-department-stats";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
@@ -92,15 +90,10 @@ export default function AdminDepartmentsPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [importDepartment, setImportDepartment] = useState<Department | null>(null);
-  const [isImportOpen, setIsImportOpen] = useState(false);
-
-  // Corrected question-bank import (curriculum-mapped JSON), separate from the
-  // exam synchronisation dialog above.
-  const [questionImportDepartment, setQuestionImportDepartment] = useState<Department | null>(null);
-  const [isQuestionImportOpen, setIsQuestionImportOpen] = useState(false);
-  const [mappingDepartment, setMappingDepartment] = useState<Department | null>(null);
-  const [isMappingOpen, setIsMappingOpen] = useState(false);
+  // One department-level bulk-import entry point; the dialog preserves the three
+  // specialized workflows as selectable modes.
+  const [bulkImportDepartment, setBulkImportDepartment] = useState<Department | null>(null);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   // Surfaces WHY the college dropdown is empty (e.g. a 401/404 on /colleges)
   // instead of silently looking like there are no colleges to pick.
@@ -589,21 +582,22 @@ export default function AdminDepartmentsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-slate-900 tracking-tight">Departments</h1>
-          <p className="text-slate-500 mt-1 2xl:text-base">Manage departments within colleges.</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Academic structure</p>
+          <h1 className="mt-1 font-display text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">Departments</h1>
+          <p className="mt-2 text-sm text-[#6E6D78]">Departments grouped under colleges, with exam and question counts.</p>
         </div>
         <Button onClick={openCreateDialog}>
           <Plus className="h-4 w-4 mr-2" />
-          Create Department
+          Create department
         </Button>
       </div>
 
       {/* Search and Category Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 w-full sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A99A3]" />
           <Input
             type="search"
             placeholder="Search..."
@@ -654,7 +648,7 @@ export default function AdminDepartmentsPage() {
       />
 
       {/* Table */}
-      <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
+      <div className="cms-panel overflow-hidden">
         {loading ? (
           <div className="flex h-64 items-center justify-center">
             <div className="flex flex-col items-center gap-3">
@@ -671,14 +665,14 @@ export default function AdminDepartmentsPage() {
           </div>
         ) : paginatedDepartments.length === 0 ? (
           <div className="flex h-64 items-center justify-center">
-            <p className="text-slate-500">No departments found. Create one to get started.</p>
+            <p className="text-sm text-[#6E6D78]">No departments found. Create one to get started.</p>
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
               <Table className="min-w-[1200px]">
                 <TableHeader>
-                  <TableRow className="bg-slate-50/50">
+                  <TableRow className="bg-[#FAFAF8] hover:bg-[#FAFAF8]">
                     <TableHead className="w-12">
                       <input
                         type="checkbox"
@@ -687,15 +681,15 @@ export default function AdminDepartmentsPage() {
                         onChange={() => toggleAllPage(paginatedDepartments.map((d) => d.id))}
                       />
                     </TableHead>
-                    <TableHead className="font-semibold text-slate-700">ID</TableHead>
-                    <TableHead className="font-semibold text-slate-700">Department Name</TableHead>
-                    <TableHead className="font-semibold text-slate-700">College</TableHead>
-                    <TableHead className="font-semibold text-slate-700">Exam Category</TableHead>
-                    <TableHead className="font-semibold text-slate-700">Exams</TableHead>
-                    <TableHead className="font-semibold text-slate-700">Questions</TableHead>
-                    <TableHead className="font-semibold text-slate-700">w/ Explanation</TableHead>
-                    <TableHead className="font-semibold text-slate-700">Meta Data</TableHead>
-                    <TableHead className="font-semibold text-slate-700">Created</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">ID</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">Department Name</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">College</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">Exam Category</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">Exams</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">Questions</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">w/ Explanation</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">Meta Data</TableHead>
+                    <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78]">Created</TableHead>
                     <TableHead className="w-28">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -713,7 +707,7 @@ export default function AdminDepartmentsPage() {
                     const isExpanded = expandedDeptId === item.id;
                     return (
                       <React.Fragment key={item.id}>
-                        <TableRow className="hover:bg-slate-50/50 transition-colors">
+                        <TableRow className="hover:bg-[#FAFAF8] transition-colors">
                           <TableCell>
                             <input
                               type="checkbox"
@@ -807,32 +801,15 @@ export default function AdminDepartmentsPage() {
                               >
                                 <Download className="h-4 w-4" />
                               </Button>
-                               <Button
+                              <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8"
-                                onClick={() => { setImportDepartment(item); setIsImportOpen(true); }}
-                                title="Import Updated Exams"
+                                onClick={() => { setBulkImportDepartment(item); setIsBulkImportOpen(true); }}
+                                title="Bulk import exams and questions"
+                                aria-label={`Bulk import for ${item.name}`}
                               >
                                 <FileUp className="h-4 w-4 text-[#594fb6]" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                                onClick={() => { setQuestionImportDepartment(item); setIsQuestionImportOpen(true); }}
-                                title="Import Question Bank JSON"
-                              >
-                                <FileJson className="h-4 w-4 text-emerald-600" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                                onClick={() => { setMappingDepartment(item); setIsMappingOpen(true); }}
-                                title="Curriculum mapping (course, chapter, topic, sub-topic)"
-                              >
-                                <ListTree className="h-4 w-4 text-amber-600" />
                               </Button>
                                <Button
                                 variant="ghost"
@@ -854,7 +831,7 @@ export default function AdminDepartmentsPage() {
                           </TableRow>
 
                           {isExpanded && (
-                          <TableRow className="bg-slate-50/40 border-t-0">
+                          <TableRow className="bg-[#FAFAF8] border-t-0">
                               <TableCell colSpan={11} className="px-4 sm:px-6 py-4">
                                 <div className="space-y-4">
                                   {selectedExamIds.size > 0 && (
@@ -1216,30 +1193,12 @@ export default function AdminDepartmentsPage() {
         onOpenChange={setIsEditExamOpen} 
         onSaved={fetchDepartments} 
       />
-      <DepartmentExamImportDialog
-        department={importDepartment}
-        open={isImportOpen}
-        onOpenChange={setIsImportOpen}
-        onImported={() => {
-          fetchDepartments();
-        }}
-      />
-      <DepartmentCurriculumMappingDialog
-        department={mappingDepartment}
-        open={isMappingOpen}
-        onOpenChange={setIsMappingOpen}
-        onApplied={() => {
-          fetchDepartments();
-        }}
-      />
-      <DepartmentQuestionImportDialog
-        department={questionImportDepartment}
+      <DepartmentBulkImportDialog
+        department={bulkImportDepartment}
         departments={departments.map((dept) => ({ id: dept.id, name: dept.name }))}
-        open={isQuestionImportOpen}
-        onOpenChange={setIsQuestionImportOpen}
-        onImported={() => {
-          fetchDepartments();
-        }}
+        open={isBulkImportOpen}
+        onOpenChange={setIsBulkImportOpen}
+        onImported={fetchDepartments}
       />
     </div>
   );

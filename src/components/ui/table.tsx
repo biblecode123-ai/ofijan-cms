@@ -19,7 +19,7 @@ const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
+  <thead ref={ref} className={cn("[&_tr]:border-b [&_tr]:border-[#E0E1DA]", className)} {...props} />
 ));
 TableHeader.displayName = "TableHeader";
 
@@ -42,7 +42,7 @@ const TableFooter = React.forwardRef<
   <tfoot
     ref={ref}
     className={cn(
-      "border-t bg-stone-50 font-medium [&>tr]:last:border-b-0",
+      "border-t bg-[#F7F7F4] font-medium [&>tr]:last:border-b-0",
       className
     )}
     {...props}
@@ -57,7 +57,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      "border-b border-stone-100 transition-colors hover:bg-stone-50 data-[state=selected]:bg-stone-100",
+      "border-b border-[#ECEDE7] transition-colors hover:bg-[#F7F7F4] data-[state=selected]:bg-[#ECEDE7]",
       className
     )}
     {...props}
@@ -72,7 +72,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-11 px-4 text-left align-middle font-mono text-[11px] uppercase tracking-[0.14em] text-stone-500 [&:has([role=checkbox])]:pr-0",
+      "h-10 px-4 text-left align-middle font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6E6D78] [&:has([role=checkbox])]:pr-0",
       className
     )}
     {...props}
@@ -98,7 +98,7 @@ const TableCaption = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <caption
     ref={ref}
-    className={cn("mt-4 text-sm text-slate-500", className)}
+    className={cn("mt-4 text-sm text-[#6E6D78]", className)}
     {...props}
   />
 ));

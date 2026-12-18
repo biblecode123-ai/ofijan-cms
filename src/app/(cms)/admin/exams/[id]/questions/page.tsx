@@ -1436,7 +1436,7 @@ export default function ExamQuestionsViewPage() {
   if (loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-6 w-6 animate-spin text-[#594fb6]" />
       </div>
     );
   }
@@ -1448,10 +1448,10 @@ export default function ExamQuestionsViewPage() {
           <AlertCircle className="h-6 w-6" />
         </div>
         <div className="text-center">
-          <h3 className="text-lg font-semibold">Error Loading Exam</h3>
-          <p className="text-[#78716C]">{error || "Exam not found"}</p>
+          <h3 className="font-display text-lg font-semibold text-[#1B1A22]">Error loading exam</h3>
+          <p className="text-[#6E6D78]">{error || "Exam not found"}</p>
         </div>
-        <Button onClick={() => router.back()}>Go Back</Button>
+        <Button onClick={() => router.back()} variant="outline" className="bg-white">Go back</Button>
       </div>
     );
   }
@@ -1459,32 +1459,33 @@ export default function ExamQuestionsViewPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="outline" size="icon" onClick={() => router.back()}>
+      <div className="space-y-4 border-b border-[#E0E1DA] pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Button variant="outline" size="icon" onClick={() => router.back()} className="mt-0.5 shrink-0 bg-white">
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-census-ink">{typeof exam.exam_title === 'string' ? exam.exam_title : String(exam.exam_title || "")}</h1>
-              <p className="text-[#78716C]">Manage questions for this exam</p>
+              <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Exam questions</p>
+              <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[#1B1A22]">{typeof exam.exam_title === 'string' ? exam.exam_title : String(exam.exam_title || "")}</h1>
+              <p className="mt-1.5 text-sm text-[#6E6D78]">Manage the questions in this exam</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 flex-wrap justify-end">
-            <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)}>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)} className="bg-white">
               <FileQuestion className="mr-2 h-4 w-4" />
               Upload Excel
             </Button>
-            <Button variant="outline" onClick={handleOpenTopicSelector}>
+            <Button variant="outline" onClick={handleOpenTopicSelector} className="bg-white">
               <FolderOpen className="mr-2 h-4 w-4" />
-              Add by Topic
+              Add by topic
             </Button>
             <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Question
+              Add question
             </Button>
             <Badge variant="outline" className="capitalize">{typeof exam.exam_mode?.name === 'string' ? exam.exam_mode.name : (exam.exam_mode?.name ? String(exam.exam_mode.name) : "Exam")}</Badge>
-            <Badge variant="secondary">{questions.length} Questions</Badge>
+            <Badge variant="secondary">{questions.length} questions</Badge>
           </div>
         </div>
 
@@ -1495,28 +1496,28 @@ export default function ExamQuestionsViewPage() {
             size="sm"
             onClick={handleVisualizeAll}
             disabled={visualizingAll || questions.length === 0}
-            className="h-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200"
+            className="h-8 bg-white text-[#594fb6] hover:bg-[#F4F2FC]"
           >
             {visualizingAll ? (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
             ) : (
               <Sparkles className="mr-1.5 h-3.5 w-3.5" />
             )}
-            Visualize All
+            Visualize all
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={analyzeAllQuestions}
             disabled={analyzingQuality || questions.length === 0}
-            className="h-8 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 border-indigo-200"
+            className="h-8 bg-white text-[#4B4A56] hover:bg-[#FAFAF8]"
           >
             {analyzingQuality ? (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
             ) : (
               <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             )}
-            Analyze Quality
+            Analyze quality
           </Button>
           {Object.keys(effectiveQualityMap).length > 0 && (
               <Button
@@ -1524,14 +1525,14 @@ export default function ExamQuestionsViewPage() {
                 size="sm"
                 onClick={handleFillAllMissing}
                 disabled={fillingMissing || Object.values(effectiveQualityMap).every((q) => q.is_complete)}
-                className="h-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"
+                className="h-8 bg-white text-[#1F6F54] hover:bg-[#EEF6F2]"
               >
                 {fillingMissing ? (
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                 )}
-                Fill All Missing ({Object.values(effectiveQualityMap).filter((q) => !q.is_complete).length})
+                Fill all missing ({Object.values(effectiveQualityMap).filter((q) => !q.is_complete).length})
               </Button>
             )}
           {/* Inherit curriculum from exam */}
@@ -1552,10 +1553,10 @@ export default function ExamQuestionsViewPage() {
                   toast.error(err?.message || "Failed to inherit curriculum");
                 }
               }}
-              className="h-8 text-teal-600 hover:text-teal-700 hover:bg-teal-50 border-teal-200"
+              className="h-8 bg-white text-[#4B4A56] hover:bg-[#FAFAF8]"
             >
               <FolderOpen className="mr-1.5 h-3.5 w-3.5" />
-              Inherit Course to Questions
+              Inherit course to questions
             </Button>
           )}
           {/* Detect duplicates */}
@@ -1565,14 +1566,14 @@ export default function ExamQuestionsViewPage() {
               size="sm"
               onClick={handleDetectDuplicates}
               disabled={detectingDuplicates}
-              className="h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
+              className="h-8 bg-white text-[#C2543C] hover:bg-[#FBF1EE]"
             >
               {detectingDuplicates ? (
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
               ) : (
                 <AlertCircle className="mr-1.5 h-3.5 w-3.5" />
               )}
-              Detect Duplicates
+              Detect duplicates
             </Button>
           )}
           {/* Bulk select & edit */}
@@ -1590,17 +1591,17 @@ export default function ExamQuestionsViewPage() {
                       : "border-stone-200 bg-white text-[#57534E] hover:bg-stone-100/60"
                   )}
                 >
-                  {bulkSelectedIds.length > 0 ? `${bulkSelectedIds.length}/${sortedQuestions.length}` : "Select All"}
+                  {bulkSelectedIds.length > 0 ? `${bulkSelectedIds.length}/${sortedQuestions.length}` : "Select all"}
                 </button>
                 {bulkSelectedIds.length > 0 && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={openBulkEditDialog}
-                    className="h-8 text-orange-600 hover:text-orange-700 hover:bg-orange-50 border-orange-200"
+                    className="h-8 bg-white text-[#A9781A] hover:bg-[#FBF6EA]"
                   >
                     <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                    Bulk Edit ({bulkSelectedIds.length})
+                    Bulk edit ({bulkSelectedIds.length})
                   </Button>
                 )}
               </div>
@@ -1626,19 +1627,19 @@ export default function ExamQuestionsViewPage() {
                 <div key={group.type + group.items[0]?.id} className="space-y-3">
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-widest text-[#A8A29E]">
+                      <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#6E6D78]">
                         {group.type.replace(/_/g, ' ')}
                       </span>
-                      <div className="flex-1 h-px bg-stone-200" />
-                      <span className="text-xs text-[#A8A29E]">{group.items.length} question{group.items.length !== 1 ? 's' : ''}</span>
+                      <div className="h-px flex-1 bg-[#E0E1DA]" />
+                      <span className="font-mono text-[10.5px] text-[#9A99A3]">{group.items.length} question{group.items.length !== 1 ? 's' : ''}</span>
                     </div>
 
                   </div>
                   
                   {group.type === 'matching' ? (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
+                    <div className="cms-panel grid grid-cols-1 gap-4 p-4 lg:grid-cols-2">
                       <div className="space-y-3">
-                        <h4 className="text-sm font-bold text-[#44403C] border-b pb-2">Column A (Items)</h4>
+                        <h4 className="border-b border-[#ECEDE7] pb-2 font-display text-sm font-semibold text-[#1B1A22]">Column A (items)</h4>
                         {group.items.map((eq, idx) => {
                           const question = eq.question;
                           if (!question) return null;
@@ -1734,7 +1735,7 @@ export default function ExamQuestionsViewPage() {
                         })}
                       </div>
                       <div className="space-y-3">
-                        <h4 className="text-sm font-bold text-[#44403C] border-b pb-2">Column B (Options)</h4>
+                        <h4 className="border-b border-[#ECEDE7] pb-2 font-display text-sm font-semibold text-[#1B1A22]">Column B (options)</h4>
                         <div className="space-y-2">
                           {Array.from(new Map(group.items.flatMap(eq => eq.question?.options || []).map(opt => [opt.option_text, opt])).values()).map((opt: any, optIdx: number) => (
                               <div key={optIdx} className="flex items-start justify-between gap-2.5 p-2.5 rounded-lg border border-stone-200/70 bg-white shadow-sm hover:border-stone-300 transition-colors">

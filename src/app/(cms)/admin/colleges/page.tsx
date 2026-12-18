@@ -300,50 +300,44 @@ export default function AdminCollegesPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 pb-10">
       {/* Page Header */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <School className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Colleges</h1>
-          </div>
-          <p className="text-slate-500 mt-1">Manage colleges in the academic structure.</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Academic structure</p>
+          <h1 className="mt-1 font-display text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">Colleges</h1>
+          <p className="mt-2 text-sm text-[#6E6D78]">Manage colleges in the academic structure.</p>
         </div>
-        <div className="flex items-center gap-3 mt-4 sm:mt-0">
-          <Button variant="outline" size="sm" onClick={() => fetchColleges(1, searchQuery)} disabled={loading}>
+        <div className="flex items-center gap-2 sm:mt-0">
+          <Button variant="outline" size="sm" onClick={() => fetchColleges(1, searchQuery)} disabled={loading} className="bg-white">
             <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button size="sm" onClick={openCreateDialog}>
             <Plus className="mr-2 h-4 w-4" />
-            Create College
+            Create college
           </Button>
         </div>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] sm:grid-cols-2 lg:grid-cols-3">
         {statsCards.map((stat, i) => (
-          <div key={i} className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-500">{stat.title}</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</p>
-                {stat.description && (
-                  <p className="text-xs text-slate-400 mt-1">{stat.description}</p>
-                )}
-              </div>
-              <div className={`${stat.bgColor} p-2.5 rounded-lg`}>
-                <stat.icon className={`h-5 w-5 ${stat.iconColor}`} />
-              </div>
+          <div key={i} className="flex items-center justify-between gap-3 bg-white px-5 py-4">
+            <div>
+              <p className="text-xs font-medium text-[#6E6D78]">{stat.title}</p>
+              <p className="mt-1 font-display text-[26px] font-semibold leading-none text-[#1B1A22] tabular-nums">{stat.value}</p>
+              {stat.description && (
+                <p className="mt-1 text-xs text-[#6E6D78]">{stat.description}</p>
+              )}
             </div>
+            <stat.icon className={`h-5 w-5 shrink-0 ${stat.iconColor}`} />
           </div>
         ))}
       </div>
 
       {/* Data Table */}
-      <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm">
+      <div>
         <AdminDataTable
           title="All Colleges"
           description="View and manage all colleges in the system."
@@ -364,9 +358,9 @@ export default function AdminCollegesPage() {
       </div>
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
-            <DialogTitle>Create College</DialogTitle>
+            <DialogTitle className="font-display text-xl font-semibold">Create college</DialogTitle>
             <DialogDescription>
               Add a new college to the system.
             </DialogDescription>
@@ -396,16 +390,16 @@ export default function AdminCollegesPage() {
               Cancel
             </Button>
             <Button onClick={handleCreate} disabled={isSubmitting}>
-              {isSubmitting ? "Creating..." : "Create College"}
+              {isSubmitting ? "Creating..." : "Create college"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
-            <DialogTitle>Edit College</DialogTitle>
+            <DialogTitle className="font-display text-xl font-semibold">Edit college</DialogTitle>
             <DialogDescription>
               Update the details of the selected college.
             </DialogDescription>
@@ -440,9 +434,9 @@ export default function AdminCollegesPage() {
       </Dialog>
 
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
-            <DialogTitle className="text-destructive">Delete College</DialogTitle>
+            <DialogTitle className="font-display text-xl font-semibold text-[#C2543C]">Delete college</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete the college <strong>{safeRender(selectedCollege?.name)}</strong>?
               This action cannot be undone.
@@ -453,7 +447,7 @@ export default function AdminCollegesPage() {
               Cancel
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>
-              {isSubmitting ? "Deleting..." : "Delete College"}
+              {isSubmitting ? "Deleting..." : "Delete college"}
             </Button>
           </DialogFooter>
         </DialogContent>

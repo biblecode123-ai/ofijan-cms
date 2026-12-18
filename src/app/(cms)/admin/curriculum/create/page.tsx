@@ -119,36 +119,36 @@ export default function CreateCurriculumPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div className="flex items-center gap-4">
+    <div className="mx-auto max-w-3xl space-y-6 pb-12">
+      <div className="flex items-center gap-3 border-b border-[#E0E1DA] pb-5">
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon"
           onClick={() => router.push("/admin/curriculum")}
-          className="rounded-2xl hover:bg-slate-100"
+          className="bg-white"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <GraduationCap className="h-6 w-6 text-indigo-500" />
-            Create Curriculum
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Curriculum</p>
+          <h1 className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.025em] text-[#1B1A22]">
+            Create curriculum
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="mt-2 text-sm text-[#6E6D78]">
             Add a new academic curriculum for a department.
           </p>
         </div>
       </div>
 
       <form onSubmit={handleSubmit}>
-        <Card>
-          <CardHeader>
-            <CardTitle>Curriculum Details</CardTitle>
+        <Card className="cms-panel">
+          <CardHeader className="border-b border-[#E0E1DA] pb-4">
+            <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Curriculum details</CardTitle>
             <CardDescription>
-              Fill in the information below to create a new curriculum.
+              Fill in the fields below to create a curriculum.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-6 pt-5">
             <div className="grid gap-2">
               <Label htmlFor="department">
                 Department <span className="text-destructive">*</span>
@@ -239,7 +239,7 @@ export default function CreateCurriculumPage() {
                 Creating...
               </>
             ) : (
-              "Create Curriculum"
+              "Create curriculum"
             )}
           </Button>
         </div>

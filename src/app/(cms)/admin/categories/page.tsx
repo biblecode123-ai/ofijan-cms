@@ -420,10 +420,10 @@ export default function AdminCategoriesPage() {
 
       {/* Bulk Department Editor — assign/clear the exam category of many
           departments at once, filtered by the category they currently belong to. */}
-      <Card className="shadow-sm border-slate-200/60">
-        <CardHeader>
-          <CardTitle className="text-lg font-semibold text-slate-900">Bulk Edit Departments by Exam Category</CardTitle>
-          <p className="text-sm text-slate-500">
+      <Card className="cms-panel">
+        <CardHeader className="border-b border-[#E0E1DA] pb-4">
+          <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Bulk edit departments by exam category</CardTitle>
+          <p className="text-sm text-[#6E6D78]">
             Select departments below and set or clear their exam category in bulk.
           </p>
         </CardHeader>
@@ -466,7 +466,7 @@ export default function AdminCategoriesPage() {
             isApplying={isBulkUpdating}
           />
 
-          <div className="border border-slate-200 rounded-lg overflow-x-auto max-h-[420px] overflow-y-auto">
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-[#E0E1DA]">
             {loadingDepartments ? (
               <div className="flex h-32 items-center justify-center text-sm text-slate-400">
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -490,7 +490,7 @@ export default function AdminCategoriesPage() {
             ) : (
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10">
-                  <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                  <tr className="bg-[#FAFAF8] font-mono text-[#6E6D78] font-medium uppercase tracking-[0.12em] text-[10.5px]">
                     <th className="py-3 px-4 w-12">
                       <input
                         type="checkbox"
@@ -508,12 +508,12 @@ export default function AdminCategoriesPage() {
                     <th className="py-3 px-4 text-left">Current Category</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#ECEDE7]">
                   {bulkDepartments.map((d) => {
                     const catId = d.exam_category_id ?? d.category_id;
                     const cat = catId ? categories.find((c) => c.id === catId) : null;
                     return (
-                      <tr key={d.id} className="hover:bg-slate-50/50 transition-colors">
+                      <tr key={d.id} className="hover:bg-[#FAFAF8] transition-colors">
                         <td className="py-2.5 px-4">
                           <input
                             type="checkbox"

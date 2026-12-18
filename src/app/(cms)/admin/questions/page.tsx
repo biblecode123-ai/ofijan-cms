@@ -322,6 +322,25 @@ export default function AdminQuestionsPage() {
 
   const queryClient = useQueryClient();
 
+  // Refresh quality data when the tab becomes visible or the window regains focus.
+  useEffect(() => {
+    const refetchAll = () => {
+      queryClient.refetchQueries({ queryKey: ['quality-stats'] });
+      queryClient.refetchQueries({ queryKey: ['quality-data'] });
+      queryClient.refetchQueries({ queryKey: ['questions'] });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      refetchAll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", refetchAll);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", refetchAll);
+    };
+  }, [queryClient]);
+
   const handleApprove = async (question: { id: number }) => {
     try {
       await questionApi.approve(question.id);
@@ -544,51 +563,21 @@ export default function AdminQuestionsPage() {
   return (
     <>
       {/* Question Statistics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
-        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-blue-100 text-xs font-medium">Total Questions</p>
-                <p className="text-2xl font-bold">{questionStats.total}</p>
-              </div>
-              <FileQuestion className="h-8 w-8 text-blue-200" />
+      <div className="mb-6 overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] grid grid-cols-2 lg:grid-cols-4 gap-px">
+        {[
+          { label: "Total questions", value: questionStats.total, icon: FileQuestion, tone: "text-[#594fb6]" },
+          { label: "Approved", value: questionStats.approved, icon: CheckCircle, tone: "text-[#1F6F54]" },
+          { label: "Pending review", value: questionStats.pending, icon: Clock, tone: "text-[#B5832B]" },
+          { label: "Rejected", value: questionStats.rejected, icon: XCircle, tone: "text-[#C2543C]" },
+        ].map((s) => (
+          <div key={s.label} className="flex items-center justify-between gap-3 bg-white px-5 py-4">
+            <div>
+              <p className="text-xs font-medium text-[#6E6D78]">{s.label}</p>
+              <p className="mt-1 font-display text-[28px] font-semibold leading-none tabular-nums text-[#1B1A22]">{s.value}</p>
             </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-green-100 text-xs font-medium">Approved</p>
-                <p className="text-2xl font-bold">{questionStats.approved}</p>
-              </div>
-              <CheckCircle className="h-8 w-8 text-green-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-amber-500 to-amber-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-amber-100 text-xs font-medium">Pending</p>
-                <p className="text-2xl font-bold">{questionStats.pending}</p>
-              </div>
-              <Clock className="h-8 w-8 text-amber-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-red-500 to-red-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-red-100 text-xs font-medium">Rejected</p>
-                <p className="text-2xl font-bold">{questionStats.rejected}</p>
-              </div>
-              <XCircle className="h-8 w-8 text-red-200" />
-            </div>
-          </CardContent>
-        </Card>
+            <s.icon className={`h-5 w-5 shrink-0 ${s.tone}`} />
+          </div>
+        ))}
       </div>
 
       {/* Partial quality snapshot note */}
@@ -615,7 +604,7 @@ export default function AdminQuestionsPage() {
       {/* Quality Statistics Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
         <Card
-          className="border border-emerald-200 cursor-pointer hover:shadow-md transition-shadow"
+          className="cms-kpi cursor-pointer"
           onClick={() => handleFilterByQuality("complete")}
         >
           <CardContent className="p-4">
@@ -636,7 +625,7 @@ export default function AdminQuestionsPage() {
           </CardContent>
         </Card>
         <Card
-          className="border border-red-200 cursor-pointer hover:shadow-md transition-shadow"
+          className="cms-kpi cursor-pointer"
           onClick={() => handleFilterByQuality("incomplete")}
         >
           <CardContent className="p-4">
@@ -657,7 +646,7 @@ export default function AdminQuestionsPage() {
           </CardContent>
         </Card>
         <Card
-          className="border border-orange-200 cursor-pointer hover:shadow-md transition-shadow"
+          className="cms-kpi cursor-pointer"
           onClick={() => handleFilterByQuality("missing_correct_answer")}
         >
           <CardContent className="p-4">
@@ -678,7 +667,7 @@ export default function AdminQuestionsPage() {
           </CardContent>
         </Card>
         <Card
-          className="border border-purple-200 cursor-pointer hover:shadow-md transition-shadow"
+          className="cms-kpi cursor-pointer"
           onClick={() => handleFilterByQuality("missing_explanation")}
         >
           <CardContent className="p-4">
@@ -699,7 +688,7 @@ export default function AdminQuestionsPage() {
           </CardContent>
         </Card>
         <Card
-          className="border border-sky-200 cursor-pointer hover:shadow-md transition-shadow"
+          className="cms-kpi cursor-pointer"
           onClick={() => handleFilterByQuality("missing_topic")}
         >
           <CardContent className="p-4">
@@ -754,10 +743,10 @@ export default function AdminQuestionsPage() {
               <button
                 key={opt.value}
                 onClick={() => toggleQualityFilter(opt.value)}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
                   qualityFilters.includes(opt.value)
                     ? "bg-[#594fb6] text-white border-[#594fb6]"
-                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                    : "bg-white text-[#4B4A56] border-[#D9DBD2] hover:border-[#9A99A3]"
                 }`}
               >
                 {opt.label}

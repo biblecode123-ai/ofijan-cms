@@ -130,25 +130,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Standalone Quiz",
         items: [
           { title: "Quiz Studio", href: "/admin/standalone-quizzes", icon: ClipboardCheck },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Quiz Engine",
-        items: [
-          {
-            title: "Quiz Engine",
-            href: "/admin/quizzes",
-            icon: ClipboardCheck,
-            children: [
-              { title: "Quizzes", href: "/admin/quizzes", icon: List },
-              { title: "Leagues", href: "/admin/leagues", icon: Swords },
-              { title: "Streak Milestones", href: "/admin/streak-milestones", icon: Flame },
-            ],
-          },
+          { title: "Interactive LIVE", href: "/admin/live", icon: Radio },
         ],
       },
     ],
@@ -160,8 +142,6 @@ export const adminSidebarConfig: SidebarConfig = [
         items: [
           { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
           { title: "Short Notes", href: "/admin/short-notes", icon: BookMarked },
-          { title: "Short Notes Review", href: "/admin/short-notes/review", icon: ClipboardCheck },
-          { title: "Short Notes Import/Export", href: "/admin/short-notes/import-export", icon: FileJson },
         ],
       },
     ],

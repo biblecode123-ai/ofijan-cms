@@ -498,74 +498,73 @@ export default function AdminTopicsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f9fafb] pb-20">
+    <div className="space-y-6 pb-10">
       {/* 1. HEADER SECTION */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+      <div className="flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-census-ink tracking-tight">Topics</h1>
-          <p className="text-[#78716C] font-medium">Organize questions by subject and category</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Question bank</p>
+          <h1 className="mt-1 font-display text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">Topics</h1>
+          <p className="mt-2 text-sm text-[#6E6D78]">Organize questions by subject and category.</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Button 
             variant="outline" 
             size="sm" 
             onClick={fetchTopics}
-            className="h-10 rounded-xl border-stone-200 bg-white font-bold text-[#57534E] hover:bg-stone-100/60"
+            className="h-9 bg-white px-4"
           >
             <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
             Refresh
           </Button>
           <Button 
             size="sm" 
-            className="h-10 rounded-xl bg-[#594fb6] hover:bg-[#483f9a] font-bold shadow-lg shadow-purple-200"
+            className="h-9 bg-[#594fb6] px-4 hover:bg-[#4a41a0]"
             onClick={() => toast.info("Create Topic feature coming soon!")}
           >
             <Plus className="mr-2 h-4 w-4" />
-            Create Topic
+            Create topic
           </Button>
         </div>
       </div>
 
       {/* 2. KPI SUMMARY (COMPACT) */}
-      <div className="flex flex-wrap items-center gap-4 mb-8">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] lg:grid-cols-4">
         {[
-          { label: "Total Topics", value: topicStats.total, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
-          { label: "Active Topics", value: topicStats.activeTopics, icon: Target, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Total Questions", value: topicStats.totalQuestions, icon: FileText, color: "text-purple-600", bg: "bg-purple-50" },
-          { label: "Exam Usage", value: topicStats.totalExams, icon: Award, color: "text-amber-600", bg: "bg-amber-50" },
+          { label: "Total topics", value: topicStats.total, icon: BookOpen, color: "text-[#594fb6]" },
+          { label: "Active topics", value: topicStats.activeTopics, icon: Target, color: "text-[#1F6F54]" },
+          { label: "Total questions", value: topicStats.totalQuestions, icon: FileText, color: "text-[#3B6EA5]" },
+          { label: "Exam usage", value: topicStats.totalExams, icon: Award, color: "text-[#D99A1E]" },
         ].map((stat, i) => (
-          <div key={i} className="flex items-center gap-3 bg-white px-4 py-2.5 rounded-2xl border border-stone-200/70 shadow-sm">
-            <div className={cn("p-2 rounded-xl", stat.bg)}>
-              <stat.icon className={cn("h-4 w-4", stat.color)} />
-            </div>
+          <div key={i} className="flex items-center justify-between gap-3 bg-white px-5 py-4">
             <div>
-              <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider leading-none mb-1">{stat.label}</p>
-              <p className="text-lg font-black text-census-ink leading-none">{stat.value.toLocaleString()}</p>
+              <p className="text-xs font-medium text-[#6E6D78]">{stat.label}</p>
+              <p className="mt-1 font-display text-[26px] font-semibold leading-none text-[#1B1A22] tabular-nums">{stat.value.toLocaleString()}</p>
             </div>
+            <stat.icon className={cn("h-4 w-4 shrink-0", stat.color)} />
           </div>
         ))}
       </div>
 
       {/* 3. TOPIC INSIGHT (RANKED LIST) */}
-      <section className="mb-10">
-        <div className="flex items-center gap-4 mb-6">
-          <h2 className="text-lg font-black text-census-ink tracking-tight">Top Performance</h2>
-          <div className="h-px flex-1 bg-stone-200/60" />
+      <section>
+        <div className="flex items-center gap-4 mb-3">
+          <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-[#1B1A22]">Top performance</h2>
+          <div className="h-px flex-1 bg-[#E0E1DA]" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {top5Popular.map((topic, i) => (
-            <div key={topic.id} className="bg-white p-4 rounded-2xl border border-stone-200/70 shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => handleViewTopicQuestions(topic)}>
+            <div key={topic.id} className="cms-kpi cursor-pointer p-4" onClick={() => handleViewTopicQuestions(topic)}>
               <div className="flex items-center justify-between mb-3">
                 <span className={cn(
-                  "flex items-center justify-center h-6 w-6 rounded-lg text-[10px] font-black",
-                  i === 0 ? "bg-amber-100 text-amber-600" : "bg-stone-200/60 text-[#A8A29E]"
+                  "flex items-center justify-center h-6 min-w-6 rounded-md px-1.5 font-mono text-[10px]",
+                  i === 0 ? "bg-[#FBF1DC] text-[#8A6414]" : "bg-[#ECEDE7] text-[#6E6D78]"
                 )}>
-                  #{i + 1}
+                  {String(i + 1).padStart(2, "0")}
                 </span>
-                <TrendingUp className="h-3 w-3 text-emerald-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                <TrendingUp className="h-3.5 w-3.5 text-[#1F6F54]" />
               </div>
-              <h4 className="font-bold text-census-ink truncate text-sm mb-1">{topic.topic_name}</h4>
-              <p className="text-[11px] font-bold text-[#A8A29E] uppercase tracking-wider">{topic.total_questions} Questions</p>
+              <h4 className="truncate text-sm font-semibold text-[#1B1A22] mb-1">{topic.topic_name}</h4>
+              <p className="font-mono text-[10.5px] text-[#6E6D78]">{topic.total_questions} questions</p>
             </div>
           ))}
         </div>
@@ -573,23 +572,23 @@ export default function AdminTopicsPage() {
 
       {/* 4. FILTER BAR (STICKY) */}
       <div className="sticky top-4 z-30 mb-6">
-        <div className="bg-white/80 backdrop-blur-md p-3 rounded-2xl border border-stone-200 shadow-lg flex flex-col gap-3">
+        <div className="cms-panel p-3 flex flex-col gap-3">
           <div className="flex flex-col lg:flex-row items-center gap-3">
             {/* Search */}
             <div className="relative flex-1 w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9A99A3]" />
               <Input
                 placeholder="Search topics by name..."
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                className="pl-10 h-11 bg-stone-100/60 border-none rounded-xl text-sm font-medium focus-visible:ring-[#594fb6]"
+                className="pl-10 h-10 rounded-lg text-sm"
               />
             </div>
 
             <div className="flex items-center gap-3 w-full lg:w-auto">
               {/* Category Dropdown */}
               <Select value={selectedCategory?.toString() || "all"} onValueChange={(val) => handleCategoryFilter(val === "all" ? null : Number(val))}>
-                <SelectTrigger className="h-11 w-full lg:w-[180px] rounded-xl border-stone-200 font-bold text-[#57534E] bg-white">
+                <SelectTrigger className="h-10 w-full lg:w-[180px] bg-white text-sm">
                   <SelectValue placeholder="Category" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-stone-200">
@@ -602,7 +601,7 @@ export default function AdminTopicsPage() {
 
               {/* Sort Dropdown */}
               <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
-                <SelectTrigger className="h-11 w-full lg:w-[160px] rounded-xl border-stone-200 font-bold text-[#57534E] bg-white">
+                <SelectTrigger className="h-10 w-full lg:w-[160px] bg-white text-sm">
                   <SelectValue placeholder="Sort By" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-stone-200">
@@ -614,7 +613,7 @@ export default function AdminTopicsPage() {
 
               {/* Page Size */}
               <Select value={pagination.limit.toString()} onValueChange={(val) => setPagination(prev => ({ ...prev, limit: Number(val), page: 1 }))}>
-                <SelectTrigger className="h-11 w-[100px] rounded-xl border-stone-200 font-bold text-[#57534E] bg-white">
+                <SelectTrigger className="h-10 w-[100px] bg-white text-sm">
                   <SelectValue placeholder="Size" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-stone-200">
@@ -631,8 +630,8 @@ export default function AdminTopicsPage() {
             <Badge 
               onClick={() => handleCategoryFilter(null)}
               className={cn(
-                "cursor-pointer px-4 py-1.5 rounded-full border-none font-bold text-[11px] transition-all",
-                selectedCategory === null ? "bg-[#594fb6] text-white" : "bg-stone-200/60 text-[#78716C] hover:bg-stone-200"
+                "cursor-pointer px-3.5 py-1.5 rounded-md border-none font-medium text-[11px] transition-colors",
+                selectedCategory === null ? "bg-[#14122B] text-white hover:bg-[#14122B]" : "bg-[#ECEDE7] text-[#4B4A56] hover:bg-[#E0E1DA]"
               )}
             >
               All Topics
@@ -642,8 +641,8 @@ export default function AdminTopicsPage() {
                 key={cat.id}
                 onClick={() => handleCategoryFilter(cat.id)}
                 className={cn(
-                  "cursor-pointer px-4 py-1.5 rounded-full border-none font-bold text-[11px] whitespace-nowrap transition-all",
-                  selectedCategory === cat.id ? "bg-[#594fb6] text-white" : "bg-stone-200/60 text-[#78716C] hover:bg-stone-200"
+                  "cursor-pointer px-3.5 py-1.5 rounded-md border-none font-medium text-[11px] whitespace-nowrap transition-colors",
+                  selectedCategory === cat.id ? "bg-[#14122B] text-white hover:bg-[#14122B]" : "bg-[#ECEDE7] text-[#4B4A56] hover:bg-[#E0E1DA]"
                 )}
               >
                 {cat.category_name || cat.name}
@@ -654,7 +653,7 @@ export default function AdminTopicsPage() {
       </div>
 
       {/* 5. TOPICS TABLE */}
-      <div className="bg-white rounded-[2rem] border border-stone-200/70 shadow-sm overflow-hidden">
+      <div className="cms-panel overflow-hidden">
         {loading ? (
           <div className="py-20 flex flex-col items-center gap-4">
             <Loader2 className="h-10 w-10 animate-spin text-[#594fb6]" />
@@ -663,11 +662,11 @@ export default function AdminTopicsPage() {
         ) : (
           <>
             <Table>
-              <TableHeader className="bg-stone-100/60">
-                <TableRow className="border-none">
-                  <TableHead className="py-5 pl-8 font-black text-[#A8A29E] uppercase tracking-widest text-[10px]">Topic Name</TableHead>
-                  <TableHead className="py-5 font-black text-[#A8A29E] uppercase tracking-widest text-[10px]">Questions</TableHead>
-                  <TableHead className="py-5 pr-8 text-right font-black text-[#A8A29E] uppercase tracking-widest text-[10px]">Actions</TableHead>
+              <TableHeader className="bg-[#FAFAF8]">
+                <TableRow className="hover:bg-[#FAFAF8]">
+                  <TableHead className="py-4 pl-6">Topic name</TableHead>
+                  <TableHead className="py-4">Questions</TableHead>
+                  <TableHead className="py-4 pr-6 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -680,8 +679,8 @@ export default function AdminTopicsPage() {
                   </TableRow>
                 ) : (
                   topics.map((topic) => (
-                    <TableRow key={topic.id} className="border-b border-stone-200/70 hover:bg-stone-100/60 transition-colors group">
-                      <TableCell className="py-5 pl-8">
+                    <TableRow key={topic.id} className="border-b border-[#ECEDE7] hover:bg-[#FAFAF8] transition-colors group">
+                      <TableCell className="py-4 pl-6">
                         <div className="flex flex-col">
                           <span className="font-bold text-census-ink group-hover:text-[#594fb6] transition-colors cursor-pointer" onClick={() => handleViewTopicQuestions(topic)}>
                             {topic.topic_name}
@@ -699,7 +698,7 @@ export default function AdminTopicsPage() {
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="py-5 pr-8 text-right">
+                      <TableCell className="py-4 pr-6 text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-stone-200/60">
@@ -732,7 +731,7 @@ export default function AdminTopicsPage() {
 
             {/* Pagination */}
             {pagination.totalPages > 1 && (
-              <div className="bg-stone-100/60 p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-stone-200/70">
+              <div className="bg-[#FAFAF8] p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-[#E0E1DA]">
                 <p className="text-xs font-bold text-[#A8A29E] uppercase tracking-widest">
                   Page {pagination.page} of {pagination.totalPages} • Total {pagination.total} Topics
                 </p>
@@ -764,9 +763,9 @@ export default function AdminTopicsPage() {
 
       {/* Topic Questions Dialog */}
       <Dialog open={isQuestionsDialogOpen} onOpenChange={setIsQuestionsDialogOpen}>
-        <DialogContent className="sm:max-w-4xl max-h-[80vh] overflow-y-auto rounded-[2rem]">
+        <DialogContent className="sm:max-w-4xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-black">
+            <DialogTitle className="flex items-center gap-2 font-display text-xl font-semibold">
               <BookOpen className="h-5 w-5 text-[#594fb6]" />
               Questions for {selectedTopicForQuestions?.topic_name}
             </DialogTitle>
@@ -828,7 +827,7 @@ export default function AdminTopicsPage() {
       <Dialog open={isCreateExamDialogOpen} onOpenChange={setIsCreateExamDialogOpen}>
         <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-[2rem]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-black">
+            <DialogTitle className="flex items-center gap-2 font-display text-xl font-semibold">
               <Plus className="h-5 w-5 text-[#594fb6]" />
               Create Exam from Topic
             </DialogTitle>

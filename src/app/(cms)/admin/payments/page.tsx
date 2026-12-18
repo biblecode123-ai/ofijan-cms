@@ -121,13 +121,14 @@ export default function AdminPaymentsPage() {
   return (
     <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
+      <div className="flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Payment Requests
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Revenue</p>
+          <h1 className="mt-1 font-display text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">
+            Payment requests
           </h1>
-          <p className="text-slate-500 font-medium text-sm mt-0.5">
-            Review and manage manual premium subscription payments
+          <p className="mt-2 text-sm text-[#6E6D78]">
+            Review manual premium subscription payments.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -135,17 +136,17 @@ export default function AdminPaymentsPage() {
             variant="outline"
             size="sm"
             onClick={() => setStatusFilter("accounts")}
-            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold"
+            className="bg-white h-9 px-4"
           >
             <Banknote className="h-4 w-4 mr-2" />
-            Manage Accounts
+            Manage accounts
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={handleRefresh}
             disabled={isRefetching}
-            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold"
+            className="bg-white h-9 px-4"
           >
             <RefreshCw className={cn("h-4 w-4 mr-2", isRefetching && "animate-spin")} />
             Refresh
@@ -154,68 +155,38 @@ export default function AdminPaymentsPage() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] md:grid-cols-4">
         {summary ? (
           <>
-            <Card className="bg-amber-50/50 border-amber-200">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-100">
-                  <Clock className="h-5 w-5 text-amber-600" />
-                </div>
+            {[
+              { label: "Pending", value: summary.pending_payments, icon: Clock, tone: "text-[#B5832B]" },
+              { label: "Approved", value: summary.approved_payments, icon: CheckCircle2, tone: "text-[#1F6F54]" },
+              { label: "Rejected", value: summary.rejected_payments, icon: XCircle, tone: "text-[#C2543C]" },
+              { label: "Revenue", value: formatCompactNumber(summary.total_revenue), icon: Wallet, tone: "text-[#594fb6]" },
+            ].map((s) => (
+              <div key={s.label} className="flex items-center justify-between gap-3 bg-white px-5 py-4">
                 <div>
-                  <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Pending</p>
-                  <p className="text-2xl font-extrabold text-amber-900">{summary.pending_payments}</p>
+                  <p className="text-xs font-medium text-[#6E6D78]">{s.label}</p>
+                  <p className="mt-1 font-display text-[28px] font-semibold leading-none tabular-nums text-[#1B1A22]">{s.value}</p>
                 </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-emerald-50/50 border-emerald-200">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-emerald-100">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Approved</p>
-                  <p className="text-2xl font-extrabold text-emerald-900">{summary.approved_payments}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-red-50/50 border-red-200">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-red-100">
-                  <XCircle className="h-5 w-5 text-red-600" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-red-600 uppercase tracking-widest">Rejected</p>
-                  <p className="text-2xl font-extrabold text-red-900">{summary.rejected_payments}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-blue-50/50 border-blue-200">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-blue-100">
-                  <Wallet className="h-5 w-5 text-blue-600" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Revenue</p>
-                  <p className="text-2xl font-extrabold text-blue-900">{formatCompactNumber(summary.total_revenue)}</p>
-                </div>
-              </CardContent>
-            </Card>
+                <s.icon className={cn("h-5 w-5 shrink-0", s.tone)} />
+              </div>
+            ))}
           </>
         ) : (
           Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i} className="p-4">
+            <div key={i} className="bg-white px-5 py-4">
               <Skeleton className="h-4 w-16 mb-2" />
               <Skeleton className="h-8 w-12" />
-            </Card>
+            </div>
           ))
         )}
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col md:flex-row items-center gap-2">
+      <div className="cms-panel p-2 flex flex-col md:flex-row items-center gap-2">
         <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9A99A3]" />
           <Input
             placeholder="Search by student name, email, or transaction ID..."
             value={searchQuery}
@@ -229,10 +200,10 @@ export default function AdminPaymentsPage() {
               key={status}
               onClick={() => { setStatusFilter(status); setCurrentPage(1); }}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all border",
+                "px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border",
                 statusFilter === status
-                  ? "bg-[#594fb6] text-white border-[#594fb6]"
-                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                  ? "bg-[#14122B] text-white border-[#14122B]"
+                  : "bg-white text-[#4B4A56] border-[#D9DBD2] hover:border-[#9A99A3]"
               )}
             >
               {status === "all" ? "All" : status === "accounts" ? "Accounts" : PAYMENT_STATUS_LABELS[status]}
@@ -243,27 +214,27 @@ export default function AdminPaymentsPage() {
       </div>
 
       {/* Table */}
-      <Card className="border-slate-200 shadow-sm overflow-hidden rounded-2xl">
+      <Card className="cms-panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-slate-50/60">
-              <tr className="border-b border-slate-100">
+            <thead className="bg-[#FAFAF8]">
+              <tr className="border-b border-[#E0E1DA]">
                 {statusFilter === "accounts" ? (
                     <>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Name</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Account Number</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Bank</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-right">Action</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left">Name</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left">Account Number</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left">Bank</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-right">Action</th>
                     </>
                 ) : (
                     <>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">ID</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Plan</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Amount</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Method</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Status</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Date</th>
-                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-right">Action</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left">ID</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left">Plan</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left">Amount</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left hidden md:table-cell">Method</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left">Status</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-left hidden md:table-cell">Date</th>
+                        <th className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3.5 px-4 text-right">Action</th>
                     </>
                 )}
               </tr>
@@ -281,7 +252,7 @@ export default function AdminPaymentsPage() {
                 ))
               ) : statusFilter === "accounts" ? (
                 accounts.map((acc) => (
-                    <tr key={acc.id} className="border-b border-slate-50 hover:bg-slate-50/50">
+                    <tr key={acc.id} className="border-b border-[#ECEDE7] hover:bg-[#FAFAF8]">
                         <td className="py-3 px-4 text-sm">{acc.name}</td>
                         <td className="py-3 px-4 text-sm font-mono">{acc.account_number}</td>
                         <td className="py-3 px-4 text-sm">{acc.bank_name}</td>
@@ -306,7 +277,7 @@ export default function AdminPaymentsPage() {
                 payments.map((p) => (
                   <tr
                     key={p.id}
-                    className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors cursor-pointer"
+                    className="border-b border-[#ECEDE7] hover:bg-[#FAFAF8] transition-colors cursor-pointer"
                     onClick={() => router.push(`/admin/payments/${p.id}`)}
                   >
                     <td className="py-3 px-4">
@@ -356,7 +327,7 @@ export default function AdminPaymentsPage() {
         </div>
 
         {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-100">
+          <div className="p-4 border-t border-[#E0E1DA]">
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}

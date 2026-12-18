@@ -69,18 +69,14 @@ import { SectionHeader } from "@/components/admin/section-header";
 
 const CHART_PALETTE = [
   "#594fb6",
-  "#3B82F6",
-  "#10B981",
-  "#F59E0B",
-  "#EF4444",
-  "#8B5CF6",
-  "#EC4899",
-  "#14B8A6",
-  "#F97316",
-  "#6366F1",
-  "#84CC16",
-  "#06B6D4",
-  "#D946EF",
+  "#D99A1E",
+  "#1F6F54",
+  "#3B6EA5",
+  "#C2543C",
+  "#7A5FA8",
+  "#4F8A8B",
+  "#B5832B",
+  "#56636B",
 ];
 
 const CARD_THEMES: Record<string, { bg: string; text: string; ring: string }> = {
@@ -244,60 +240,47 @@ const StatMetricCard = memo(
     color?: string;
     reconciled?: string | false;
   }) => {
-    const theme = CARD_THEMES[color] || CARD_THEMES.blue;
+        const theme = CARD_THEMES[color] || CARD_THEMES.blue;
     const isPositive = change !== undefined && change > 0;
     const isNegative = change !== undefined && change < 0;
 
     return (
-      <Card className="group hover:shadow-md transition-all duration-200 border-stone-200 bg-white relative">
-        <CardContent className="p-5">
-          {reconciled && (
-            <div className="absolute top-2 right-2">
-              <ReconciledBadge field={reconciled} />
-            </div>
-          )}
-          <div className="flex items-start justify-between">
-            <div className="space-y-1.5 min-w-0">
-              <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest truncate">
-                {title}
-              </p>
-              <p className="font-mono text-2xl font-semibold text-census-ink tracking-tight tabular-nums">
-                {value}
-              </p>
-              {change !== undefined && (
-                <div className="flex items-center gap-1 text-xs">
-                  {isPositive ? (
-                    <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                  ) : isNegative ? (
-                    <ArrowDownRight className="h-3.5 w-3.5 text-red-600 shrink-0" />
-                  ) : null}                  <span
-                    className={cn(
-                      "font-mono font-semibold tabular-nums",
-                      isPositive ? "text-emerald-600" : isNegative ? "text-red-600" : "text-[#A8A29E]"
-                    )
-                  }>
-                    {isPositive ? "+" : ""}
-                    {change}%
-                  </span>
-                  {subtitle && <span className="text-[#A8A29E] truncate ml-1">{subtitle}</span>}
-                </div>
-              )}
-              {subtitle && change === undefined && (
-                <p className="text-xs text-[#A8A29E] truncate">{subtitle}</p>
-              )}
-            </div>
-            <div
+      <div className="cms-kpi relative p-4">
+        {reconciled && (
+          <div className="absolute top-2 right-2">
+            <ReconciledBadge field={reconciled} />
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <p className="truncate text-xs font-medium text-[#6E6D78]">{title}</p>
+          <Icon className={cn("h-4 w-4 shrink-0", theme.text)} />
+        </div>
+        <p className="mt-2 font-display text-[26px] font-semibold leading-none text-[#1B1A22] tabular-nums">
+          {value}
+        </p>
+        {change !== undefined && (
+          <div className="mt-2 flex items-center gap-1 text-xs">
+            {isPositive ? (
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#1F6F54] shrink-0" />
+            ) : isNegative ? (
+              <ArrowDownRight className="h-3.5 w-3.5 text-[#C2543C] shrink-0" />
+            ) : null}
+            <span
               className={cn(
-                "p-2.5 rounded-xl shrink-0 transition-transform duration-200 group-hover:scale-110 shadow-xs",
-                theme.bg,
-                theme.text
+                "font-mono font-medium tabular-nums",
+                isPositive ? "text-[#1F6F54]" : isNegative ? "text-[#C2543C]" : "text-[#6E6D78]"
               )}
             >
-              <Icon className="h-5 w-5" />
-            </div>
+              {isPositive ? "+" : ""}
+              {change}%
+            </span>
+            {subtitle && <span className="text-[#6E6D78] truncate ml-1">{subtitle}</span>}
           </div>
-        </CardContent>
-      </Card>
+        )}
+        {subtitle && change === undefined && (
+          <p className="mt-2 truncate text-xs text-[#6E6D78]">{subtitle}</p>
+        )}
+      </div>
     );
   }
 );
@@ -728,10 +711,8 @@ export default function AdminDashboardPage() {
       {/* HEADER BAR */}
       <div className="px-1">
         <SectionHeader
-          icon={BarChart3}
-          iconClassName="bg-[#594fb6]/10 text-[#594fb6]"
-          title={<h1 className="text-3xl font-bold tracking-tight text-census-ink">Executive Dashboard</h1>}
-          description="Real-time analytics across students, exams, revenue, and platform operations."
+          title={<h1 className="font-display text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">Executive Dashboard</h1>}
+          description="Live numbers across students, exams, revenue, and daily operations."
           action={
             <div className="flex items-center gap-3">
               {formattedUpdatedAt && !isUsingFallback && (
@@ -763,10 +744,10 @@ export default function AdminDashboardPage() {
       {/* SYSTEM OVERVIEW KPI CARDS */}
       <div className="space-y-2">
         <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-[#594fb6]" />
-            <h2 className="text-xs font-bold text-[#A8A29E] uppercase tracking-widest">
-              Core Platform Metrics
+                      <div className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#D99A1E]" />
+            <h2 className="text-sm font-semibold text-[#1B1A22]">
+              Core platform metrics
             </h2>
           </div>
         </div>

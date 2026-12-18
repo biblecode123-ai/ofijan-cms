@@ -383,54 +383,21 @@ export default function AdminLeaguesPage() {
   return (
     <div className="space-y-6">
       {/* Stat Summary Header */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-md">
-          <CardContent className="p-4 flex items-center justify-between">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] lg:grid-cols-4">
+        {[
+          { label: "Total leagues", value: totalLeagues, icon: Shield, tone: "text-[#594fb6]" },
+          { label: "Active leagues", value: activeLeagues, icon: Trophy, tone: "text-[#1F6F54]" },
+          { label: "Enrolled participants", value: totalParticipants, icon: Users, tone: "text-[#3B6EA5]" },
+          { label: "Total quizzes", value: totalQuizzes, icon: BookOpen, tone: "text-[#D99A1E]" },
+        ].map((s) => (
+          <div key={s.label} className="flex items-center justify-between gap-3 bg-white px-5 py-4">
             <div>
-              <p className="text-xs font-medium text-indigo-100 uppercase tracking-wider">Total Leagues</p>
-              <h3 className="text-3xl font-extrabold mt-1">{totalLeagues}</h3>
+              <p className="text-xs font-medium text-[#6E6D78]">{s.label}</p>
+              <p className="mt-1 font-display text-[28px] font-semibold leading-none text-[#1B1A22] tabular-nums">{s.value}</p>
             </div>
-            <div className="p-3 bg-white/15 rounded-xl backdrop-blur-sm">
-              <Shield className="h-7 w-7 text-white" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-emerald-100 uppercase tracking-wider">Active Leagues</p>
-              <h3 className="text-3xl font-extrabold mt-1">{activeLeagues}</h3>
-            </div>
-            <div className="p-3 bg-white/15 rounded-xl backdrop-blur-sm">
-              <Trophy className="h-7 w-7 text-white" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-blue-500 to-cyan-600 text-white shadow-md">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-blue-100 uppercase tracking-wider">Enrolled Participants</p>
-              <h3 className="text-3xl font-extrabold mt-1">{totalParticipants}</h3>
-            </div>
-            <div className="p-3 bg-white/15 rounded-xl backdrop-blur-sm">
-              <Users className="h-7 w-7 text-white" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-amber-100 uppercase tracking-wider">Total Quizzes</p>
-              <h3 className="text-3xl font-extrabold mt-1">{totalQuizzes}</h3>
-            </div>
-            <div className="p-3 bg-white/15 rounded-xl backdrop-blur-sm">
-              <BookOpen className="h-7 w-7 text-white" />
-            </div>
-          </CardContent>
-        </Card>
+            <s.icon className={`h-5 w-5 shrink-0 ${s.tone}`} />
+          </div>
+        ))}
       </div>
 
       {/* Main Data Table */}
@@ -487,9 +454,9 @@ export default function AdminLeaguesPage() {
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-bold text-slate-900">
-              <Trophy className="h-5 w-5 text-amber-500" />
-              Create New League Tier
+            <DialogTitle className="flex items-center gap-2 font-display text-xl font-semibold text-[#1B1A22]">
+              <Trophy className="h-5 w-5 text-[#D99A1E]" />
+              Create new league tier
             </DialogTitle>
             <DialogDescription>
               Define league tier attributes. Any student reaching the minimum XP threshold satisfies this tier.
@@ -568,7 +535,7 @@ export default function AdminLeaguesPage() {
             <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button onClick={handleCreate} disabled={isSubmitting} className="bg-indigo-600 hover:bg-indigo-700">
+            <Button onClick={handleCreate} disabled={isSubmitting}>
               {isSubmitting ? "Creating..." : "Create League"}
             </Button>
           </DialogFooter>
@@ -579,9 +546,9 @@ export default function AdminLeaguesPage() {
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-bold text-slate-900">
-              <Shield className="h-5 w-5 text-indigo-600" />
-              Edit League: {selectedLeague?.name}
+            <DialogTitle className="flex items-center gap-2 font-display text-xl font-semibold text-[#1B1A22]">
+              <Shield className="h-5 w-5 text-[#594fb6]" />
+              Edit league: {selectedLeague?.name}
             </DialogTitle>
             <DialogDescription>Update settings and XP requirements for this league.</DialogDescription>
           </DialogHeader>
@@ -664,7 +631,7 @@ export default function AdminLeaguesPage() {
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle className="text-red-600">Delete League</DialogTitle>
+            <DialogTitle className="font-display text-xl font-semibold text-[#C2543C]">Delete league</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete <strong>{selectedLeague?.name}</strong>?
               Note: Deleting is blocked if quizzes or leaderboard scores reference this league.
@@ -685,9 +652,9 @@ export default function AdminLeaguesPage() {
       <Dialog open={isParticipantsOpen} onOpenChange={setIsParticipantsOpen}>
         <DialogContent className="sm:max-w-[700px] max-h-[85vh] flex flex-col p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-bold text-slate-900">
-              <Users className="h-5 w-5 text-indigo-600" />
-              Manage Participants - {selectedLeague?.icon} {selectedLeague?.name}
+            <DialogTitle className="flex items-center gap-2 font-display text-xl font-semibold text-[#1B1A22]">
+              <Users className="h-5 w-5 text-[#594fb6]" />
+              Participants: {selectedLeague?.icon} {selectedLeague?.name}
             </DialogTitle>
             <DialogDescription>
               View and manually enroll or unenroll students in this league.
@@ -696,11 +663,11 @@ export default function AdminLeaguesPage() {
 
           <div className="flex-1 overflow-y-auto space-y-6 py-2 pr-1">
             {/* Add Participant Section */}
-            <Card className="bg-slate-50/80 border-slate-200">
+            <Card className="border-[#E0E1DA] bg-[#FAFAF8] shadow-none">
               <CardHeader className="py-3 px-4">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-800">
-                  <UserPlus className="h-4 w-4 text-indigo-500" />
-                  Enroll New Participant
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[#1B1A22]">
+                  <UserPlus className="h-4 w-4 text-[#594fb6]" />
+                  Enroll a participant
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-4 pb-4 space-y-3">
@@ -720,7 +687,7 @@ export default function AdminLeaguesPage() {
 
                 {/* Searched Users Results Dropdown */}
                 {searchedUsers.length > 0 && (
-                  <div className="bg-white border border-slate-200 rounded-lg shadow-sm max-h-48 overflow-y-auto divide-y divide-slate-100">
+                  <div className="max-h-48 divide-y divide-[#ECEDE7] overflow-y-auto rounded-lg border border-[#E0E1DA] bg-white">
                     {searchedUsers.map((u) => {
                       const isAlreadyEnrolled = participants.some((p) => p.student_id === u.id);
                       const isSelected = selectedUserToAdd?.id === u.id;
@@ -730,10 +697,10 @@ export default function AdminLeaguesPage() {
                           onClick={() => !isAlreadyEnrolled && setSelectedUserToAdd(u)}
                           className={`flex items-center justify-between p-2.5 text-sm transition-colors cursor-pointer ${
                             isAlreadyEnrolled
-                              ? "bg-slate-50 opacity-60 cursor-not-allowed"
+                              ? "cursor-not-allowed bg-[#F2F3EF] opacity-60"
                               : isSelected
-                              ? "bg-indigo-50 border-l-4 border-indigo-600"
-                              : "hover:bg-slate-50"
+                              ? "border-l-2 border-[#594fb6] bg-[#F4F2FC]"
+                              : "hover:bg-[#FAFAF8]"
                           }`}
                         >
                           <div className="flex flex-col">
@@ -745,7 +712,7 @@ export default function AdminLeaguesPage() {
                               Already Joined
                             </Badge>
                           ) : isSelected ? (
-                            <Badge className="bg-indigo-600 text-white">Selected</Badge>
+                            <Badge>Selected</Badge>
                           ) : (
                             <Button size="sm" variant="ghost" className="h-7 text-xs">
                               Select
@@ -758,10 +725,10 @@ export default function AdminLeaguesPage() {
                 )}
 
                 {selectedUserToAdd && (
-                  <div className="flex items-center justify-between bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+                  <div className="flex items-center justify-between rounded-lg border border-[#D9D6EE] bg-[#F4F2FC] p-3">
                     <div>
-                      <p className="text-xs font-semibold text-indigo-900">Selected for Enrollment:</p>
-                      <p className="text-sm font-bold text-indigo-950">
+                      <p className="text-xs font-medium text-[#594fb6]">Selected for enrollment</p>
+                      <p className="text-sm font-semibold text-[#1B1A22]">
                         {selectedUserToAdd.name} ({selectedUserToAdd.email})
                       </p>
                     </div>
@@ -778,7 +745,6 @@ export default function AdminLeaguesPage() {
                         size="sm"
                         onClick={handleAddParticipant}
                         disabled={addingParticipant}
-                        className="bg-indigo-600 hover:bg-indigo-700"
                       >
                         {addingParticipant ? "Enrolling..." : "Enroll Student"}
                       </Button>
@@ -791,8 +757,8 @@ export default function AdminLeaguesPage() {
             {/* Enrolled Participants List */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-slate-800">
-                  Enrolled Students ({participants.length})
+                <h4 className="font-display text-[15px] font-semibold text-[#1B1A22]">
+                  Enrolled students ({participants.length})
                 </h4>
                 <div className="w-64">
                   <Input
@@ -809,32 +775,32 @@ export default function AdminLeaguesPage() {
 
               {participantsLoading ? (
                 <div className="flex h-32 items-center justify-center">
-                  <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                  <Loader2 className="h-6 w-6 animate-spin text-[#594fb6]" />
                 </div>
               ) : participants.length === 0 ? (
-                <div className="text-center py-8 bg-slate-50 rounded-lg border border-dashed border-slate-200 text-slate-500 text-sm">
+                <div className="rounded-lg border border-dashed border-[#D9DBD2] bg-[#FAFAF8] py-8 text-center text-sm text-[#6E6D78]">
                   No participants enrolled in this league yet.
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-lg overflow-hidden divide-y divide-slate-100">
+                <div className="divide-y divide-[#ECEDE7] overflow-hidden rounded-lg border border-[#E0E1DA]">
                   {participants.map((p) => (
                     <div
                       key={p.membership_id || p.student_id}
-                      className="flex items-center justify-between p-3 bg-white hover:bg-slate-50 transition-colors"
+                      className="flex items-center justify-between bg-white p-3 transition-colors hover:bg-[#FAFAF8]"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-sm">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4F2FC] text-sm font-semibold text-[#594fb6]">
                           {(p.name || p.email || "U").charAt(0).toUpperCase()}
                         </div>
                         <div className="flex flex-col">
-                          <span className="font-semibold text-slate-900 text-sm">{p.name}</span>
-                          <span className="text-xs text-slate-500">{p.email}</span>
+                          <span className="text-sm font-semibold text-[#1B1A22]">{p.name}</span>
+                          <span className="text-xs text-[#6E6D78]">{p.email}</span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-4">
-                        <span className="text-xs text-slate-400">
-                          Joined: {p.joined_at ? new Date(p.joined_at).toLocaleDateString() : "N/A"}
+                        <span className="font-mono text-[10.5px] text-[#9A99A3]">
+                          Joined {p.joined_at ? new Date(p.joined_at).toLocaleDateString() : "N/A"}
                         </span>
                         <Button
                           size="sm"

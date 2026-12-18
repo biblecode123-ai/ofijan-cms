@@ -1,5 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 
 @tailwind base;
@@ -39,9 +38,24 @@
     /* Font variables referenced by tailwind config (sans/mono). The layout's
        next/font loader may be disabled offline; these stacks guarantee a real
        UI font either way — never the Times fallback. */
-    --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-inter: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-display: 'Bricolage Grotesque', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-    --font-family-primary: 'Quicksand', sans-serif;
+    --font-family-primary: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+
+    /* Ofijan CMS house palette: chalk canvas, aubergine ink, brand violet carried
+       only by interaction, marigold as the single editorial accent. */
+    --cms-canvas: #F2F3EF;
+    --cms-surface: #FFFFFF;
+    --cms-ink: #1B1A22;
+    --cms-ink-soft: #4B4A56;
+    --cms-muted: #6E6D78;
+    --cms-line: #E0E1DA;
+    --cms-line-strong: #C9CBC1;
+    --cms-marigold: #D99A1E;
+    --cms-evergreen: #1F6F54;
+    --cms-sidebar: #14122B;
+    --cms-sidebar-raised: #1E1B3D;
     
     /* Legacy color mappings (kept for backwards compatibility) */
 
@@ -155,6 +169,15 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-family-primary);
+    background-color: var(--cms-canvas);
+    color: var(--cms-ink);
+    letter-spacing: -0.006em;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    color: var(--cms-ink);
   }
 
   /* Ledger figures: every numeral CMS-wide renders with tabular (fixed-width)
@@ -176,16 +199,17 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--brand-primary);
+  background: #B9BBB1;
   border-radius: 4px;
+  border: 2px solid var(--cms-canvas);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--brand-primary-hover);
+  background: var(--brand-primary);
 }
 
 /* Animation utilities */
@@ -248,16 +272,62 @@
   background-clip: text;
 }
 
+/* CMS house surfaces */
+.cms-panel {
+  background: var(--cms-surface);
+  border: 1px solid var(--cms-line);
+  border-radius: 12px;
+}
+
+.cms-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--cms-ink);
+  color: #F7F6F1;
+  border: 1px solid var(--cms-ink);
+}
+
+.cms-hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--cms-marigold);
+}
+
+.cms-kpi {
+  background: var(--cms-surface);
+  border: 1px solid var(--cms-line);
+  border-radius: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.cms-kpi:hover {
+  border-color: var(--cms-line-strong);
+}
+
+.cms-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cms-muted);
+}
+
 .dashboard-card {
-  background-color: white;
-  border-color: rgba(241, 245, 249, 0.8);
-  box-shadow: 0 2px 15px -3px rgba(0,0,0,0.04), 0 4px 6px -2px rgba(0,0,0,0.02);
-  transition: all 0.3s ease;
+  background-color: var(--cms-surface);
+  border-color: var(--cms-line);
+  box-shadow: none;
+  transition: border-color 0.15s ease;
 }
 
 .dashboard-card:hover {
-  box-shadow: 0 10px 25px -5px rgba(0,0,0,0.06), 0 8px 10px -6px rgba(0,0,0,0.04);
-  transform: translateY(-2px);
+  box-shadow: none;
+  border-color: var(--cms-line-strong);
+  transform: none;
 }
 
 /* AI Import Module Animations */

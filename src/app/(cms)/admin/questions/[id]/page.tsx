@@ -49,23 +49,19 @@ function StatCard({
   label,
   value,
   icon,
-  gradient,
 }: {
   label: string;
   value: React.ReactNode;
   icon: React.ReactNode;
-  gradient: string;
 }) {
   return (
-    <Card className={`${gradient} text-white border-0 shadow-md`}>
-      <CardContent className="p-5 flex items-center justify-between">
-        <div>
-          <p className="text-xs font-medium opacity-80 mb-1">{label}</p>
-          <div className="text-2xl font-bold">{value}</div>
-        </div>
-        <div className="opacity-70">{icon}</div>
-      </CardContent>
-    </Card>
+    <div className="flex items-center justify-between gap-3 bg-white px-5 py-4">
+      <div className="min-w-0">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6E6D78]">{label}</p>
+        <div className="mt-1.5 font-display text-xl font-semibold capitalize leading-tight text-[#1B1A22]">{value}</div>
+      </div>
+      <div className="shrink-0 text-[#B9BBC6]">{icon}</div>
+    </div>
   );
 }
 
@@ -162,8 +158,8 @@ export default function QuestionDetailPage() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center space-y-3">
-          <Loader2 className="h-10 w-10 animate-spin text-indigo-500 mx-auto" />
-          <p className="text-slate-500 text-sm">Loading question…</p>
+          <Loader2 className="h-6 w-6 animate-spin text-[#594fb6] mx-auto" />
+          <p className="text-[#6E6D78] text-sm">Loading question…</p>
         </div>
       </div>
     );
@@ -173,11 +169,11 @@ export default function QuestionDetailPage() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center space-y-4 max-w-md">
-          <AlertTriangle className="h-12 w-12 text-red-400 mx-auto" />
-          <h2 className="text-xl font-semibold text-slate-700">Question Not Found</h2>
-          <p className="text-slate-500 text-sm">{error || "The question you're looking for doesn't exist."}</p>
+          <AlertTriangle className="h-10 w-10 text-[#C2543C] mx-auto" />
+          <h2 className="font-display text-xl font-semibold text-[#1B1A22]">Question not found</h2>
+          <p className="text-[#6E6D78] text-sm">{error || "The question you're looking for doesn't exist."}</p>
           <Button onClick={() => router.push("/admin/questions")} variant="outline">
-            <ArrowLeft className="h-4 w-4 mr-2" /> Back to Questions
+            <ArrowLeft className="h-4 w-4 mr-2" /> Back to questions
           </Button>
         </div>
       </div>
@@ -196,20 +192,19 @@ export default function QuestionDetailPage() {
     <div className="max-w-5xl mx-auto space-y-6 pb-12">
 
       {/* ── Header ── */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
+      <div className="flex items-start justify-between gap-4 flex-wrap border-b border-[#E0E1DA] pb-5">
         <div className="flex items-center gap-3">
           <Button
-            variant="ghost"
-            size="sm"
+            variant="outline"
+            size="icon"
             onClick={() => router.push("/admin/questions")}
-            className="text-slate-500 hover:text-slate-700"
+            className="bg-white"
           >
-            <ArrowLeft className="h-4 w-4 mr-1" /> Back
+            <ArrowLeft className="h-4 w-4" />
           </Button>
-          <Separator orientation="vertical" className="h-6" />
           <div>
-            <p className="text-xs text-slate-400 font-medium">QUESTION #{question.id}</p>
-            <h1 className="text-lg font-bold text-slate-800 leading-tight">Question Details</h1>
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">Question #{question.id}</p>
+            <h1 className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.025em] text-[#1B1A22]">Question details</h1>
           </div>
         </div>
 
@@ -219,7 +214,7 @@ export default function QuestionDetailPage() {
               <Button
                 size="sm"
                 onClick={handleApprove}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="bg-[#1F6F54] hover:bg-[#185A44] text-white"
               >
                 <CheckCircle className="h-4 w-4 mr-1.5" /> Approve
               </Button>
@@ -227,7 +222,7 @@ export default function QuestionDetailPage() {
                 size="sm"
                 variant="outline"
                 onClick={handleReject}
-                className="border-red-300 text-red-600 hover:bg-red-50"
+                className="bg-white border-[#E6C3BA] text-[#B4462F] hover:bg-[#FBF1EE]"
               >
                 <XCircle className="h-4 w-4 mr-1.5" /> Reject
               </Button>
@@ -257,50 +252,34 @@ export default function QuestionDetailPage() {
       </div>
 
       {/* ── Stat cards ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] sm:grid-cols-4">
         <StatCard
           label="Status"
           value={
-            <div className="capitalize flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 capitalize">
               {STATUS_ICONS[statusLabel] || <Clock className="h-4 w-4" />} {statusLabel}
-            </div>
+            </span>
           }
-          icon={<CheckCircle className="h-7 w-7" />}
-          gradient={
-            statusLabel === "approved"
-              ? "bg-gradient-to-br from-emerald-500 to-emerald-600"
-              : statusLabel === "rejected"
-              ? "bg-gradient-to-br from-red-500 to-red-600"
-              : "bg-gradient-to-br from-amber-500 to-amber-600"
-          }
+          icon={<CheckCircle className="h-5 w-5" />}
         />
         <StatCard
           label="Difficulty"
           value={<span className="capitalize">{difficultyLabel}</span>}
-          icon={<Zap className="h-7 w-7" />}
-          gradient={
-            difficultyLabel === "easy"
-              ? "bg-gradient-to-br from-teal-500 to-teal-600"
-              : difficultyLabel === "hard"
-              ? "bg-gradient-to-br from-rose-500 to-rose-600"
-              : "bg-gradient-to-br from-indigo-500 to-indigo-600"
-          }
+          icon={<Zap className="h-5 w-5" />}
         />
         <StatCard
-          label="Question Type"
+          label="Question type"
           value={
-            <span className="capitalize text-base">
+            <span className="capitalize">
               {(question.question_type ?? "—").replace(/_/g, " ")}
             </span>
           }
-          icon={<FileText className="h-7 w-7" />}
-          gradient="bg-gradient-to-br from-violet-500 to-violet-600"
+          icon={<FileText className="h-5 w-5" />}
         />
         <StatCard
-          label="Linked Exams"
+          label="Linked exams"
           value={exams.length}
-          icon={<BarChart2 className="h-7 w-7" />}
-          gradient="bg-gradient-to-br from-sky-500 to-sky-600"
+          icon={<BarChart2 className="h-5 w-5" />}
         />
       </div>
 
@@ -308,24 +287,24 @@ export default function QuestionDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         {/* Question text (2/3 width) */}
-        <Card className="lg:col-span-2 border border-slate-100 shadow-sm">
-          <CardHeader className="pb-3 border-b border-slate-50">
-            <CardTitle className="text-sm font-semibold text-slate-600 flex items-center gap-2">
-              <FileText className="h-4 w-4 text-indigo-500" />
-              Question Text
+        <Card className="cms-panel lg:col-span-2">
+          <CardHeader className="border-b border-[#ECEDE7] pb-4">
+            <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold text-[#1B1A22]">
+              <FileText className="h-4 w-4 text-[#594fb6]" />
+              Question text
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-5">
-            <div className="prose prose-slate prose-sm max-w-none text-slate-800 leading-relaxed">
+            <div className="prose prose-sm max-w-none leading-relaxed text-[#1B1A22]">
               <SafeHTML html={question.question_text} />
             </div>
 
             {question.explanation && (
-              <div className="mt-5 p-4 bg-indigo-50 rounded-lg border border-indigo-100">
-                <p className="text-xs font-semibold text-indigo-600 mb-1.5 uppercase tracking-wide">
+              <div className="mt-5 rounded-lg border border-[#D9D6EE] bg-[#F4F2FC] p-4">
+                <p className="mb-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#594fb6]">
                   Explanation
                 </p>
-                <div className="text-sm text-indigo-800 leading-relaxed">
+                <div className="text-sm leading-relaxed text-[#2F2B5C]">
                   <SafeHTML html={question.explanation} />
                 </div>
               </div>
@@ -334,23 +313,23 @@ export default function QuestionDetailPage() {
             {/* Options (MCQ) */}
             {question.options && question.options.length > 0 && (
               <div className="mt-6 space-y-2">
-                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
-                  <ListChecks className="h-4 w-4" /> Answer Options
+                <div className="mb-3 flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78]">
+                  <ListChecks className="h-4 w-4" /> Answer options
                 </div>
                 {question.options.map((opt, idx) => (
                   <div
                     key={opt.id ?? idx}
                     className={`flex items-start gap-3 p-3 rounded-lg border text-sm transition-colors ${
                       opt.is_correct
-                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                        : "bg-slate-50 border-slate-100 text-slate-700"
+                        ? "bg-[#EEF6F2] border-[#BFDCCC] text-[#164C3A]"
+                        : "bg-[#FAFAF8] border-[#E0E1DA] text-[#3F3E4A]"
                     }`}
                   >
                     <span
                       className={`flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
                         opt.is_correct
-                          ? "bg-emerald-500 text-white"
-                          : "bg-slate-200 text-slate-600"
+                          ? "bg-[#1F6F54] text-white"
+                          : "bg-[#ECEDE7] text-[#6E6D78]"
                       }`}
                     >
                       {String.fromCharCode(65 + idx)}
@@ -359,7 +338,7 @@ export default function QuestionDetailPage() {
                        <SafeHTML html={opt.option_text} />
                     </div>
                     {opt.is_correct && (
-                      <CheckCircle className="ml-auto h-4 w-4 text-emerald-500 flex-shrink-0" />
+                      <CheckCircle className="ml-auto h-4 w-4 text-[#1F6F54] flex-shrink-0" />
                     )}
                   </div>
                 ))}
@@ -368,11 +347,11 @@ export default function QuestionDetailPage() {
 
             {/* Answer (non-MCQ) */}
             {question.answer && (!question.options || question.options.length === 0) && (
-              <div className="mt-5 p-4 bg-emerald-50 rounded-lg border border-emerald-100">
-                <p className="text-xs font-semibold text-emerald-600 mb-1.5 uppercase tracking-wide">
-                  Correct Answer
+              <div className="mt-5 rounded-lg border border-[#BFDCCC] bg-[#EEF6F2] p-4">
+                <p className="mb-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#1F6F54]">
+                  Correct answer
                 </p>
-                <p className="text-sm text-emerald-800">{question.answer}</p>
+                <p className="text-sm text-[#164C3A]">{question.answer}</p>
               </div>
             )}
           </CardContent>
@@ -382,10 +361,10 @@ export default function QuestionDetailPage() {
         <div className="space-y-4">
 
           {/* Topic */}
-          <Card className="border border-slate-100 shadow-sm">
-            <CardHeader className="pb-3 border-b border-slate-50">
-              <CardTitle className="text-sm font-semibold text-slate-600 flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-indigo-500" />
+          <Card className="cms-panel">
+            <CardHeader className="border-b border-[#ECEDE7] pb-4">
+              <CardTitle className="flex items-center gap-2 font-display text-base font-semibold text-[#1B1A22]">
+                <BookOpen className="h-4 w-4 text-[#594fb6]" />
                 Topic
               </CardTitle>
             </CardHeader>
@@ -393,12 +372,12 @@ export default function QuestionDetailPage() {
               {topic ? (
                 <button
                   onClick={() => router.push(`/admin/topics/${topic.id}`)}
-                  className="text-indigo-600 hover:underline font-medium text-sm text-left"
+                  className="text-left text-sm font-medium text-[#594fb6] hover:underline"
                 >
                   {topicName}
                 </button>
               ) : (
-                <span className="text-slate-400 text-sm">{topicName}</span>
+                <span className="text-sm text-[#6E6D78]">{topicName}</span>
               )}
               {topic && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -428,10 +407,10 @@ export default function QuestionDetailPage() {
           </Card>
 
           {/* Metadata */}
-          <Card className="border border-slate-100 shadow-sm">
-            <CardHeader className="pb-3 border-b border-slate-50">
-              <CardTitle className="text-sm font-semibold text-slate-600 flex items-center gap-2">
-                <Tag className="h-4 w-4 text-indigo-500" />
+          <Card className="cms-panel">
+            <CardHeader className="border-b border-[#ECEDE7] pb-4">
+              <CardTitle className="flex items-center gap-2 font-display text-base font-semibold text-[#1B1A22]">
+                <Tag className="h-4 w-4 text-[#594fb6]" />
                 Metadata
               </CardTitle>
             </CardHeader>
@@ -495,34 +474,34 @@ export default function QuestionDetailPage() {
       </div>
 
       {/* ── Linked Exams ── */}
-      <Card className="border border-slate-100 shadow-sm">
-        <CardHeader className="pb-3 border-b border-slate-50">
-          <CardTitle className="text-sm font-semibold text-slate-600 flex items-center gap-2">
-            <BarChart2 className="h-4 w-4 text-indigo-500" />
-            Linked Exams ({exams.length})
+      <Card className="cms-panel">
+        <CardHeader className="border-b border-[#ECEDE7] pb-4">
+          <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold text-[#1B1A22]">
+            <BarChart2 className="h-4 w-4 text-[#594fb6]" />
+            Linked exams ({exams.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-4">
           {exams.length === 0 ? (
-            <p className="text-slate-400 text-sm text-center py-6">
+            <p className="py-6 text-center text-sm text-[#6E6D78]">
               This question is not linked to any exams yet.
             </p>
           ) : (
-            <div className="divide-y divide-slate-50">
+            <div className="divide-y divide-[#ECEDE7]">
               {exams.map((ex) => (
                 <div
                   key={ex.id}
                   className="flex items-center justify-between py-3 group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center flex-shrink-0">
-                      <FileText className="h-4 w-4 text-indigo-500" />
+                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[#F4F2FC]">
+                      <FileText className="h-4 w-4 text-[#594fb6]" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800 truncate">
+                      <p className="truncate text-sm font-medium text-[#1B1A22]">
                         {ex.exam_title}
                       </p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-[#6E6D78]">
                         {ex.total_time} min · {ex.total_questions ?? "?"} questions
                       </p>
                     </div>
@@ -543,7 +522,7 @@ export default function QuestionDetailPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="opacity-0 group-hover:opacity-100 transition-opacity h-7 text-xs text-indigo-600"
+                      className="h-7 text-xs text-[#594fb6] opacity-0 transition-opacity group-hover:opacity-100"
                       onClick={() => router.push(`/admin/exams/${ex.id}`)}
                     >
                       View →
@@ -570,8 +549,8 @@ export default function QuestionDetailPage() {
 function MetaRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-2">
-      <span className="text-slate-400 shrink-0">{label}</span>
-      <div className="text-slate-700 text-right font-medium">{value}</div>
+      <span className="shrink-0 text-[#6E6D78]">{label}</span>
+      <div className="text-right font-medium text-[#1B1A22]">{value}</div>
     </div>
   );
 }

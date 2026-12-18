@@ -554,10 +554,11 @@ export default function AdminUsersPage() {
   return (
     <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto">
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
+      <div className="flex flex-col gap-4 border-b border-[#E0E1DA] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-census-ink">Users</h1>
-          <p className="text-[#78716C] font-medium text-sm mt-0.5">Manage users, roles, and permissions</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#D99A1E]">User management</p>
+          <h1 className="mt-1 font-display text-[30px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">Users</h1>
+          <p className="mt-2 text-sm text-[#6E6D78]">Manage user accounts, roles, and access.</p>
         </div>
         <div className="flex items-center gap-2">
           <Button 
@@ -565,7 +566,7 @@ export default function AdminUsersPage() {
             size="sm" 
             onClick={handleRefresh} 
             disabled={isFetching}
-            className="border-stone-200 text-[#57534E] bg-white h-9 px-4 rounded-lg font-semibold hover:bg-stone-100/60"
+            className="bg-white h-9 px-4"
           >
             <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
             Refresh
@@ -573,53 +574,39 @@ export default function AdminUsersPage() {
           <Button 
             size="sm" 
             onClick={() => setIsCreateDialogOpen(true)}
-            className="bg-[#594fb6] hover:bg-[#4a41a0] text-white shadow-sm h-9 px-4 rounded-lg font-semibold border-none"
+            className="bg-[#594fb6] hover:bg-[#4a41a0] text-white h-9 px-4"
           >
             <Plus className="h-4 w-4 mr-2" />
-            Add User
+            Add user
           </Button>
         </div>
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#E0E1DA] bg-[#E0E1DA] sm:grid-cols-3 md:grid-cols-6">
         {[
-          { label: "Total Users", value: stats.total, icon: Users, color: "text-[#57534E]", bg: "bg-stone-100/60" },
-          { label: "Students", value: stats.byRole?.student || 0, icon: GraduationCap, color: "text-blue-600", bg: "bg-blue-50" },
-          { label: "Teachers", value: stats.byRole?.teacher || 0, icon: Shield, color: "text-purple-600", bg: "bg-purple-50" },
-          { label: "Premium", value: stats.premium, icon: Crown, color: "text-amber-600", bg: "bg-amber-50" },
-          { 
-            label: "This Month", 
-            value: stats.growth?.slice(-1)[0]?.users || 0, 
-            icon: Calendar, 
-            color: "text-emerald-600", 
-            bg: "bg-emerald-50" 
-          },
-          { 
-            label: "Last 3 Months", 
-            value: stats.growth?.slice(-3).reduce((acc, curr) => acc + curr.users, 0) || 0, 
-            icon: Activity, 
-            color: "text-indigo-600", 
-            bg: "bg-indigo-50" 
-          },
+          { label: "Total users", value: stats.total, icon: Users, color: "text-[#594fb6]" },
+          { label: "Students", value: stats.byRole?.student || 0, icon: GraduationCap, color: "text-[#3B6EA5]" },
+          { label: "Teachers", value: stats.byRole?.teacher || 0, icon: Shield, color: "text-[#7A5FA8]" },
+          { label: "Premium", value: stats.premium, icon: Crown, color: "text-[#D99A1E]" },
+          { label: "This month", value: stats.growth?.slice(-1)[0]?.users || 0, icon: Calendar, color: "text-[#1F6F54]" },
+          { label: "Last 3 months", value: stats.growth?.slice(-3).reduce((acc, curr) => acc + curr.users, 0) || 0, icon: Activity, color: "text-[#4F8A8B]" },
         ].map((stat, i) => (
-          <div key={i} className="bg-white border border-stone-200/70 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
-            <div className={cn("p-2 rounded-lg shrink-0", stat.bg)}>
-              <stat.icon className={cn("h-5 w-5", stat.color)} />
-            </div>
+          <div key={i} className="flex items-center justify-between gap-2 bg-white px-4 py-3.5">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest truncate">{stat.label}</p>
-              <p className="font-mono text-xl font-semibold text-census-ink leading-tight truncate tabular-nums">
+              <p className="truncate text-xs font-medium text-[#6E6D78]">{stat.label}</p>
+              <p className="mt-1 font-display text-[26px] font-semibold text-[#1B1A22] leading-none truncate tabular-nums">
                 {stat.value.toLocaleString()}
               </p>
             </div>
+            <stat.icon className={cn("h-4 w-4 shrink-0", stat.color)} />
           </div>
         ))}
       </div>
 
       {/* Unified Filter Bar (Sticky) */}
-      <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
-        <div className="bg-white border border-stone-200 rounded-xl shadow-sm p-2 flex flex-col md:flex-row items-center gap-2">
+      <div className="sticky top-14 z-20 bg-[#F2F3EF]/95 backdrop-blur pt-2 pb-4 -mx-1 px-1">
+        <div className="cms-panel p-2 flex flex-col md:flex-row items-center gap-2">
           {/* Search */}
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E]" />
@@ -714,7 +701,7 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-stone-200/70 bg-white p-3">
+        <div className="cms-panel mt-2 flex flex-wrap items-end gap-2 p-3">
           <div className="text-xs font-semibold text-[#57534E] self-center mr-1">Custom registration range</div>
           <div className="space-y-1">
             <Label htmlFor="users-date-from" className="text-[11px] text-[#78716C]">From</Label>
@@ -757,10 +744,10 @@ export default function AdminUsersPage() {
                   setCurrentPage(1);
                 }}
                 className={cn(
-                  "px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
+                  "px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border",
                   isActive 
-                    ? "bg-[#594fb6] text-white border-[#594fb6] shadow-sm" 
-                    : "bg-white text-[#57534E] border-stone-200 hover:border-stone-300 hover:bg-stone-100/60"
+                    ? "bg-[#14122B] text-white border-[#14122B]" 
+                    : "bg-white text-[#4B4A56] border-[#D9DBD2] hover:border-[#9A99A3]"
                 )}
               >
                 {chip.label}
@@ -771,19 +758,19 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Main Table */}
-      <div className="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="cms-panel overflow-hidden">
         <div className="overflow-x-auto relative">
           {/* Fade indicator for horizontal scroll */}
           <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white/80 to-transparent z-10" />
           <Table className="min-w-[500px] md:min-w-[760px]">
-            <TableHeader className="bg-stone-100/60">
-              <TableRow className="hover:bg-transparent border-b-stone-200/70">
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">User</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden md:table-cell">Role</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden md:table-cell">Plan</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden md:table-cell">Status</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden lg:table-cell">Email</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden lg:table-cell">Telegram</TableHead>
+            <TableHeader className="bg-[#FAFAF8]">
+              <TableRow className="hover:bg-transparent border-b-[#E0E1DA]">
+                <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3 px-4">User</TableHead>
+                <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3 px-4 hidden md:table-cell">Role</TableHead>
+                <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3 px-4 hidden md:table-cell">Plan</TableHead>
+                <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3 px-4 hidden md:table-cell">Status</TableHead>
+                <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3 px-4 hidden lg:table-cell">Email</TableHead>
+                <TableHead className="font-mono text-[10.5px] uppercase tracking-[0.12em] font-medium text-[#6E6D78] py-3 px-4 hidden lg:table-cell">Telegram</TableHead>
                 <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 sticky right-0 bg-stone-100/60 z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
                   <span className="sr-only md:not-sr-only">Actions</span>
                 </TableHead>
@@ -839,7 +826,7 @@ export default function AdminUsersPage() {
         
         {/* Pagination */}
         {(totalPages >= 1 && totalItems > 0) && (
-          <div className="p-4 border-t border-stone-200/70">
+          <div className="p-4 border-t border-[#E0E1DA]">
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}
@@ -906,12 +893,12 @@ export default function AdminUsersPage() {
         </DialogContent>
       </Dialog>
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent className="sm:max-w-[500px] p-0 rounded-2xl overflow-hidden border-none shadow-2xl">
-          <div className="bg-[#594fb6] p-6 text-white">
+        <DialogContent className="sm:max-w-[500px] p-0 rounded-xl overflow-hidden border-[#E0E1DA]">
+          <div className="bg-[#14122B] p-6 text-white">
             <DialogHeader>
-              <DialogTitle className="text-xl font-bold">Add New User</DialogTitle>
-              <DialogDescription className="text-[#594fb6]/20 text-blue-50 font-medium">
-                Create a new administrator or team member.
+              <DialogTitle className="font-display text-xl font-semibold text-white">Add new user</DialogTitle>
+              <DialogDescription className="text-white/55">
+                Create an administrator or team member account.
               </DialogDescription>
             </DialogHeader>
           </div>
@@ -1007,7 +994,7 @@ export default function AdminUsersPage() {
               <Button 
                 type="submit" 
                 disabled={isCreating}
-                className="bg-[#594fb6] hover:bg-[#4a41a0] text-white rounded-lg h-10 px-8 font-bold border-none"
+                className="bg-[#594fb6] hover:bg-[#4a41a0] text-white h-10 px-6"
               >
                 {isCreating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                 Create User

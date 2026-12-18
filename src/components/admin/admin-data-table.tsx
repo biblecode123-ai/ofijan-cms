@@ -197,11 +197,11 @@ export function AdminDataTable<T extends { id: string | number }>({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-[#E0E1DA] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-slate-900 tracking-tight">{title}</h1>
+          <h1 className="font-display text-[28px] font-semibold leading-none tracking-[-0.03em] text-[#1B1A22]">{title}</h1>
           {description && (
-            <p className="text-slate-500 mt-1 2xl:text-base">{description}</p>
+            <p className="mt-1.5 text-sm text-[#6E6D78]">{description}</p>
           )}
         </div>
         <div className="flex flex-col sm:flex-row gap-2 mt-2 sm:mt-0">
@@ -223,7 +223,7 @@ export function AdminDataTable<T extends { id: string | number }>({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {onSearch && (
           <div className="relative flex-1 w-full sm:max-w-md">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A99A3]" />
             <Input
               type="search"
               placeholder={searchPlaceholder}
@@ -242,7 +242,7 @@ export function AdminDataTable<T extends { id: string | number }>({
       </div>
 
       {/* Content */}
-      <Card className="shadow-sm border-slate-200/60">
+      <Card className="cms-panel overflow-hidden shadow-none">
         {/* ─── Mobile Card View (< sm) ─── */}
         <div className="block sm:hidden">
           <CardContent className="p-3 sm:p-0">
@@ -269,7 +269,7 @@ export function AdminDataTable<T extends { id: string | number }>({
             <CardContent className="flex h-64 items-center justify-center">
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="text-sm text-slate-500">Loading...</p>
+                <p className="text-sm text-[#6E6D78]">Loading...</p>
               </div>
             </CardContent>
           ) : error ? (
@@ -286,7 +286,7 @@ export function AdminDataTable<T extends { id: string | number }>({
             </CardContent>
           ) : !Array.isArray(data) || data.length === 0 ? (
             <CardContent className="flex h-64 items-center justify-center">
-              <p className="text-slate-500">{emptyMessage}</p>
+              <p className="text-sm text-[#6E6D78]">{emptyMessage}</p>
             </CardContent>
           ) : (
             <>
@@ -295,7 +295,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                 <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white/80 to-transparent z-10" />
                 <Table className="min-w-[600px] md:min-w-[760px]">
                   <TableHeader>
-                    <TableRow className="bg-slate-50/50">
+                    <TableRow className="bg-[#FAFAF8] hover:bg-[#FAFAF8]">
                       {columns.map((column, colIdx) => {
                         // Hide non-essential columns on small screens
                         const hideOnMobile = colIdx >= 2 && colIdx < columns.length - 1;
@@ -303,7 +303,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                           <TableHead
                             key={column.key}
                             className={cn(
-                              "font-semibold text-slate-700 2xl:text-base whitespace-nowrap",
+                              "font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6E6D78] whitespace-nowrap",
                               hideOnMobile && "hidden md:table-cell"
                             )}
                           >
@@ -312,7 +312,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                         );
                       })}
                       {(onView || onEdit || onDelete || actions) && (
-                        <TableHead className="w-[60px] md:w-20 sticky right-0 bg-slate-50/50 z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
+                        <TableHead className="w-[60px] md:w-20 sticky right-0 bg-[#FAFAF8] z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
                           <span className="sr-only md:not-sr-only">Actions</span>
                         </TableHead>
                       )}
@@ -322,7 +322,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                     {Array.isArray(data) && data.map((item, index) => (
                       <TableRow
                         key={item.id}
-                        className="hover:bg-slate-50/50 transition-colors"
+                        className="hover:bg-[#FAFAF8] transition-colors"
                       >
                         {columns.map((column, colIdx) => {
                           const hideOnMobile = colIdx >= 2 && colIdx < columns.length - 1;
@@ -359,7 +359,7 @@ export function AdminDataTable<T extends { id: string | number }>({
 
               {/* Pagination */}
               {pagination && pagination.totalPages > 0 && (
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 sm:px-6 py-4 border-t border-slate-200">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 sm:px-6 py-4 border-t border-[#E0E1DA]">
                   <div className="text-xs sm:text-sm text-slate-500">
                     Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
                     {Math.min(pagination.page * pagination.limit, pagination.total)}{" "}

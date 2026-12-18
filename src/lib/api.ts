@@ -2911,7 +2911,13 @@ export const questionApi = {
   getPending: () => fetchApi<Question[]>("/questions/pending"),
   getByCreator: (creatorId: number) => fetchApi<Question[]>(`/questions/creator/${creatorId}`),
   search: (query: string) => fetchApi<Question[]>(`/questions/search?q=${query}`),
-  getWithOptions: () => fetchApi<QuestionWithOptions[]>("/questions/with-options"),
+  getWithOptions: (page?: number, perPage?: number) => {
+    const params = new URLSearchParams();
+    if (page) params.set("page", String(page));
+    if (perPage) params.set("per_page", String(perPage));
+    const qs = params.toString();
+    return fetchApi<any>(`/questions/with-options${qs ? `?${qs}` : ""}`);
+  },
   getWithoutOptions: () => fetchApi<Question[]>("/questions/without-options"),
   getStatistics: () => fetchApi<QuestionStats>("/questions/statistics"),
   getRandom: (limit?: number) => fetchApi<Question[]>(`/questions/random${limit ? `?limit=${limit}` : ""}`),
