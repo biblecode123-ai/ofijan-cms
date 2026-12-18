@@ -24,6 +24,7 @@ export default function StandaloneQuizzesAdminPage() {
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [xpReward, setXpReward] = useState("0");
   const [questions, setQuestions] = useState<QuestionDraft[]>([makeQuestion()]);
   const [report, setReport] = useState<any>(null);
 
@@ -70,6 +71,7 @@ export default function StandaloneQuizzesAdminPage() {
         title,
         description,
         quiz_type: "practice",
+        xp_reward: Number(xpReward || 0),
         questions: questions.map((question) => ({
           question_text: question.question_text,
           explanation: question.explanation,
@@ -78,7 +80,7 @@ export default function StandaloneQuizzesAdminPage() {
           options: question.options.filter((option) => option.option_text.trim()),
         })),
       });
-      setTitle(""); setDescription(""); setQuestions([makeQuestion()]);
+      setTitle(""); setDescription(""); setXpReward("0"); setQuestions([makeQuestion()]);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the Quiz.");
@@ -119,6 +121,10 @@ export default function StandaloneQuizzesAdminPage() {
           </label>
           <label className="block text-sm font-medium">Description
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1 w-full rounded-md border p-2" rows={2} />
+          </label>
+          <label className="block text-sm font-medium">XP reward per completed attempt
+            <input type="number" min="0" max="100000" value={xpReward} onChange={(e) => setXpReward(e.target.value)} className="mt-1 w-full rounded-md border p-2" />
+            <span className="mt-1 block text-xs text-muted-foreground">Set to 0 to disable XP rewards for this Quiz.</span>
           </label>
 
           {questions.map((question, questionIndex) => (
@@ -162,7 +168,7 @@ export default function StandaloneQuizzesAdminPage() {
           </section>}
           {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? <p className="rounded-xl border p-6 text-sm text-muted-foreground">No standalone quizzes yet. Create your first draft.</p> : items.map((item) => (
             <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-              <div><h3 className="font-semibold">{item.title}</h3><p className="mt-1 text-xs text-muted-foreground">{item.status} · {item.questions_count ?? 0} questions · {item.attempts_count ?? 0} attempts</p></div>
+              <div><h3 className="font-semibold">{item.title}</h3><p className="mt-1 text-xs text-muted-foreground">{item.status} · {item.questions_count ?? 0} questions · {item.attempts_count ?? 0} attempts · {item.xp_reward ?? 0} XP</p></div>
               <div className="flex gap-2">{item.status !== "draft" && <button onClick={() => void loadReport(item.id)} className="rounded-md border px-3 py-2 text-sm">Reports</button>}{item.status === "draft" && <button onClick={() => void publish(item.id)} className="rounded-md bg-violet-700 px-3 py-2 text-sm text-white">Publish</button>}</div>
             </article>
           ))}
