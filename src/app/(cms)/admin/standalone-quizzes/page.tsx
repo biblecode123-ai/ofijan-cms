@@ -25,6 +25,7 @@ export default function StandaloneQuizzesAdminPage() {
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [xpReward, setXpReward] = useState("0");
   const [questions, setQuestions] = useState<QuestionDraft[]>([makeQuestion()]);
   const [report, setReport] = useState<any>(null);
 
@@ -71,6 +72,7 @@ export default function StandaloneQuizzesAdminPage() {
         title,
         description,
         quiz_type: "practice",
+        xp_reward: Number(xpReward || 0),
         questions: questions.map((question) => ({
           question_text: question.question_text,
           explanation: question.explanation,
@@ -79,7 +81,7 @@ export default function StandaloneQuizzesAdminPage() {
           options: question.options.filter((option) => option.option_text.trim()),
         })),
       });
-      setTitle(""); setDescription(""); setQuestions([makeQuestion()]);
+      setTitle(""); setDescription(""); setXpReward("0"); setQuestions([makeQuestion()]);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the Quiz.");
