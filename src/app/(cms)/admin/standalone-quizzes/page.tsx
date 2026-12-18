@@ -25,6 +25,7 @@ export default function StandaloneQuizzesAdminPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [questions, setQuestions] = useState<QuestionDraft[]>([makeQuestion()]);
+  const [report, setReport] = useState<any>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -84,6 +85,17 @@ export default function StandaloneQuizzesAdminPage() {
     } finally { setSaving(false); }
   };
 
+
+  const loadReport = async (id: number) => {
+    try {
+      const response = await standaloneQuizApi.report(id);
+      setReport(response?.data ?? null);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load Quiz analytics.");
+    }
+  };
+
   const publish = async (id: number) => {
     try { await standaloneQuizApi.publish(id); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not publish this Quiz."); }
@@ -138,10 +150,20 @@ export default function StandaloneQuizzesAdminPage() {
 
         <section className="space-y-3">
           <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Your standalone Quizzes</h2><button onClick={() => void load()} className="rounded-md border px-3 py-2 text-sm">Refresh</button></div>
+          {report && <section className="space-y-2 rounded-xl border bg-violet-50/40 p-4">
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{report.quiz?.title} · Performance</h3><button onClick={() => setReport(null)} className="text-xs text-muted-foreground">Close</button></div>
+            <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+              <div><p className="text-xs text-muted-foreground">Attempts</p><p className="text-lg font-bold">{report.summary?.attempts ?? 0}</p></div>
+              <div><p className="text-xs text-muted-foreground">Students</p><p className="text-lg font-bold">{report.summary?.unique_students ?? 0}</p></div>
+              <div><p className="text-xs text-muted-foreground">Average score</p><p className="text-lg font-bold">{report.summary?.average_score ?? 0}</p></div>
+              <div><p className="text-xs text-muted-foreground">Average %</p><p className="text-lg font-bold">{report.summary?.average_percentage ?? 0}%</p></div>
+            </div>
+            <div className="space-y-2">{(report.questions ?? []).map((q: any) => <div key={q.question_id} className="border-t pt-2 text-sm"><p className="line-clamp-2 font-medium">{q.question_text}</p><p className="text-xs text-muted-foreground">{q.responses} responses · {q.accuracy_percentage}% correct</p></div>)}</div>
+          </section>}
           {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? <p className="rounded-xl border p-6 text-sm text-muted-foreground">No standalone quizzes yet. Create your first draft.</p> : items.map((item) => (
             <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
               <div><h3 className="font-semibold">{item.title}</h3><p className="mt-1 text-xs text-muted-foreground">{item.status} · {item.questions_count ?? 0} questions · {item.attempts_count ?? 0} attempts</p></div>
-              {item.status === "draft" && <button onClick={() => void publish(item.id)} className="rounded-md bg-violet-700 px-3 py-2 text-sm text-white">Publish</button>}
+              <div className="flex gap-2">{item.status !== "draft" && <button onClick={() => void loadReport(item.id)} className="rounded-md border px-3 py-2 text-sm">Reports</button>}{item.status === "draft" && <button onClick={() => void publish(item.id)} className="rounded-md bg-violet-700 px-3 py-2 text-sm text-white">Publish</button>}</div>
             </article>
           ))}
         </section>
