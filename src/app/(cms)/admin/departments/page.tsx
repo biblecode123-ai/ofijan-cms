@@ -33,7 +33,7 @@ import { EditExamDialog } from "@/components/admin/EditExamDialog";
 import { DepartmentBulkImportDialog } from "@/components/admin/DepartmentBulkImportDialog";
 import { toast } from "sonner";
 import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink, Download, FileUp, CheckCircle, AlertTriangle } from "lucide-react";
-import { departmentApi, collegeApi, categoryApi, examApi, examImportApi } from "@/lib/api";
+import { departmentApi, collegeApi, categoryApi, examApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { buildMetadataBreakdown, type QuestionStats, type DepartmentQuestionSummary } from "@/lib/exam-department-stats";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
