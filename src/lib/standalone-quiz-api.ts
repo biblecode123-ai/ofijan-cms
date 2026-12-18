@@ -19,5 +19,6 @@ export const standaloneQuizApi = {
   },
   create: (payload: Record<string, unknown>) => fetchApi<any>("/admin/standalone-quizzes", { method: "POST", body: JSON.stringify(payload) }),
   publish: (id: number) => fetchApi<any>(`/admin/standalone-quizzes/${id}/publish`, { method: "POST" }),
+  report: (id: number) => fetchApi<any>(`/admin/standalone-quizzes/${id}/report`),
   remove: (id: number) => fetchApi<any>(`/admin/standalone-quizzes/${id}`, { method: "DELETE" }),
 };
