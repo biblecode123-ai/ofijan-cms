@@ -23,7 +23,6 @@ export default function StandaloneQuizzesAdminPage() {
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [duration, setDuration] = useState("");
   const [questions, setQuestions] = useState<QuestionDraft[]>([makeQuestion()]);
 
   const load = useCallback(async () => {
@@ -66,7 +65,6 @@ export default function StandaloneQuizzesAdminPage() {
         title,
         description,
         quiz_type: "practice",
-        duration_seconds: duration ? Number(duration) * 60 : null,
         questions: questions.map((question) => ({
           question_text: question.question_text,
           explanation: question.explanation,
@@ -75,7 +73,7 @@ export default function StandaloneQuizzesAdminPage() {
           options: question.options.filter((option) => option.option_text.trim()),
         })),
       });
-      setTitle(""); setDescription(""); setDuration(""); setQuestions([makeQuestion()]);
+      setTitle(""); setDescription(""); setQuestions([makeQuestion()]);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the Quiz.");
@@ -105,9 +103,6 @@ export default function StandaloneQuizzesAdminPage() {
           </label>
           <label className="block text-sm font-medium">Description
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1 w-full rounded-md border p-2" rows={2} />
-          </label>
-          <label className="block text-sm font-medium">Time limit in minutes (optional)
-            <input type="number" min="1" max="1440" value={duration} onChange={(e) => setDuration(e.target.value)} className="mt-1 w-full rounded-md border p-2" placeholder="No time limit" />
           </label>
 
           {questions.map((question, questionIndex) => (
