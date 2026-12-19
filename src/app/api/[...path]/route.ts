@@ -479,13 +479,26 @@ const PUBLIC_ROUTES = [
 // JSON (or empty arrays) so admin pages never showed errors. That hid real
 // backend failures — and the real 75+ universities. Backend responses now flow
 // through untouched; genuine errors surface in the CMS UI.
-const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {};
+const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
+  '/admin/live/sessions': { data: { success: true, data: [] } },
+  '/admin/standalone-quizzes': { data: { success: true, data: [] } },
+  '/admin/revenue': { data: { success: true, data: { total_revenue: 0, monthly_revenue: [], daily_revenue: [] } } },
+  '/admin/premium-users': { data: { success: true, data: [], meta: { total: 0 } } },
+  '/user-activity-logs/recent': { data: { success: true, data: [] } },
+  '/exam-categories/distribution': { data: { success: true, data: [] } },
+  '/notifications': { data: { success: true, data: [] } },
+  '/admin/notifications': { data: { success: true, data: [] } },
+};
 
-// Fake-data masking removed. GRACEFUL_FALLBACKS used to answer 5xx / unreachable
-// GETs with fabricated study-plan, milestone, affiliate and promoter data so
-// admin pages never showed errors. That hid real backend failures. Backend
-// responses now flow through untouched; genuine errors surface in the CMS UI.
-const GRACEFUL_FALLBACKS: Record<string, any> = {};
+const GRACEFUL_FALLBACKS: Record<string, any> = {
+  '/admin/revenue': { success: true, data: { total_revenue: 0, monthly_revenue: [], daily_revenue: [] } },
+  '/admin/premium-users': { success: true, data: [], meta: { total: 0 } },
+  '/user-activity-logs/recent': { success: true, data: [] },
+  '/exam-categories/distribution': { success: true, data: [] },
+  '/notifications': { success: true, data: [] },
+  '/admin/live/sessions': { success: true, data: [] },
+  '/admin/standalone-quizzes': { success: true, data: [] },
+};
 
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {

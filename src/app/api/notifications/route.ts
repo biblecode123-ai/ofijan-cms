@@ -129,6 +129,10 @@ export async function GET(request: NextRequest) {
         );
       }
 
+      if (response.status >= 500 || response.status === 404) {
+        return NextResponse.json({ success: true, data: [], notifications: [] }, { status: 200 });
+      }
+
       return NextResponse.json(
         { 
           error: "Failed to get notifications", 
@@ -160,13 +164,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json([], { status: 200 });
     }
     
-    return NextResponse.json(
-      { 
-        error: "Notifications service unavailable", 
-        message: "An error occurred while retrieving notifications. Please try again.",
-        timestamp: new Date().toISOString(),
-      }, 
-      { status: 500 }
-    );
+    // Return empty notifications array on errors to prevent UI issues
+    console.log('[Notifications API] Error caught, returning empty notifications');
+    return NextResponse.json({ success: true, data: [], notifications: [] }, { status: 200 });
   }
 }

@@ -454,8 +454,13 @@ export async function handleExamCreateNew(
     let totalQuestionsCreated = 0;
     let totalCalculatedMarks = 0;
 
+    // In a single-exam file the admin form may override the exam values.
+    // In a multi-exam file each exam keeps its own values from the file.
+    const useConfigOverrides = examsToCreate.length === 1;
+    const cfg: Record<string, any> = useConfigOverrides ? config : {};
+
     for (const examItem of examsToCreate) {
-      const examTitle = (config.exam_title || examItem.exam_title || examItem.title || "").trim();
+      const examTitle = (cfg.exam_title || examItem.exam_title || examItem.title || "").trim();
       if (!examTitle) {
         return NextResponse.json(
           { ok: false, error: "Exam title is required and cannot be empty." },
@@ -463,7 +468,7 @@ export async function handleExamCreateNew(
         );
       }
 
-      const categoryId = Number(config.category_id || examItem.category_id);
+      const categoryId = Number(cfg.category_id || examItem.category_id);
       if (!categoryId || isNaN(categoryId) || categoryId <= 0) {
         return NextResponse.json(
           { ok: false, error: "Exam category is required. Please select a valid category." },
@@ -471,7 +476,7 @@ export async function handleExamCreateNew(
         );
       }
 
-      const rawDuration = config.total_time ?? config.duration_minutes ?? examItem.total_time ?? examItem.duration_minutes;
+      const rawDuration = cfg.total_time ?? cfg.duration_minutes ?? examItem.total_time ?? examItem.duration_minutes;
       const totalTime = Number(rawDuration);
       if (!totalTime || isNaN(totalTime) || totalTime < 1) {
         return NextResponse.json(
@@ -480,33 +485,38 @@ export async function handleExamCreateNew(
         );
       }
 
-      const departmentId = config.department_id !== undefined
-        ? (config.department_id ? Number(config.department_id) : null)
+      const departmentId = cfg.department_id !== undefined
+        ? (cfg.department_id ? Number(cfg.department_id) : null)
         : (examItem.department_id ? Number(examItem.department_id) : null);
 
-      const passingPercentage = config.passing_percentage !== undefined
-        ? Math.max(0, Math.min(100, Number(config.passing_percentage) || 50))
+      const courseId = cfg.course_id !== undefined
+        ? (cfg.course_id ? Number(cfg.course_id) : null)
+        : (examItem.course_id ? Number(examItem.course_id) : null);
+
+      const passingPercentage = cfg.passing_percentage !== undefined
+        ? Math.max(0, Math.min(100, Number(cfg.passing_percentage) || 50))
         : (examItem.passing_percentage !== undefined ? Number(examItem.passing_percentage) : 50);
 
-      const isActive = config.is_active !== undefined
-        ? Boolean(config.is_active)
+      const isActive = cfg.is_active !== undefined
+        ? Boolean(cfg.is_active)
         : (examItem.is_active !== undefined ? Boolean(examItem.is_active) : false);
 
-      const isPremium = config.is_premium !== undefined
-        ? Boolean(config.is_premium)
+      const isPremium = cfg.is_premium !== undefined
+        ? Boolean(cfg.is_premium)
         : Boolean(examItem.is_premium || examItem.audience === "premium");
 
-      const audience = config.audience || (isPremium ? "premium" : "public");
+      const audience = cfg.audience || (isPremium ? "premium" : "public");
 
-      const academicYear = (config.academic_year || examItem.academic_year || "").trim() || null;
-      const description = (config.description !== undefined ? config.description : examItem.description) || "";
-      const password = config.password || examItem.password || null;
+      const academicYear = (cfg.academic_year || examItem.academic_year || "").trim() || null;
+      const description = (cfg.description !== undefined ? cfg.description : examItem.description) || "";
+      const password = cfg.password || examItem.password || null;
 
       const examPayload: any = {
         exam_title: examTitle,
         description,
         category_id: categoryId,
         department_id: departmentId,
+        course_id: courseId,
         total_time: totalTime,
         passing_percentage: passingPercentage,
         audience,
@@ -519,8 +529,8 @@ export async function handleExamCreateNew(
         examPayload.password = password;
       }
 
-      if (Array.isArray(config.instructions) && config.instructions.length > 0) {
-        examPayload.instructions = config.instructions;
+      if (Array.isArray(cfg.instructions) && cfg.instructions.length > 0) {
+        examPayload.instructions = cfg.instructions;
       } else if (Array.isArray(examItem.instructions) && examItem.instructions.length > 0) {
         examPayload.instructions = examItem.instructions;
       }
@@ -557,10 +567,11 @@ export async function handleExamCreateNew(
             exam: examItem,
             questions,
             config: {
-              ...config,
+              ...cfg,
               exam_title: examTitle,
               category_id: categoryId,
               department_id: departmentId,
+              course_id: courseId,
               total_time: totalTime,
               passing_percentage: passingPercentage,
               is_active: isActive,
@@ -894,6 +905,7 @@ export async function handleExamValidateJson(request: NextRequest): Promise<Next
     const detectedTotalTime = rawDuration ? Number(rawDuration) : null;
     const detectedCategoryId = primaryExam.category_id ? Number(primaryExam.category_id) : null;
     const detectedDepartmentId = primaryExam.department_id ? Number(primaryExam.department_id) : null;
+    const detectedCourseId = primaryExam.course_id ? Number(primaryExam.course_id) : null;
     const detectedPassingPercentage = primaryExam.passing_percentage !== undefined ? Number(primaryExam.passing_percentage) : 50;
     const detectedAcademicYear = primaryExam.academic_year || null;
     const detectedIsPremium = Boolean(primaryExam.is_premium || primaryExam.audience === "premium");
@@ -907,6 +919,7 @@ export async function handleExamValidateJson(request: NextRequest): Promise<Next
       total_time: detectedTotalTime,
       category_id: detectedCategoryId,
       department_id: detectedDepartmentId,
+      course_id: detectedCourseId,
       passing_percentage: detectedPassingPercentage,
       academic_year: detectedAcademicYear,
       is_premium: detectedIsPremium,
@@ -925,54 +938,97 @@ export async function handleExamValidateJson(request: NextRequest): Promise<Next
       warnings.push(`File contains existing database ID (${detectedDatabaseId}). In 'Create New Exam' mode, a new ID will be generated to avoid overwriting.`);
     }
 
-    const rawQuestions = primaryExam.questions || primaryExam.exam_questions || (Array.isArray(parsedJson?.questions) ? parsedJson.questions : []);
-
     let missingExplanationCount = 0;
     let missingCorrectAnswerCount = 0;
     let emptyOptionsCount = 0;
     let totalMarks = 0;
+    let totalQuestions = 0;
     const auditIssues: string[] = [];
+    const examSummaries: any[] = [];
+    let firstExamQuestions: CleanQuestion[] = [];
+    const multiExam = examsToValidate.length > 1;
 
-    const normalizedQuestions = normalizeQuestions(rawQuestions);
+    // Validate every exam in the file, not only the first one.
+    examsToValidate.forEach((exam: any, examIndex: number) => {
+      const examTitle = exam?.exam_title || exam?.title || exam?.name || "";
+      const label = multiExam ? `Exam #${examIndex + 1}${examTitle ? ` (${examTitle})` : ""}: ` : "";
+      const rawQuestions =
+        exam?.questions ||
+        exam?.exam_questions ||
+        (!multiExam && Array.isArray(parsedJson?.questions) ? parsedJson.questions : []);
+      const normalizedQuestions = normalizeQuestions(rawQuestions);
+      const examErrors: string[] = [];
+      const examWarnings: string[] = [];
+      let examMarks = 0;
 
-    if (normalizedQuestions.length === 0) {
-      errors.push("No questions found in uploaded JSON. Ensure questions are defined in a 'questions' array.");
-    } else {
-      normalizedQuestions.forEach((q, idx) => {
-        const qNum = idx + 1;
-        const qPoints = q.points || 1;
-        totalMarks += qPoints;
+      const examDbId = exam?.database_id || exam?.id || null;
+      if (examDbId && multiExam) {
+        const msg = `Exam #${examIndex + 1}: Contains existing database ID (${examDbId}). A new ID will be generated on create.`;
+        examWarnings.push(msg);
+        warnings.push(msg);
+      }
 
-        if (!q.question_text || !q.question_text.trim()) {
-          errors.push(`Question #${qNum}: Missing question text`);
-        }
+      if (normalizedQuestions.length === 0) {
+        const msg = `${label}No questions found in uploaded JSON. Ensure questions are defined in a 'questions' array.`;
+        errors.push(msg);
+        examErrors.push(msg);
+      } else {
+        normalizedQuestions.forEach((q, idx) => {
+          const qNum = idx + 1;
+          const qPoints = q.points || 1;
+          examMarks += qPoints;
+          totalMarks += qPoints;
 
-        if (!q.explanation || !q.explanation.trim()) {
-          missingExplanationCount++;
-          if (auditIssues.length < 10) {
-            auditIssues.push(`Question #${qNum}: Missing explanation`);
+          if (!q.question_text || !q.question_text.trim()) {
+            const msg = `${label}Question #${qNum}: Missing question text`;
+            errors.push(msg);
+            examErrors.push(msg);
           }
-        }
 
-        const opts = q.options || [];
-        if (opts.length < 2) {
-          emptyOptionsCount++;
-          if (auditIssues.length < 10) {
-            auditIssues.push(`Question #${qNum}: Has only ${opts.length} option(s) (minimum 2 recommended)`);
+          if (!q.explanation || !q.explanation.trim()) {
+            missingExplanationCount++;
+            if (auditIssues.length < 50) {
+              auditIssues.push(`${label}Question #${qNum}: Missing explanation`);
+            }
           }
-        }
 
-        const correctOpts = opts.filter((o) => o.is_correct);
-        if (correctOpts.length === 0) {
-          missingCorrectAnswerCount++;
-          if (auditIssues.length < 10) {
-            auditIssues.push(`Question #${qNum}: No option is marked as correct`);
+          const opts = q.options || [];
+          if (opts.length < 2) {
+            emptyOptionsCount++;
+            if (auditIssues.length < 50) {
+              auditIssues.push(`${label}Question #${qNum}: Has only ${opts.length} option(s) (minimum 2 recommended)`);
+            }
           }
-        }
+
+          const correctOpts = opts.filter((o) => o.is_correct);
+          if (correctOpts.length === 0) {
+            missingCorrectAnswerCount++;
+            if (auditIssues.length < 50) {
+              auditIssues.push(`${label}Question #${qNum}: No option is marked as correct`);
+            }
+          }
+        });
+      }
+
+      totalQuestions += normalizedQuestions.length;
+      if (examIndex === 0) firstExamQuestions = normalizedQuestions;
+
+      examSummaries.push({
+        index: examIndex + 1,
+        title: examTitle || `Exam #${examIndex + 1}`,
+        questions_count: normalizedQuestions.length,
+        total_marks: examMarks,
+        department_id: exam?.department_id || null,
+        course_id: exam?.course_id || null,
+        category_id: exam?.category_id || null,
+        total_time: exam?.total_time || 60,
+        valid: examErrors.length === 0,
+        errors: examErrors,
+        warnings: examWarnings,
       });
-    }
+    });
 
-    const questionsPreview = normalizedQuestions.slice(0, 5).map((q, idx) => ({
+    const questionsPreview = firstExamQuestions.slice(0, 5).map((q, idx) => ({
       index: idx + 1,
       question_text: q.question_text,
       points: q.points || 1,
@@ -997,7 +1053,7 @@ export async function handleExamValidateJson(request: NextRequest): Promise<Next
       warnings,
       detected_metadata: detectedMetadata,
       question_audit: {
-        total_questions: normalizedQuestions.length,
+        total_questions: totalQuestions,
         total_marks: totalMarks,
         missing_explanation_count: missingExplanationCount,
         missing_correct_answer_count: missingCorrectAnswerCount,
@@ -1006,17 +1062,9 @@ export async function handleExamValidateJson(request: NextRequest): Promise<Next
       },
       questions_preview: questionsPreview,
       total_exams: examsToValidate.length,
-      total_questions: normalizedQuestions.length,
+      total_questions: totalQuestions,
       total_marks: totalMarks,
-      exams: examsToValidate.map((e, idx) => ({
-        index: idx + 1,
-        title: e.exam_title || e.title || `Exam #${idx + 1}`,
-        questions_count: Array.isArray(e.questions || e.exam_questions)
-          ? (e.questions || e.exam_questions).length
-          : 0,
-        department_id: e.department_id || null,
-        total_time: e.total_time || 60,
-      })),
+      exams: examSummaries,
     }, { status: 200 });
   } catch (error: any) {
     return NextResponse.json({
