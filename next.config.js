@@ -34,6 +34,16 @@ const nextConfig = {
         destination: '/admin/quizzes',
         permanent: false,
       },
+      {
+        source: '/live',
+        destination: '/',
+        permanent: false,
+      },
+      {
+        source: '/live/:path*',
+        destination: '/',
+        permanent: false,
+      },
     ];
   },
 
