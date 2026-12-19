@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Layers, List, LayoutGrid, Bookmark, Plus, Trash2, GraduationCap, BookOpen } from "lucide-react";
+import { ChevronLeft, ChevronRight, Layers, List, LayoutGrid, Bookmark, Plus, Trash2, GraduationCap, BookOpen, Search } from "lucide-react";
 import { shortNoteApi, departmentApi, courseApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -138,6 +139,7 @@ export default function AdminShortNotesPage() {
   const router = useRouter();
 
   const [viewMode, setViewMode] = useState<ViewMode>("browse");
+  const [globalSearch, setGlobalSearch] = useState("");
 
   // Drill-down state
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -474,6 +476,15 @@ export default function AdminShortNotesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode]);
 
+  // Global search from the page header — searches all notes via the list view.
+  const handleGlobalSearch = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const q = globalSearch.trim();
+    setFlatSearch(q);
+    if (viewMode !== "list") setViewMode("list");
+    else fetchFlat(1, q);
+  };
+
   // ---------- Delete ----------
   const handleDelete = async () => {
     if (!selectedItem) return;
@@ -574,6 +585,23 @@ export default function AdminShortNotesPage() {
           </Button>
         </div>
       </div>
+
+      {/* Global search */}
+      <form onSubmit={handleGlobalSearch} className="flex w-full items-center gap-2 sm:max-w-md">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A99A3]" />
+          <Input
+            type="search"
+            value={globalSearch}
+            onChange={(e) => setGlobalSearch(e.target.value)}
+            placeholder="Search all short notes..."
+            className="bg-white pl-10"
+          />
+        </div>
+        <Button type="submit" variant="outline" className="bg-white">
+          Search
+        </Button>
+      </form>
 
       {viewMode === "browse" ? (
         <div className="space-y-6">
@@ -704,7 +732,8 @@ export default function AdminShortNotesPage() {
             pagination={flatPagination}
             onPageChange={(p) => fetchFlat(p)}
             onRetry={() => fetchFlat(1)}
-            onSearch={(q) => { setFlatSearch(q); fetchFlat(1, q); }}
+            onSearch={(q) => { setFlatSearch(q); setGlobalSearch(q); fetchFlat(1, q); }}
+            searchValue={flatSearch}
             searchPlaceholder="Search title or description..."
             onEdit={(item) => router.push(`/admin/short-notes/${item.id}/edit`)}
             onDelete={(item) => { setSelectedItem(item); setIsDeleteOpen(true); }}

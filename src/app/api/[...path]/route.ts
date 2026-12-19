@@ -32,6 +32,8 @@ import {
   handleQuestionQualityStatistics,
   handleQuestionQualityDashboardSummary,
   handleQuestionQualityDashboardQuestions,
+  handleQuestionTopicAnalytics,
+  handleAdminTopicQuestions,
 } from "@/lib/question-quality";
 import { handleQuestionReviewRequest } from "@/lib/question-review-store";
 import { handleQuestionMappingRequest } from "@/lib/question-mapping-handler";
@@ -1683,6 +1685,18 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   }
   if (request.method === "GET" && (normalizedPath === "/admin/question-quality/questions" || fullPath === "/admin/question-quality/questions")) {
     return handleQuestionQualityDashboardQuestions(request, backendUrl, authHeader);
+  }
+
+  // ── Topic analytics (computed locally; no working backend route) ──────────
+  // The backend has no /admin/questions/by-topic-analytics route and
+  // /admin/questions/topic/{id} answers 404. Compute both from the cached
+  // question snapshot (same source as the question quality dashboard).
+  if (request.method === "GET" && (normalizedPath === "/admin/questions/by-topic-analytics" || fullPath === "/admin/questions/by-topic-analytics")) {
+    return handleQuestionTopicAnalytics(request, backendUrl, authHeader);
+  }
+  const adminTopicQuestionsMatch = (normalizedPath || fullPath).match(/^\/admin\/questions\/topic\/(\d+)$/);
+  if (request.method === "GET" && adminTopicQuestionsMatch) {
+    return handleAdminTopicQuestions(request, Number(adminTopicQuestionsMatch[1]), backendUrl, authHeader);
   }
 
   // Forward to appropriate backend - endpoints are under /api

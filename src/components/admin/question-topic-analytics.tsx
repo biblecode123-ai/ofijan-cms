@@ -72,6 +72,7 @@ interface TopicQuestionsResponse {
     has_next: boolean;
     has_prev: boolean;
   };
+  meta?: { pagination?: TopicQuestionsResponse["pagination"] };
 }
 
 interface ExamCreationData {
@@ -130,7 +131,8 @@ export default function QuestionTopicAnalytics() {
       setLoading(true);
       const data = await questionApi.getQuestionsByTopicAnalytics(limit, includeInactive);
       // Filter out topics with 0 questions - a topic should not exist without questions
-      const topicsWithQuestions = (data.data || data).filter((topic: TopicAnalytics) => topic.question_count > 0);
+      const list = Array.isArray(data) ? data : (data?.data || []);
+      const topicsWithQuestions = list.filter((topic: TopicAnalytics) => topic.question_count > 0);
       setAnalytics(topicsWithQuestions);
     } catch (err) {
       setError("Failed to fetch topic analytics");
@@ -164,8 +166,8 @@ export default function QuestionTopicAnalytics() {
         'desc',
         difficultyFilter === 'all' ? undefined : difficultyFilter
       );
-      setTopicQuestions(response.data);
-      setQuestionsPagination(response.pagination);
+      setTopicQuestions(response.data || []);
+      setQuestionsPagination(response.pagination || response.meta?.pagination || null);
     } catch (err) {
       toast.error("Failed to fetch topic questions");
       console.error(err);
@@ -188,8 +190,8 @@ export default function QuestionTopicAnalytics() {
         'desc',
         difficultyFilter === 'all' ? undefined : difficultyFilter
       );
-      setTopicQuestions(response.data);
-      setQuestionsPagination(response.pagination);
+      setTopicQuestions(response.data || []);
+      setQuestionsPagination(response.pagination || response.meta?.pagination || null);
       setQuestionsPage(page);
     } catch (err) {
       toast.error("Failed to load more questions");
@@ -640,9 +642,11 @@ export default function QuestionTopicAnalytics() {
                   <div key={question.id} className="border rounded-lg p-3">
                     <div className="flex justify-between items-start mb-2">
                       <h4 className="font-medium">{question.question_text}</h4>
-                      <Badge variant={question.status === 'approved' ? "default" : "secondary"}>
-                        {question.status === 'approved' ? "Approved" : "Pending"}
-                      </Badge>
+                      {question.status && (
+                        <Badge variant={question.status === 'approved' ? "default" : "secondary"}>
+                          {question.status === 'approved' ? "Approved" : "Pending"}
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
                       <span>Type: {question.question_type}</span>

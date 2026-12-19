@@ -41,7 +41,6 @@ const SEGMENT_LABELS: Record<string, string> = {
   exams: "Exams",
   curriculum: "Curriculum",
   "short-notes": "Short Notes",
-  "standalone-quizzes": "Quiz Studio",
   quizzes: "Quiz Engine",
   topics: "Topics",
   settings: "Settings",
@@ -167,10 +166,23 @@ export function Header({ className }: HeaderProps) {
     }
   };
 
+  // Area roots have no index page (/admin, /teacher, ...). Point the first
+  // breadcrumb at the area dashboard so Link prefetch does not hit a 404.
+  const AREA_HOME: Record<string, string> = {
+    admin: "/admin/dashboard",
+    teacher: "/teacher/dashboard",
+    encoder: "/encoder/dashboard",
+    promoter: "/promoter/dashboard",
+    student: "/student/dashboard",
+  };
+
   const segments = pathname.split("/").filter(Boolean);
   const crumbs = segments.map((segment, index) => ({
     label: prettySegment(segment),
-    href: "/" + segments.slice(0, index + 1).join("/"),
+    href:
+      index === 0
+        ? AREA_HOME[segment] ?? "/" + segments.slice(0, 1).join("/")
+        : "/" + segments.slice(0, index + 1).join("/"),
   }));
   const trail = crumbs.length > 2 ? [crumbs[0], crumbs[crumbs.length - 1]] : crumbs;
 

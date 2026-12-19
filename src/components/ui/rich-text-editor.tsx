@@ -7,11 +7,21 @@ import { Button } from "@/components/ui/button";
 import {
   Bold,
   Italic,
+  Underline,
+  Strikethrough,
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
   List,
   ListOrdered,
   Quote,
-  Heading2,
+  SquareCode,
+  Minus,
+  Link2,
+  Unlink,
   Sigma,
+  Eraser,
   Undo2,
   Redo2,
 } from "lucide-react";
@@ -47,7 +57,15 @@ export function RichTextEditor({
   const isDocument = variant === "document";
 
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: [
+      StarterKit.configure({
+        link: {
+          openOnClick: false,
+          autolink: true,
+          HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" },
+        },
+      }),
+    ],
     content: value || "",
     editable: !disabled,
     // Next.js renders this component on the server first — the editor only
@@ -56,7 +74,7 @@ export function RichTextEditor({
     editorProps: {
       attributes: {
         class: isDocument
-          ? "prose prose-sm max-w-none min-h-[120px] px-0.5 py-1 focus:outline-none"
+          ? "sn-rte prose prose-sm max-w-none min-h-[120px] px-0.5 py-1 focus:outline-none"
           : "prose prose-sm max-w-none min-h-[120px] px-3 py-2 focus:outline-none",
         ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
         ...(id ? { id } : {}),
@@ -95,6 +113,19 @@ export function RichTextEditor({
       </div>
     );
   }
+
+  const setLink = () => {
+    const previous = editor.getAttributes("link").href as string | undefined;
+    const url = window.prompt("Link URL (leave empty to remove the link)", previous || "https://");
+    if (url === null) return;
+    const trimmed = url.trim();
+    if (!trimmed) {
+      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      return;
+    }
+    const href = /^(https?:\/\/|mailto:|tel:|\/)/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  };
 
   const tool = (
     label: string,
@@ -140,9 +171,30 @@ export function RichTextEditor({
         {tool("Italic", <Italic className="h-4 w-4" />, editor.isActive("italic"), () =>
           editor.chain().focus().toggleItalic().run()
         )}
-        {tool("Heading", <Heading2 className="h-4 w-4" />, editor.isActive("heading", { level: 2 }), () =>
+        {tool("Underline", <Underline className="h-4 w-4" />, editor.isActive("underline"), () =>
+          editor.chain().focus().toggleUnderline().run()
+        )}
+        {tool("Strikethrough", <Strikethrough className="h-4 w-4" />, editor.isActive("strike"), () =>
+          editor.chain().focus().toggleStrike().run()
+        )}
+        {tool("Inline code", <Code className="h-4 w-4" />, editor.isActive("code"), () =>
+          editor.chain().focus().toggleCode().run()
+        )}
+
+        <span className="mx-0.5 h-4 w-px bg-[#D9DBD2]" aria-hidden="true" />
+
+        {tool("Heading 1", <Heading1 className="h-4 w-4" />, editor.isActive("heading", { level: 1 }), () =>
+          editor.chain().focus().toggleHeading({ level: 1 }).run()
+        )}
+        {tool("Heading 2", <Heading2 className="h-4 w-4" />, editor.isActive("heading", { level: 2 }), () =>
           editor.chain().focus().toggleHeading({ level: 2 }).run()
         )}
+        {tool("Heading 3", <Heading3 className="h-4 w-4" />, editor.isActive("heading", { level: 3 }), () =>
+          editor.chain().focus().toggleHeading({ level: 3 }).run()
+        )}
+
+        <span className="mx-0.5 h-4 w-px bg-[#D9DBD2]" aria-hidden="true" />
+
         {tool("Bullet list", <List className="h-4 w-4" />, editor.isActive("bulletList"), () =>
           editor.chain().focus().toggleBulletList().run()
         )}
@@ -152,11 +204,28 @@ export function RichTextEditor({
         {tool("Quote", <Quote className="h-4 w-4" />, editor.isActive("blockquote"), () =>
           editor.chain().focus().toggleBlockquote().run()
         )}
+        {tool("Code block", <SquareCode className="h-4 w-4" />, editor.isActive("codeBlock"), () =>
+          editor.chain().focus().toggleCodeBlock().run()
+        )}
+        {tool("Divider", <Minus className="h-4 w-4" />, false, () =>
+          editor.chain().focus().setHorizontalRule().run()
+        )}
+
+        <span className="mx-0.5 h-4 w-px bg-[#D9DBD2]" aria-hidden="true" />
+
+        {tool("Add link", <Link2 className="h-4 w-4" />, editor.isActive("link"), setLink)}
+        {tool("Remove link", <Unlink className="h-4 w-4" />, false, () =>
+          editor.chain().focus().extendMarkRange("link").unsetLink().run(), !editor.isActive("link")
+        )}
         {tool("Math", <Sigma className="h-4 w-4" />, false, () => {
           const formula = window.prompt("Enter a LaTeX formula (for example: x^2 + y^2 = z^2)");
           if (!formula) return;
           editor.chain().focus().insertContent(`\\(${formula}\\)`).run();
         })}
+        {tool("Clear formatting", <Eraser className="h-4 w-4" />, false, () =>
+          editor.chain().focus().unsetAllMarks().clearNodes().run()
+        )}
+
         <div className="ml-auto flex items-center gap-1">
           {tool("Undo", <Undo2 className="h-4 w-4" />, false, () => editor.chain().focus().undo().run())}
           {tool("Redo", <Redo2 className="h-4 w-4" />, false, () => editor.chain().focus().redo().run())}

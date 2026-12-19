@@ -61,12 +61,29 @@ export default function AdminAdsPage() {
   const fetchAds = async () => {
     try {
       setLoading(true);
-      const [adsData, statsData] = await Promise.all([
-        adApi.getAll(),
-        adApi.getStatistics().catch(() => null)
-      ]);
-      setAds(adsData || []);
-      setStats(statsData);
+      const adsData = await adApi.getAll();
+      const list: Ad[] = Array.isArray(adsData) ? adsData : [];
+      setAds(list);
+      // The backend has no /ads/statistics endpoint, so derive the summary
+      // cards from the ads list that was just loaded.
+      const now = Date.now();
+      const placements = new Set<string>();
+      let active = 0;
+      let expired = 0;
+      for (const ad of list) {
+        if (ad.placement) placements.add(ad.placement);
+        if (!ad.is_active) continue;
+        const start = new Date(ad.start_date).getTime();
+        const end = new Date(ad.expiration_date).getTime();
+        if (!Number.isNaN(end) && end < now) expired += 1;
+        else if ((Number.isNaN(start) || start <= now) && (Number.isNaN(end) || end >= now)) active += 1;
+      }
+      setStats({
+        total_ads: list.length,
+        active_ads: active,
+        expired_ads: expired,
+        ads_by_placement: Array.from(placements).map((placement) => ({ placement })),
+      });
     } catch (err) {
       console.error("Failed to fetch ads:", err);
       toast.error((err as Error)?.message || "Failed to load advertisements");

@@ -3794,7 +3794,34 @@ export const adApi = {
   },
   delete: async (id: number) => { try { await fetchApi<void>(`/ads/${id}`, { method: "DELETE" }); } catch { /* noop */ } },
   toggleActive: async (id: number) => { try { return await fetchApi<Ad>(`/ads/${id}/toggle`, { method: "POST" }); } catch { return null as any; } },
-  getStatistics: async () => { try { return await fetchApi<any>("/ads/statistics"); } catch { return null; } },
+  // The backend has no /ads/statistics route (it returns 404), so compute the
+  // summary from the ads list instead.
+  getStatistics: async () => {
+    try {
+      const res = await fetchApi<any>("/ads");
+      const list: Ad[] = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      const now = Date.now();
+      const placements = new Set<string>();
+      let active = 0;
+      let expired = 0;
+      for (const ad of list) {
+        if (ad.placement) placements.add(ad.placement);
+        if (!ad.is_active) continue;
+        const start = new Date(ad.start_date).getTime();
+        const end = new Date(ad.expiration_date).getTime();
+        if (!Number.isNaN(end) && end < now) expired += 1;
+        else if ((Number.isNaN(start) || start <= now) && (Number.isNaN(end) || end >= now)) active += 1;
+      }
+      return {
+        total_ads: list.length,
+        active_ads: active,
+        expired_ads: expired,
+        ads_by_placement: Array.from(placements).map((placement) => ({ placement })),
+      };
+    } catch {
+      return null;
+    }
+  },
 
   // Additional utility methods
   deleteMedia: async (adId: number, mediaId: number) => {

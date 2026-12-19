@@ -40,7 +40,6 @@ export const SafeHTML: React.FC<SafeHTMLProps> = ({
       ADD_ATTR: ['target'],
       FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button'],
       FORBID_ATTR: ['onclick', 'onload', 'onerror', 'onmouseover', 'onfocus', 'onblur'],
-      KEEP_CONTENT: false,
     });
   }, [html]);
 

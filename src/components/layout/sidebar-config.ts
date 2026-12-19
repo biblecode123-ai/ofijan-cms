@@ -29,7 +29,6 @@ import {
   Sparkles,
   Globe,
   Bot,
-  Radio,
   AlertCircle,
   Gift,
   Wallet,
@@ -127,10 +126,9 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Standalone Quiz",
+        title: "Quizzes",
         items: [
-          { title: "Quiz Studio", href: "/admin/standalone-quizzes", icon: ClipboardCheck },
-          { title: "Interactive LIVE", href: "/admin/live", icon: Radio },
+          { title: "Quizzes", href: "/admin/quizzes", icon: ClipboardCheck },
         ],
       },
     ],

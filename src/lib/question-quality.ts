@@ -37,6 +37,8 @@ export interface QualityRow {
   has_answer?: boolean;
   has_valid_options?: boolean;
   explanation_length?: number;
+  created_at?: string | null;
+  approved?: boolean | null;
 }
 
 export interface QualityStatistics {
@@ -124,6 +126,8 @@ export function computeQuality(q: any, lookup?: QualityLookup): QualityRow {
     has_answer: Boolean(hasCorrectOption || answerText),
     has_valid_options: needsOptions ? optionsArr.length >= 2 && hasCorrectOption : false,
     explanation_length: explanation.length,
+    created_at: typeof q?.created_at === "string" ? q.created_at : null,
+    approved: typeof q?.approved === "boolean" ? q.approved : null,
   };
 }
 
@@ -853,5 +857,141 @@ export async function handleQuestionQualityDashboardQuestions(request: Request, 
   } catch (e: any) {
     const status = e?.status === 401 || e?.status === 403 ? e.status : 502;
     return Response.json({ success: false, message: e?.message || "Failed to compute question quality list" }, { status });
+  }
+}
+
+// ── Topic analytics (computed locally; the backend has no working route) ───
+// The backend has no /admin/questions/by-topic-analytics route, and
+// /admin/questions/topic/{id} answers 404. Both are computed from the same
+// cached question snapshot used by the question quality dashboard.
+
+export interface TopicAnalyticsRow {
+  id: number;
+  topic_name: string;
+  question_count: number;
+  difficulty_distribution: { easy: number; medium: number; hard: number };
+  exam_usage_count: number;
+  recent_activity: number;
+  popularity_score: number;
+  tags: string[];
+  learning_objectives_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+const RECENT_ACTIVITY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * GET /admin/questions/by-topic-analytics?limit=&include_inactive=
+ */
+export async function handleQuestionTopicAnalytics(request: Request, backendUrl: string, authHeader: string | null): Promise<Response> {
+  try {
+    const params = new URL(request.url).searchParams;
+    const limit = Math.max(1, Math.min(50, Number(params.get("limit") || 5) || 5));
+    const state = await getSnapshotForRequest(backendUrl, authHeader);
+    const rows = state.snapshot?.rows || [];
+    const recentCutoff = Date.now() - RECENT_ACTIVITY_WINDOW_MS;
+    const byTopic = new Map<number, TopicAnalyticsRow & { exams: Set<number> }>();
+
+    for (const row of rows) {
+      const topicId = row.topic_id ? Number(row.topic_id) : 0;
+      if (!topicId) continue;
+      let entry = byTopic.get(topicId);
+      if (!entry) {
+        entry = {
+          id: topicId,
+          topic_name: row.topic || `Topic ${topicId}`,
+          question_count: 0,
+          difficulty_distribution: { easy: 0, medium: 0, hard: 0 },
+          exam_usage_count: 0,
+          recent_activity: 0,
+          popularity_score: 0,
+          tags: [],
+          learning_objectives_count: 0,
+          created_at: null,
+          updated_at: null,
+          exams: new Set<number>(),
+        };
+        byTopic.set(topicId, entry);
+      }
+      entry.question_count++;
+      const diff = (row.difficulty || "").toLowerCase();
+      if (diff === "easy" || diff === "medium" || diff === "hard") {
+        entry.difficulty_distribution[diff]++;
+      }
+      if (row.exam_id) entry.exams.add(Number(row.exam_id));
+      if (row.created_at) {
+        const created = Date.parse(row.created_at);
+        if (Number.isFinite(created) && created >= recentCutoff) entry.recent_activity++;
+      }
+    }
+
+    const topics = Array.from(byTopic.values())
+      .map(({ exams, ...entry }) => ({
+        ...entry,
+        exam_usage_count: exams.size,
+        popularity_score: entry.question_count,
+      }))
+      .sort((a, b) => b.question_count - a.question_count || a.topic_name.localeCompare(b.topic_name))
+      .slice(0, limit);
+
+    return Response.json({ success: true, data: topics });
+  } catch (e: any) {
+    const status = e?.status === 401 || e?.status === 403 ? e.status : 502;
+    return Response.json({ success: false, message: e?.message || "Failed to compute topic analytics" }, { status });
+  }
+}
+
+/**
+ * GET /admin/questions/topic/{topicId}?page=&per_page=&difficulty=&sort_by=&sort_order=
+ */
+export async function handleAdminTopicQuestions(request: Request, topicId: number, backendUrl: string, authHeader: string | null): Promise<Response> {
+  try {
+    const params = new URL(request.url).searchParams;
+    const page = Math.max(1, Number(params.get("page") || 1) || 1);
+    const perPage = Math.max(1, Math.min(100, Number(params.get("per_page") || 20) || 20));
+    const difficulty = (params.get("difficulty") || "").trim().toLowerCase();
+    const sortOrder = (params.get("sort_order") || "desc").toLowerCase() === "asc" ? "asc" : "desc";
+    const state = await getSnapshotForRequest(backendUrl, authHeader);
+
+    let rows = (state.snapshot?.rows || []).filter((row) => Number(row.topic_id) === topicId);
+    if (difficulty && difficulty !== "all") {
+      rows = rows.filter((row) => (row.difficulty || "").toLowerCase() === difficulty);
+    }
+    rows.sort((a, b) => {
+      const ta = a.created_at ? Date.parse(a.created_at) : NaN;
+      const tb = b.created_at ? Date.parse(b.created_at) : NaN;
+      if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) {
+        return sortOrder === "asc" ? ta - tb : tb - ta;
+      }
+      return sortOrder === "asc" ? a.id - b.id : b.id - a.id;
+    });
+
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / perPage));
+    const currentPage = Math.min(page, totalPages);
+    const start = (currentPage - 1) * perPage;
+    const data = rows.slice(start, start + perPage).map((row) => ({
+      id: row.id,
+      question_text: row.question || "",
+      question_type: row.question_type ?? "",
+      difficulty: row.difficulty ?? null,
+      points: 1,
+      status: row.approved === true ? "approved" : row.approved === false ? "pending" : undefined,
+      topic: row.topic_id ? { id: row.topic_id, topic_name: row.topic || `Topic ${row.topic_id}` } : null,
+    }));
+
+    const pagination = {
+      current_page: currentPage,
+      per_page: perPage,
+      total,
+      total_pages: totalPages,
+      has_next: currentPage < totalPages,
+      has_prev: currentPage > 1,
+    };
+    return Response.json({ success: true, data, pagination, meta: { pagination } });
+  } catch (e: any) {
+    const status = e?.status === 401 || e?.status === 403 ? e.status : 502;
+    return Response.json({ success: false, message: e?.message || "Failed to compute topic questions" }, { status });
   }
 }
