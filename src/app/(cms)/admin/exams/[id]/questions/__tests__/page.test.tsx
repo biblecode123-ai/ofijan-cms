@@ -116,7 +116,7 @@ describe("ExamQuestionsViewPage", () => {
     expect(container.querySelector(".animate-spin")).not.toBeNull();
 
     // …and the transition out of it must not add hooks.
-    expect(await screen.findByText("Manage questions for this exam")).toBeInTheDocument();
+    expect(await screen.findByText(/Manage the questions in this exam/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Biology Exit Exam 2018" })).toBeInTheDocument();
 
     // No render-phase error was captured by the boundary.
@@ -128,7 +128,7 @@ describe("ExamQuestionsViewPage", () => {
 
     renderPage();
 
-    expect(await screen.findByText("Error Loading Exam")).toBeInTheDocument();
+    expect(await screen.findByText(/Error loading exam/i)).toBeInTheDocument();
     expect(screen.getByText("Exam with ID 10480 not found or access denied")).toBeInTheDocument();
     expect(screen.queryByTestId("boundary-error")).toBeNull();
   });

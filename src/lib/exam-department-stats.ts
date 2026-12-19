@@ -180,14 +180,14 @@ export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, Qu
     const relatedIds: number[] = [];
     for (const exam of relatedExams) {
       const id = Number(exam?.id ?? exam?.exam_id);
-      if (Number.isSafeInteger(id) && id > 0) relatedIds.push(id);
+      if (Number.isSafeInteger(id) && id >= 0) relatedIds.push(id);
     }
 
     if (relatedIds.length === 0) {
       const rel = Array.isArray(q?.exam) ? q.exam[0] : q?.exam;
       const fallbackId = q?.exam_id ?? rel?.id ?? rel?.exam_id;
       const id = Number(fallbackId);
-      if (Number.isSafeInteger(id) && id > 0) relatedIds.push(id);
+      if (Number.isSafeInteger(id) && id >= 0) relatedIds.push(id);
     }
 
     // Avoid counting the same question twice for an exam if an API payload

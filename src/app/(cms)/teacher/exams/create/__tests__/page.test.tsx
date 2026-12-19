@@ -170,9 +170,9 @@ describe("TeacherCreateExamPage", () => {
 
     // The Admin design: same headings, cards and progress bar as
     // /admin/exams/create.
-    expect(await screen.findByRole("heading", { name: "Create New Exam" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Create new exam/i })).toBeInTheDocument();
     expect(await screen.findByText("Exam Details")).toBeInTheDocument();
-    expect(await screen.findByText("Form Completion")).toBeInTheDocument();
+    expect(await screen.findByText(/form completion/i)).toBeInTheDocument();
     expect(screen.queryByTestId("boundary-error")).toBeNull();
   });
 
@@ -239,18 +239,16 @@ describe("TeacherCreateExamPage", () => {
     const password = await screen.findByPlaceholderText("Required for Real Exam");
     fireEvent.change(password, { target: { value: "exam-secret" } });
 
-    // Pick the department through the Radix select.
-    const departmentTrigger = await screen.findByText("Select the department this exam belongs to");
-    fireEvent.click(departmentTrigger);
-    const option = await screen.findByRole("option", { name: "Computer Science" });
-    fireEvent.click(option);
+    // Pick the department button.
+    const deptButton = await screen.findByRole("button", { name: "Computer Science" });
+    fireEvent.click(deptButton);
 
     fireEvent.click(screen.getByRole("button", { name: /Create Exam/i }));
 
     await waitFor(() => expect(h.createExam).toHaveBeenCalled());
     const payload = h.createExam.mock.calls[0][0];
     expect(payload.category_id).toBe(4);
-    expect(payload.department_id).toBe(21);
+    expect(payload.department_ids).toEqual([21]);
     expect(payload.password).toBe("exam-secret");
     expect(payload.real_exam_settings).toBeTruthy();
 
