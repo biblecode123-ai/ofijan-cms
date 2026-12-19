@@ -470,7 +470,9 @@ export default function QuestionTopicAnalytics() {
               {selectedTopic?.topic_name} - Questions
             </DialogTitle>
             <DialogDescription>
-              View all questions for this topic and create targeted exams
+              {selectedTopic?.id === 0
+                ? "Questions that are not assigned to any topic"
+                : "View all questions for this topic and create targeted exams"}
             </DialogDescription>
           </DialogHeader>
           
@@ -510,6 +512,7 @@ export default function QuestionTopicAnalytics() {
                 )}
               </div>
               
+              {selectedTopic?.id !== 0 && (
               <Dialog open={examDialogOpen} onOpenChange={setExamDialogOpen}>
                 <DialogTrigger asChild>
                   <Button>
@@ -629,6 +632,7 @@ export default function QuestionTopicAnalytics() {
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
+              )}
             </div>
 
             {/* Questions List */}

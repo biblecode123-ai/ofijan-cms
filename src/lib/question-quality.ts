@@ -894,13 +894,14 @@ export async function handleQuestionTopicAnalytics(request: Request, backendUrl:
     const byTopic = new Map<number, TopicAnalyticsRow & { exams: Set<number> }>();
 
     for (const row of rows) {
+      // Questions without a topic go into one Unassigned row so their recent
+      // activity stays visible instead of being dropped.
       const topicId = row.topic_id ? Number(row.topic_id) : 0;
-      if (!topicId) continue;
       let entry = byTopic.get(topicId);
       if (!entry) {
         entry = {
           id: topicId,
-          topic_name: row.topic || `Topic ${topicId}`,
+          topic_name: topicId ? (row.topic || `Topic ${topicId}`) : "Unassigned",
           question_count: 0,
           difficulty_distribution: { easy: 0, medium: 0, hard: 0 },
           exam_usage_count: 0,
@@ -954,7 +955,9 @@ export async function handleAdminTopicQuestions(request: Request, topicId: numbe
     const sortOrder = (params.get("sort_order") || "desc").toLowerCase() === "asc" ? "asc" : "desc";
     const state = await getSnapshotForRequest(backendUrl, authHeader);
 
-    let rows = (state.snapshot?.rows || []).filter((row) => Number(row.topic_id) === topicId);
+    let rows = (state.snapshot?.rows || []).filter((row) =>
+      topicId === 0 ? !row.topic_id : Number(row.topic_id) === topicId
+    );
     if (difficulty && difficulty !== "all") {
       rows = rows.filter((row) => (row.difficulty || "").toLowerCase() === difficulty);
     }
