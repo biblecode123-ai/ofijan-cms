@@ -332,6 +332,31 @@ export const encoderSidebarConfig: SidebarConfig = [
   },
 ];
 
+// Student Sidebar Configuration
+export const studentSidebarConfig: SidebarConfig = [
+  {
+    groups: [
+      {
+        title: "Overview",
+        items: [
+          { title: "Dashboard", href: "/student/dashboard", icon: LayoutDashboard },
+          { title: "My Performance", href: "/student/performance", icon: BarChart },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Subscription",
+        items: [
+          { title: "Plans & Payment", href: "/student/subscription", icon: Crown },
+        ],
+      },
+    ],
+  },
+];
+
 // Teacher Sidebar Configuration - With nested sub-menus
 export const teacherSidebarConfig: SidebarConfig = [
   {

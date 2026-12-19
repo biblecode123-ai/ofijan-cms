@@ -119,12 +119,23 @@ export default function TeacherExamQuestionsViewPage() {
             let analyticsData: any = null;
             
             try {
-                // Primary approach - try teacher-specific endpoint first
+                // Primary approach - the exam endpoint returns the exam with its questions
                 console.log("[Debug] Fetching questions for exam:", examId);
-                const examResult = await fetchApi<any>(`/teacher/exams/${examId}/questions`);
-                console.log("[Debug] Result from /teacher/exams/questions:", examResult);
-                
-                examData = { status: "fulfilled", value: examResult };
+                const examResult = await fetchApi<any>(`/exams/${examId}/questions`);
+                console.log("[Debug] Result from /exams/:id/questions:", examResult);
+                const rawQuestions = examResult?.exam_questions || examResult?.questions || [];
+                examData = {
+                    status: "fulfilled",
+                    value: {
+                        ...examResult,
+                        exam_questions: rawQuestions.map((q: any, index: number) => ({
+                            id: q.id,
+                            question_id: q.id,
+                            order_number: q.order_number ?? index + 1,
+                            question: q,
+                        })),
+                    },
+                };
             } catch (primaryError) {
                 console.error(`[Teacher Questions] Primary API failed:`, primaryError);
                 
@@ -217,9 +228,18 @@ export default function TeacherExamQuestionsViewPage() {
             setStructureLocked(res?.editable === false);
             setStructureLockReason(res?.lock_reason ?? null);
             setStructureDirty(false);
-        } catch (err) {
-            console.error("[Teacher Questions] Failed to load the exam structure:", err);
-            toast.error("Could not load the exam structure");
+        } catch (err: any) {
+            const message = String(err?.message || "");
+            if (err?.status === 423 || /locked|attempts/i.test(message)) {
+                setStructureLocked(true);
+                setStructureLockReason(
+                    message.replace(/^Server error \(\d+\):\s*/i, "") ||
+                        "This exam already has attempts - its content and structure are locked."
+                );
+            } else {
+                console.error("[Teacher Questions] Failed to load the exam structure:", err);
+                toast.error("Could not load the exam structure");
+            }
         } finally {
             setStructureLoading(false);
         }
@@ -437,10 +457,6 @@ export default function TeacherExamQuestionsViewPage() {
                     >
                         <LayoutGrid className="mr-2 h-4 w-4" />
                         Parts &amp; Sections
-                    </Button>
-                    <Button variant="outline" onClick={() => router.push(`/teacher/exams/${examId}/questions/upload`)}>
-                        <FileQuestion className="mr-2 h-4 w-4" />
-                        Upload Excel
                     </Button>
                     <Button variant="outline" onClick={handleOpenTopicSelector}>
                         <FolderOpen className="mr-2 h-4 w-4" />

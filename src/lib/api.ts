@@ -2769,8 +2769,12 @@ export const topicApi = {
     if (categoryId) params.append("category_id", categoryId.toString());
     return fetchApi<any>(`/topics/with-many-questions?${params.toString()}`);
   },
-  // NEW: Get topics with question count (CORE FEATURE)
-  getWithCount: () => fetchApi<any>("/topics-with-count"),
+  // Topics list. The backend has no /topics-with-count route, so use /topics
+  // and normalize the paginated payload to an array.
+  getWithCount: async () => {
+    const res: any = await fetchApi<any>("/topics?per_page=100");
+    return Array.isArray(res) ? res : (res?.data ?? []);
+  },
   // NEW: Get topic questions (public endpoint)
   getQuestionsPublic: (id: number) => fetchApi<any>(`/topics/${id}/questions`),
   // NEW: Create exam from topic
@@ -3277,7 +3281,11 @@ export const examApi = {
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
   search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
   getByCategory: (categoryId: number) => fetchApi<Exam[]>(`/exams/category/${categoryId}`),
-  getAvailable: () => fetchApi<Exam[]>("/exams/available"),
+  getAvailable: async () => {
+    const res: any = await fetchApi<any>("/exams/public?per_page=100");
+    const list = Array.isArray(res) ? res : (res?.exams ?? res?.data ?? []);
+    return list as Exam[];
+  },
   getDashboard: () => fetchApi<any>("/exams/dashboard"),
   getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
   getResults: (examId: number) => fetchApi<any>(`/exams/${examId}/results`),
@@ -4582,7 +4590,15 @@ export const studentApi = {
   getMyStats: () => fetchApi<any>("/student/stats"),
   
   // Exam History & Results
-  getMyExamHistory: () => fetchApi<any>("/student/exam-history"),
+  getMyExamHistory: async () => {
+    const res: any = await fetchApi<any>("/student/exam-attempts");
+    const list = Array.isArray(res) ? res : (res?.data ?? res?.attempts ?? []);
+    return (Array.isArray(list) ? list : []).map((item: any) => ({
+      ...item,
+      exam_title: item.exam_title || item.exam?.exam_title || `Exam ${item.exam_id ?? item.id}`,
+      score: item.score ?? item.total_score ?? 0,
+    }));
+  },
   getMyExamResults: (examId: number) => fetchApi<any>(`/student/exams/${examId}/results`),
 
   // Real Exam Performance

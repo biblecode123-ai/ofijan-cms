@@ -178,7 +178,7 @@ export default function StudentDashboardPage() {
             exam.category?.slug === "real-exam" || exam.category?.is_real_exam === true;
 
           if (!isRealExam) return false;
-          if (!exam.is_active) return false;
+          if (exam.is_active === false) return false;
           if (exam.active_from && new Date(exam.active_from) > now) return false;
           if (exam.active_until && new Date(exam.active_until) < now) return false;
           if (exam.user_attempted) return false;

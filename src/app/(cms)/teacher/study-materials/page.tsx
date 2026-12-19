@@ -13,13 +13,11 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { FileText, Bookmark, Book, Download, FileDown, Plus } from "lucide-react";
+import { FileText, Bookmark, Book, Download, FileDown } from "lucide-react";
 import { studyMaterialApi, type StudyMaterial } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { useRouter } from "next/navigation";
 
 export default function TeacherStudyMaterialsPage() {
-  const router = useRouter();
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -156,10 +154,6 @@ export default function TeacherStudyMaterialsPage() {
           <h1 className="text-2xl font-bold text-slate-900">Study Materials</h1>
           <p className="text-slate-500">Post study resources for your students.</p>
         </div>
-        <Button onClick={() => router.push("/teacher/study-materials/upload")}>
-          <Plus className="w-4 h-4 mr-2" />
-          Upload Material
-        </Button>
       </div>
 
       <AdminDataTable<StudyMaterial>
@@ -170,7 +164,6 @@ export default function TeacherStudyMaterialsPage() {
         error={error}
         onRetry={fetchInitialData}
         onSearch={handleSearch}
-        onEdit={(item: StudyMaterial) => router.push(`/teacher/study-materials/${item.id}/edit`)}
         onDelete={(item: StudyMaterial) => {
           setSelectedMaterial(item);
           setIsDeleteOpen(true);

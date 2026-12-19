@@ -55,6 +55,37 @@ const nextConfig = {
         destination: '/login',
         permanent: false,
       },
+      // Teacher pages that have no dedicated route yet.
+      {
+        source: '/teacher/exams/:id/results',
+        destination: '/teacher/results',
+        permanent: false,
+      },
+      {
+        source: '/teacher/exams/:id/results/:studentId',
+        destination: '/teacher/results',
+        permanent: false,
+      },
+      {
+        source: '/teacher/exams/:id/questions/upload',
+        destination: '/teacher/exams/:id/questions',
+        permanent: false,
+      },
+      {
+        source: '/teacher/study-materials/upload',
+        destination: '/teacher/study-materials',
+        permanent: false,
+      },
+      {
+        source: '/teacher/study-materials/:id/edit',
+        destination: '/teacher/study-materials',
+        permanent: false,
+      },
+      {
+        source: '/teacher/students/:id(\\d+)',
+        destination: '/teacher/students',
+        permanent: false,
+      },
     ];
   },
 

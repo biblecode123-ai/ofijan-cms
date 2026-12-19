@@ -49,7 +49,7 @@ export function RealExamPopup({ open, onOpenChange, onExamStart }: RealExamPopup
             exam.category?.slug === "real-exam" || exam.category?.is_real_exam === true;
 
           if (!isRealExam) return false;
-          if (!exam.is_active) return false;
+          if (exam.is_active === false) return false;
 
           // Check active window
           if (exam.active_from && new Date(exam.active_from) > now) return false;

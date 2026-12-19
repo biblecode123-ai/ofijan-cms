@@ -391,14 +391,6 @@ export default function TeacherStudentsPage() {
                                                         variant="ghost"
                                                         size="icon"
                                                         className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
-                                                        onClick={() => router.push(`/teacher/students/${student.id}`)}
-                                                    >
-                                                        <BarChart className="h-4 w-4" />
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
                                                     >
                                                         <Mail className="h-4 w-4" />
                                                     </Button>
