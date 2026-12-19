@@ -594,6 +594,30 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // hasPermission) use non-prefixed keys for historical reasons.
   const normalizedPath = normalizeProxyPath(fullPath);
 
+  // The LIVE feature was removed because the backend has no live routes.
+  // Old cached browser bundles may still call these paths; answer with an
+  // empty success instead of a 404/405 so their console stays clean.
+  const livePath = normalizedPath.replace(/^\/+/, "");
+  if (
+    livePath === "admin/live" ||
+    livePath.startsWith("admin/live/") ||
+    livePath === "admin/standalone-quizzes" ||
+    livePath.startsWith("admin/standalone-quizzes/") ||
+    livePath === "standalone-quiz/live" ||
+    livePath.startsWith("standalone-quiz/live/")
+  ) {
+    return NextResponse.json(
+      request.method === "GET"
+        ? {
+            success: true,
+            data: [],
+            meta: { pagination: { current_page: 1, per_page: 0, total: 0, total_pages: 0 } },
+          }
+        : { success: true, message: "LIVE sessions are not available.", data: null },
+      { status: 200 }
+    );
+  }
+
   // Check if this is a public route (check both raw and normalized path)
   const isPublicRoute = PUBLIC_ROUTES.some(route =>
     fullPath === route || fullPath.startsWith(route + '/') ||
@@ -1901,6 +1925,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       return NextResponse.json(sanitizedData, {
         status: response.status,
         headers: responseHeaders,
+      });
+    } else if (response.ok && responseContentType && !responseContentType.includes("text/html")) {
+      // Binary downloads (PDF, images, files) must pass through untouched.
+      const binaryHeaders = new Headers();
+      binaryHeaders.set("Content-Type", responseContentType);
+      const disposition = response.headers.get("content-disposition");
+      if (disposition) binaryHeaders.set("Content-Disposition", disposition);
+      binaryHeaders.set("X-Content-Type-Options", "nosniff");
+      return new NextResponse(response.body as any, {
+        status: response.status,
+        headers: binaryHeaders,
       });
     } else {
       // Non-JSON response — e.g. a 502 Bad Gateway HTML page from Nginx/Cloudflare,

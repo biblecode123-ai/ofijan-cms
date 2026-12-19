@@ -458,7 +458,7 @@ export default function StudentSubscriptionPage() {
                 </p>
                 <Button
                   className="bg-[#594fb6] hover:bg-[#4a41a0] text-white font-bold rounded-xl"
-                  onClick={() => router.push("/student/simple-dashboard")}
+                  onClick={() => router.push("/student/dashboard")}
                 >
                   Back to Dashboard
                 </Button>

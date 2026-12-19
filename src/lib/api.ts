@@ -970,18 +970,6 @@ export const authApi = {
     });
   },
 
-  verifyEmail: async (verificationToken: string) => {
-    return fetchApi<any>('/verify-email', {
-      method: "POST",
-      body: JSON.stringify({ token: verificationToken }),
-    });
-  },
-
-  resendVerification: async () => {
-    return fetchApi<any>('/resend-verification', {
-      method: "POST",
-    });
-  },
 };
 
 // Types for API responses

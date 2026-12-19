@@ -48,7 +48,7 @@ export default function RegisterPage() {
                 role: "student",
             });
 
-            toast.success("Registration successful! Please check your email to verify your account.");
+            toast.success("Registration successful! You can now sign in.");
             
             // Redirect to verification pending page or login
             router.push("/login?registered=true");
