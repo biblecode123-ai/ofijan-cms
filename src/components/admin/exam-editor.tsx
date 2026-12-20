@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { fromAddisInputValue, toAddisInputValue } from "@/lib/addis-time";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, examStructureApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError, fetchApi } from "@/lib/api";
+import { categoryApi, examApi, topicApi, adminApi, teacherApi, encoderApi, examStructureApi, ExamCategory, collegeApi, departmentApi, College, Department, ApiError, fetchApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,7 +27,6 @@ import {
   GraduationCap,
   Building2,
   Calendar,
-  Sparkles,
   Zap,
   Info,
   CheckCircle2,
@@ -80,9 +78,6 @@ interface ExamFormData {
   is_active?: boolean;
   is_premium?: boolean;
   allowed_modes?: string[];
-  active_from?: string | null;
-  active_until?: string | null;
-  league_id?: number | null;
   // Real Exam settings
   watermark_enabled?: boolean;
   watermark_text?: string;
@@ -181,9 +176,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     // Explicit per-exam allowed attempt modes. Empty array = backend falls
     // back to the category-derived defaults (legacy behavior).
     allowed_modes: initialData?.allowed_modes || [],
-    active_from: initialData?.active_from || null,
-    active_until: initialData?.active_until || null,
-    league_id: initialData?.league_id || null,
   });
 
   const [examModes, setExamModes] = useState<ExamMode[]>([]);
@@ -199,16 +191,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
 
-  // Quiz question picker (individual questions, not topics)
-  const [quizQuestionDialogOpen, setQuizQuestionDialogOpen] = useState(false);
-  const [quizAvailableQuestions, setQuizAvailableQuestions] = useState<any[]>([]);
-  const [quizLoadingQuestions, setQuizLoadingQuestions] = useState(false);
-  const [quizQuestionSearch, setQuizQuestionSearch] = useState("");
-  const [quizPickedQuestions, setQuizPickedQuestions] = useState<any[]>([]);
-  const [quizQuestionPage, setQuizQuestionPage] = useState(1);
-  const [quizQuestionTotalPages, setQuizQuestionTotalPages] = useState(1);
-  const [quizQuestionTotal, setQuizQuestionTotal] = useState(0);
-
   // Exam structure (general instructions, parts/sections, shared material and
   // the question associations) — teacher exams only.
   const [structure, setStructure] = useState<ExamStructure>(createEmptyStructure());
@@ -217,26 +199,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const [structureLocked, setStructureLocked] = useState(false);
   const [structureLockReason, setStructureLockReason] = useState<string | null>(null);
 
-  // Leagues for Quiz availability (only fetched when a Quiz category is picked)
-  const [leagues, setLeagues] = useState<League[]>([]);
-  const [loadingLeagues, setLoadingLeagues] = useState(false);
-  useEffect(() => {
-    if (!isQuizCategory(formData.category_id)) return;
-    let cancelled = false;
-    setLoadingLeagues(true);
-    adminLeagueApi
-      .getLeagues()
-      .then((res: any) => {
-        if (cancelled) return;
-        const list = Array.isArray(res) ? res : ((res?.data ?? res?.leagues ?? []) as League[]);
-        setLeagues(list);
-      })
-      .catch((err) => console.error("[ExamEditor] Failed to load leagues:", err))
-      .finally(() => !cancelled && setLoadingLeagues(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [formData.category_id]);
 
   // Fetch categories
   useEffect(() => {
@@ -478,26 +440,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     });
   };
 
-  // A category is a Quiz when its slug is 'quiz' (or its name contains 'quiz').
-  const isQuizCategory = (categoryId: number) => {
-    const cat = categories.find((c: ExamCategory) => c.id === categoryId);
-    if (!cat) return false;
-    const name = cat.name || cat.category_name || "";
-    const slug = (cat as any).slug || "";
-    return slug.toLowerCase() === "quiz" || name.toLowerCase().includes("quiz");
-  };
-
-  // Convert datetime-local input to backend ISO-8601 (or null when cleared).
-  const toIsoOrNull = (value: string) => {
-    if (!value) return null;
-    const d = new Date(value);
-    return isNaN(d.getTime()) ? null : d.toISOString();
-  };
-
-  // Quiz windows are typed and shown in Addis Ababa time, whatever zone the
-  // admin's computer uses (see lib/addis-time).
-  const toLocalInputValue = toAddisInputValue;
-
   const [academicYearDate, setAcademicYearDate] = useState<string>(() => {
     const ay = initialData?.academic_year;
     if (ay && typeof ay === "string") {
@@ -541,38 +483,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const handleOpenTopicDialog = () => {
     setIsTopicDialogOpen(true);
     fetchTopics();
-  };
-
-  const loadQuizQuestions = async (page: number) => {
-    setQuizLoadingQuestions(true);
-    try {
-      const res = await questionApi.getWithOptions(page, 10);
-      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-      setQuizAvailableQuestions(list);
-      const pag = res?.meta?.pagination;
-      setQuizQuestionPage(pag?.current_page ?? page);
-      setQuizQuestionTotalPages(pag?.total_pages ?? 1);
-      setQuizQuestionTotal(pag?.total ?? list.length);
-    } catch {
-      setQuizAvailableQuestions([]);
-    } finally {
-      setQuizLoadingQuestions(false);
-    }
-  };
-
-  const handleOpenQuizQuestionDialog = () => {
-    setQuizQuestionDialogOpen(true);
-    setQuizQuestionSearch("");
-    setQuizQuestionPage(1);
-    loadQuizQuestions(1);
-  };
-
-  const toggleQuizPickedQuestion = (q: any) => {
-    setQuizPickedQuestions((prev) => {
-      const exists = prev.some((p) => (p.id ?? p.question_id) === (q.id ?? q.question_id));
-      if (exists) return prev.filter((p) => (p.id ?? p.question_id) !== (q.id ?? q.question_id));
-      return [...prev, q];
-    });
   };
 
   const handleSelectTopic = async (topic: any) => {
@@ -649,7 +559,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       };
     }
 
-    // Category mode rules (quiz = gaming only, real exam = real exam mode only)
+    // Category mode rules (real exam = real exam mode only)
     if (status === 422 && fields?.includes("allowed_modes")) {
       return { title: "Invalid mode for this category", message: err.message, fields };
     }
@@ -687,7 +597,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     try {
       setLoading(true);
       const seenQuestionKeys = new Set<string>();
-      const combinedQuestions = [...topicQuestions, ...quizPickedQuestions].filter((q: any) => {
+      const combinedQuestions = [...topicQuestions].filter((q: any) => {
         const id = q.id ?? q.question_id;
         const key = id != null
           ? `id:${id}`
@@ -720,11 +630,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         is_active: formData.is_active,
         is_premium: formData.is_premium,
         allowed_modes: formData.allowed_modes && formData.allowed_modes.length > 0 ? formData.allowed_modes : undefined,
-        // Quiz-category availability window + league competition (nulls for
-        // non-quiz categories; the backend enforces the rules).
-        active_from: isQuizCategory(formData.category_id) ? toIsoOrNull((formData.active_from as any) || "") : null,
-        active_until: isQuizCategory(formData.category_id) ? toIsoOrNull((formData.active_until as any) || "") : null,
-        league_id: isQuizCategory(formData.category_id) ? (formData.league_id || null) : null,
         questions,
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
@@ -776,7 +681,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       const targetExamId = isEditing ? initialData?.id : createdId;
 
       // The admin/encoder exam endpoints ignore `questions`, so the bank
-      // questions picked in "Quiz Questions" / by topic are attached here
+      // questions picked by topic are attached here
       // (already-attached ones are skipped by the backend).
       const pickedQuestionIds = combinedQuestions
         .map((q: any) => Number(q.id ?? q.question_id))
@@ -857,9 +762,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 <span className="text-[#6E6D78]">{isEditing ? "Edit" : "Create"}</span>
               </div>
               <h1 className="mt-1 font-display text-[28px] font-semibold leading-tight tracking-[-0.025em] text-[#1B1A22]">
-                {isQuizCategory(formData.category_id)
-                  ? (isEditing ? "Edit quiz" : "Create new quiz")
-                  : (isEditing ? "Edit exam" : "Create new exam")}
+                {isEditing ? "Edit exam" : "Create new exam"}
               </h1>
               <p className="mt-1.5 text-sm text-[#6E6D78]">
                 {isEditing ? "Update the exam configuration below." : "Set up a new exam with all the required details."}
@@ -1663,142 +1566,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               </Card>
             )}
 
-            {/* Quiz Questions — select the questions that make up this quiz.
-                Only rendered when the selected category is a Quiz. Questions come
-                from a chosen topic (or can be added after creation). */}
-            {isQuizCategory(formData.category_id) && (
-              <Card className="border border-purple-200 shadow-sm overflow-hidden">
-                <CardHeader className="bg-purple-50 border-b border-purple-100 py-5 px-6">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-purple-100 text-purple-600">
-                      <FileText className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Quiz Questions</CardTitle>
-                      <CardDescription className="text-sm text-[#6E6D78]">
-                        Pick a topic to pre-fill the quiz with its questions, or add them later.
-                      </CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-6 space-y-4">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="text-sm text-slate-600">
-                      {topicQuestions.length + quizPickedQuestions.length > 0
-                        ? `${topicQuestions.length + quizPickedQuestions.length} question${topicQuestions.length + quizPickedQuestions.length === 1 ? "" : "s"} selected`
-                        : "No questions selected yet"}
-                    </span>
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleOpenTopicDialog}
-                        disabled={loadingTopics}
-                        className="rounded-xl border-purple-200 text-purple-600 hover:bg-purple-50"
-                      >
-                        {loadingTopics ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <BookOpen className="h-4 w-4 mr-2" />}
-                        Pick from Topic
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleOpenQuizQuestionDialog}
-                        className="rounded-xl border-purple-200 text-purple-600 hover:bg-purple-50"
-                      >
-                        <FileText className="h-4 w-4 mr-2" />
-                        Pick Questions
-                      </Button>
-                    </div>
-                  </div>
-                  {topicQuestions.length > 0 && (
-                    <ul className="text-xs text-slate-500 space-y-1 max-h-40 overflow-y-auto">
-                      {topicQuestions.slice(0, 8).map((q: any, i: number) => (
-                        <li key={q.id ?? i} className="truncate">
-                          {i + 1}. {q.question_text || "(no text)"}
-                        </li>
-                      ))}
-                      {topicQuestions.length > 8 && (
-                        <li className="text-slate-400">…and {topicQuestions.length - 8} more</li>
-                      )}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Quiz Configuration — availability window + league competition.
-                Only rendered when the selected category is a Quiz (slug/name),
-                matching the backend's server-side rules. */}
-            {isQuizCategory(formData.category_id) && (
-              <Card className="border border-purple-200 shadow-sm overflow-hidden">
-                <CardHeader className="bg-purple-50 border-b border-purple-100 py-5 px-6">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-purple-100 text-purple-600">
-                      <Gamepad2 className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <CardTitle className="font-display text-lg font-semibold text-[#1B1A22]">Quiz Configuration</CardTitle>
-                      <CardDescription className="text-sm text-[#6E6D78]">
-                        Gaming Mode only · 1 attempt · no retry (enforced by the backend)
-                      </CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-6 space-y-5">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="space-y-2">
-                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-purple-500" />
-                        Available From (Addis Ababa time)
-                      </Label>
-                      <Input
-                        type="datetime-local"
-                        value={toLocalInputValue(formData.active_from as any)}
-                        onChange={(e) => handleInputChange("active_from", fromAddisInputValue(e.target.value))}
-                        className="h-11 border-slate-200 focus:border-purple-400"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-purple-500" />
-                        Available Until (Addis Ababa time)
-                      </Label>
-                      <Input
-                        type="datetime-local"
-                        value={toLocalInputValue(formData.active_until as any)}
-                        onChange={(e) => handleInputChange("active_until", fromAddisInputValue(e.target.value))}
-                        className="h-11 border-slate-200 focus:border-purple-400"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-purple-500" />
-                      League Competition
-                    </Label>
-                    <Select
-                      value={formData.league_id ? String(formData.league_id) : "none"}
-                      onValueChange={(val) => handleInputChange("league_id", val === "none" ? null : Number(val))}
-                    >
-                      <SelectTrigger className="h-11 border-slate-200 focus:border-purple-400">
-                        <SelectValue placeholder={loadingLeagues ? "Loading leagues..." : "Select a league (optional)"} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No league</SelectItem>
-                        {leagues.map((league) => (
-                          <SelectItem key={league.id} value={String(league.id)}>
-                            {league.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-slate-400">
-                      The quiz competes in this league&apos;s existing leaderboard and XP system.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
           </div>
         </form>
       </div>
@@ -1882,103 +1649,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         </DialogContent>
       </Dialog>
 
-      {/* Quiz Question Picker Dialog */}
-      <Dialog open={quizQuestionDialogOpen} onOpenChange={setQuizQuestionDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto rounded-3xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl">
-              <FileText className="h-5 w-5 text-purple-500" />
-              Pick Quiz Questions
-            </DialogTitle>
-            <DialogDescription>
-              Select individual questions to include in this quiz.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Search questions..."
-                value={quizQuestionSearch}
-                onChange={(e) => setQuizQuestionSearch(e.target.value)}
-                className="pl-10 rounded-xl h-12"
-              />
-            </div>
-            <div className="space-y-2 max-h-[400px] overflow-y-auto">
-              {quizLoadingQuestions ? (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-purple-500" />
-                  <span className="ml-2 text-slate-500">Loading questions...</span>
-                </div>
-              ) : quizAvailableQuestions.length === 0 ? (
-                <div className="text-center py-8 text-slate-500">
-                  <FileText className="h-12 w-12 mx-auto mb-2 text-slate-300" />
-                  <p>No questions found.</p>
-                </div>
-              ) : (
-                quizAvailableQuestions
-                  .filter((q) =>
-                    quizQuestionSearch
-                      ? (q.question_text || "").toLowerCase().includes(quizQuestionSearch.toLowerCase())
-                      : true
-                  )
-                  .map((q) => {
-                    const picked = quizPickedQuestions.some(
-                      (p) => (p.id ?? p.question_id) === (q.id ?? q.question_id)
-                    );
-                    return (
-                      <div
-                        key={q.id ?? q.question_id}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer ${picked ? "border-purple-400 bg-purple-50" : "border-slate-200 hover:border-purple-300"}`}
-                        onClick={() => toggleQuizPickedQuestion(q)}
-                      >
-                        <div className="flex items-start gap-3">
-                          <input type="checkbox" checked={picked} readOnly className="mt-1" />
-                          <div className="flex-1">
-                            <p className="text-sm text-slate-900 line-clamp-2">{q.question_text}</p>
-                            <p className="text-xs text-slate-400 mt-1">{q.options?.length || 0} options</p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-              )}
-            </div>
-            <div className="flex items-center justify-between pt-2">
-              <p className="text-xs text-slate-500">
-                Page {quizQuestionPage} of {quizQuestionTotalPages} ({quizQuestionTotal} total) — {quizPickedQuestions.length} selected
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="rounded-xl"
-                  disabled={quizQuestionPage <= 1 || quizLoadingQuestions}
-                  onClick={() => loadQuizQuestions(quizQuestionPage - 1)}
-                >
-                  Prev
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="rounded-xl"
-                  disabled={quizQuestionPage >= quizQuestionTotalPages || quizLoadingQuestions}
-                  onClick={() => loadQuizQuestions(quizQuestionPage + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setQuizQuestionDialogOpen(false)} className="rounded-xl">
-              Done
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

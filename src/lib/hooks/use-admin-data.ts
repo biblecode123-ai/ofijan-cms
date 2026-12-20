@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi, examAttemptApi, dailyQuizApi } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi, examAttemptApi } from "@/lib/api";
+import { standaloneQuizApi } from "@/lib/standalone-quiz-api";
 import { fetcher } from "../fetcher";
 
 const STALE_TIME = 2 * 60 * 1000;
@@ -362,7 +363,8 @@ export function useDashboardAnalytics() {
         adminApi.getStats(),
         questionApi.getAll(),
         examAttemptApi.getAll(),
-        dailyQuizApi.getAll(),
+        // Quizzes are standalone quizzes; attempts_count feeds the participation chart.
+        standaloneQuizApi.list({ page: 1 }),
         userActivityLogApi.getRecent(10),
         examAttemptApi.getByDayOfWeek(),
         userApi.getStats(),
@@ -381,9 +383,8 @@ export function useDashboardAnalytics() {
         : Array.isArray((rawAttempts as any)?.data)
           ? (rawAttempts as any).data
           : [];
-      const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value)
-        ? quizzesRes.value
-        : [];
+      const quizPage = quizzesRes.status === "fulfilled" ? quizzesRes.value : null;
+      const quizzes = quizPage?.data ?? [];
       const activityLogs = Array.isArray(activityRes.status === "fulfilled" ? activityRes.value : null)
         ? (activityRes.status === "fulfilled" ? activityRes.value : [])
         : [];
@@ -399,7 +400,7 @@ export function useDashboardAnalytics() {
       const totalUsers = Number((dashboard as any)?.total_users) || 0;
       const totalQuestions = Number((dashboard as any)?.total_questions) || questions.length || 0;
       const activeExams = Number((dashboard as any)?.total_exams) || 0;
-      const totalQuizzes = Number((dashboard as any)?.total_quizzes) || quizzes.length || 0;
+      const totalQuizzes = quizPage?.total ?? quizzes.length;
 
       const now = new Date();
       const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);

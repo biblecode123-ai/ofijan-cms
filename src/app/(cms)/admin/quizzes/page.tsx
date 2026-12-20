@@ -43,7 +43,6 @@ import { TableEditor } from "@/components/standalone-quiz/TableEditor";
 import { OptionImageButton } from "@/components/standalone-quiz/OptionImageButton";
 import { QuestionBankDialog } from "@/components/standalone-quiz/QuestionBankDialog";
 import { QuizPreviewDialog } from "@/components/standalone-quiz/QuizPreviewDialog";
-import { ExamQuizzesSection } from "@/components/quizzes/ExamQuizzesSection";
 import {
   changeQuestionType,
   draftKey,
@@ -474,7 +473,6 @@ export default function QuizzesPage() {
         </div>
       )}
 
-      <ExamQuizzesSection />
 
       <ReportDialog quiz={reportFor} onClose={() => setReportFor(null)} />
 

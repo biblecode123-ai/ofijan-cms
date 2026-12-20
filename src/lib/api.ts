@@ -3127,8 +3127,6 @@ export interface Exam {
   has_password?: boolean;
   password?: string; // Only for admin/creation
   is_active: boolean;
-  is_daily_quiz?: boolean;
-  quiz_date?: string;
   topic_id?: number;
   total_time: number;
   is_premium?: boolean;
@@ -3137,11 +3135,9 @@ export interface Exam {
   user_attempted?: boolean;
   passing_percentage?: number;
   points_per_question?: number;
-  /** League attached to quiz-category exams (backend exams.league_id, nullable). */
-  league_id?: number | null;
-  /** Availability window start (quiz-category exams); null = always available. */
+  /** Availability window start (real exams); null = always available. */
   active_from?: string | null;
-  /** Availability window end (quiz-category exams); null = always available. */
+  /** Availability window end (real exams); null = always available. */
   active_until?: string | null;
   created_at: string;
   exam_questions?: ExamQuestionReference[];
@@ -3290,8 +3286,6 @@ export const examApi = {
   getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
   getResults: (examId: number) => fetchApi<any>(`/exams/${examId}/results`),
 
-  // ============ DAILY QUIZ EXAMS ============
-  getDailyQuizzes: () => fetchApi<Exam[]>("/exams/daily-quizzes"),
   sendTelegram: (id: number, userIds?: Array<string | number>) => fetchApi<any>(`/exams/${id}/send-telegram`, {
     method: "POST",
     body: JSON.stringify({ user_ids: userIds })
@@ -3544,98 +3538,6 @@ export const examAttemptApi = {
   getStudentPerformance: (studentId: number) => fetchApi<any>(`/exam-attempts/performance/${studentId}`),
   getByDayOfWeek: () => fetchApi<{ day: string; attempts: number }[]>("/exam-attempts/by-day-of-week"),
   getEvents: (id: number) => fetchApi<{ data: any[]; meta: any }>(`/exam-attempts/${id}/events`),
-};
-
-// ============ DAILY QUIZZES ============
-
-export interface DailyQuiz {
-  id: number;
-  title: string;
-  category_id: number;
-  topic_id?: number;
-  scheduled_date?: string;
-  quiz_date?: string;
-  number_of_questions?: number;
-  total_time?: number;
-  is_published: boolean;
-  source_type?: 'exam' | 'topic' | 'new_question' | 'manual';
-  source_id?: number;
-  created_by?: number;
-  created_at: string;
-  daily_quiz_questions?: Array<{
-    id: number;
-    question_id: number;
-    question?: {
-      id: number;
-      question_text: string;
-      question_type: string;
-    }
-  }>;
-}
-
-export interface DailyQuizCreatePayload {
-  title: string;
-  category_id: number;
-  quiz_date?: string;
-  number_of_questions?: number;
-  total_time?: number;
-  source_type?: 'exam' | 'topic' | 'new_question' | 'manual';
-  source_id?: number;
-  question_ids?: number[];
-  is_manual?: boolean;
-}
-
-export const dailyQuizApi = {
-  getAll: () => fetchApi<DailyQuiz[]>("/daily-quizzes"),
-  getById: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}`),
-  create: (data: DailyQuizCreatePayload) =>
-    fetchApi<DailyQuiz>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<DailyQuiz>) =>
-    fetchApi<DailyQuiz>(`/daily-quizzes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/daily-quizzes/${id}`, { method: "DELETE" }),
-  getToday: () => fetchApi<DailyQuiz[]>("/daily-quizzes/today"),
-  getByDateRange: (start: string, end: string) =>
-    fetchApi<DailyQuiz[]>(`/daily-quizzes/by-date-range?start=${start}&end=${end}`),
-  getByCategory: (categoryId: number) => fetchApi<DailyQuiz[]>(`/daily-quizzes/category/${categoryId}`),
-  getByTopic: (topicId: number) => fetchApi<DailyQuiz[]>(`/daily-quizzes/topic/${topicId}`),
-  getStatistics: () => fetchApi<any>("/daily-quizzes/statistics"),
-  createFromExam: (examId: number) =>
-    fetchApi<DailyQuiz>("/daily-quizzes/from-exam", { method: "POST", body: JSON.stringify({ exam_id: examId }) }),
-  createFromTopic: (topicId: number) =>
-    fetchApi<DailyQuiz>("/daily-quizzes/from-topic", { method: "POST", body: JSON.stringify({ topic_id: topicId }) }),
-  publish: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}/publish`, { method: "POST" }),
-  sendTelegram: (id: number, userIds?: Array<string | number>) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, {
-    method: "POST",
-    body: JSON.stringify({ user_ids: userIds })
-  }),
-  getAvailableQuestions: (quizId: number) => fetchApi<any>(`/daily-quizzes/${quizId}/available-questions`),
-  createQuestions: (quizId: number, data: any) =>
-    fetchApi<any>(`/daily-quizzes/${quizId}/create-questions`, { method: "POST", body: JSON.stringify(data) }),
-  addQuestions: (quizId: number, questionIds: number[]) =>
-    fetchApi<any>(`/daily-quizzes/${quizId}/add-questions`, { method: "POST", body: JSON.stringify({ question_ids: questionIds }) }),
-  submitQuiz: (quizId: number, answers: any[]) =>
-    fetchApi<any>(`/daily-quizzes/${quizId}/submit`, { method: "POST", body: JSON.stringify({ answers }) }),
-  getLeaderboard: (quizId: number) => fetchApi<any>(`/daily-quizzes/${quizId}/leaderboard`),
-};
-
-// ============ DAILY QUIZ QUESTIONS ============
-
-export interface DailyQuizQuestion {
-  id: number;
-  daily_quiz_id: number;
-  question_id: number;
-  order: number;
-}
-
-export const dailyQuizQuestionApi = {
-  getAll: () => fetchApi<DailyQuizQuestion[]>("/daily-quiz-questions"),
-  getById: (id: number) => fetchApi<DailyQuizQuestion>(`/daily-quiz-questions/${id}`),
-  create: (data: Partial<DailyQuizQuestion>) =>
-    fetchApi<DailyQuizQuestion>("/daily-quiz-questions", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<DailyQuizQuestion>) =>
-    fetchApi<DailyQuizQuestion>(`/daily-quiz-questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/daily-quiz-questions/${id}`, { method: "DELETE" }),
-  getByQuiz: (quizId: number) => fetchApi<DailyQuizQuestion[]>(`/daily-quiz-questions/quiz/${quizId}`),
 };
 
 // ============ TELEGRAM CAMPAIGNS ============
@@ -3964,8 +3866,6 @@ export const contentApi = {
   getQuestionOptions: () => fetchApi<any[]>("/content/question-options"),
   getExams: () => fetchApi<any[]>("/content/exams"),
   getExamQuestions: () => fetchApi<any[]>("/content/exam-questions"),
-  getDailyQuizzes: () => fetchApi<any[]>("/content/daily-quizzes"),
-  getDailyQuizQuestions: () => fetchApi<any[]>("/content/daily-quiz-questions"),
 };
 
 // ============ EXAM MODES ============
@@ -4034,7 +3934,6 @@ export const adminApi = {
   getUserStats: () => fetchApi<UserStats>("/users"),
   getTopicStats: () => fetchApi<TopicStats>("/topics/statistics"),
   getCategoryStats: () => fetchApi<CategoryStats>("/exam-categories/statistics"),
-  getQuizStats: () => fetchApi<any>("/daily-quizzes/statistics"),
   getActivityLogs: (limit?: number) => fetchApi<any>(`/user-activity-logs/recent${limit ? `?limit=${limit}` : ""}`),
   getCategories: () => fetchApi<any>("/exam-categories"),
   getCategoriesWithStats: () => fetchApi<any>("/exam-categories/statistics"),
@@ -4249,10 +4148,8 @@ export const encoderApi = {
   getDashboard: () => fetchApi<any>("/encoder/dashboard"),
   getMyQuestions: () => fetchApi<any>("/content/questions"),
   getMyExams: () => fetchApi<any>("/content/exams"),
-  getMyQuizzes: () => fetchApi<any>("/content/daily-quizzes"),
   getPendingQuestions: () => fetchApi<any>("/questions/pending"),
   getExamAttempts: () => fetchApi<any>("/exam-attempts"),
-  getQuizStats: () => fetchApi<any>("/daily-quizzes/statistics"),
 
   // Encoder can create/update/delete
   createQuestion: (data: any) => fetchApi<any>("/content/questions", { method: "POST", body: JSON.stringify(data) }),
@@ -4267,9 +4164,6 @@ export const encoderApi = {
   updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteExam: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
 
-  createQuiz: (data: any) => fetchApi<any>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
-  updateQuiz: (id: number, data: any) => fetchApi<any>(`/daily-quizzes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteQuiz: (id: number) => fetchApi<void>(`/daily-quizzes/${id}`, { method: "DELETE" }),
 };
 
 // ============ TEACHER DASHBOARD ============
@@ -5766,8 +5660,6 @@ export default {
   exam: examApi,
   examQuestion: examQuestionApi,
   examAttempt: examAttemptApi,
-  dailyQuiz: dailyQuizApi,
-  dailyQuizQuestion: dailyQuizQuestionApi,
   telegramCampaign: telegramCampaignApi,
   ad: adApi,
   passage: passageApi,

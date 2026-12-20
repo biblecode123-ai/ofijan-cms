@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { 
   FileQuestion, 
   FileText, 
-  ClipboardCheck, 
   BookOpen,
   Loader2 
 } from "lucide-react";
@@ -17,7 +16,6 @@ import {
 interface ContentStats {
   questions: number;
   exams: number;
-  quizzes: number;
   posts: number;
 }
 
@@ -25,7 +23,6 @@ export default function EncoderLibraryPage() {
   const [stats, setStats] = useState<ContentStats>({
     questions: 0,
     exams: 0,
-    quizzes: 0,
     posts: 0,
   });
   const [categories, setCategories] = useState<any[]>([]);
@@ -36,17 +33,15 @@ export default function EncoderLibraryPage() {
       try {
         setLoading(true);
         
-        const [questions, exams, quizzes, categoriesData] = await Promise.all([
+        const [questions, exams, categoriesData] = await Promise.all([
           contentApi.getQuestions(),
           contentApi.getExams(),
-          contentApi.getDailyQuizzes(),
           categoryApi.getAll().catch(() => []),
         ]);
 
         setStats({
           questions: (questions as any[])?.length || 0,
           exams: (exams as any[])?.length || 0,
-          quizzes: (quizzes as any[])?.length || 0,
           posts: 0, // Posts endpoint not available
         });
 
@@ -93,13 +88,6 @@ export default function EncoderLibraryPage() {
       icon: FileText,
       color: "bg-amber-500",
       description: "Created exams",
-    },
-    {
-      title: "Quizzes",
-      value: stats.quizzes,
-      icon: ClipboardCheck,
-      color: "bg-blue-500",
-      description: "Daily quizzes",
     },
   ];
 
@@ -163,12 +151,6 @@ export default function EncoderLibraryPage() {
               <Link href="/encoder/exams">
                 <FileText className="mr-2 h-4 w-4" />
                 View All Exams
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full justify-start" asChild>
-              <Link href="/encoder/quizzes">
-                <ClipboardCheck className="mr-2 h-4 w-4" />
-                View All Quizzes
               </Link>
             </Button>
           </CardContent>

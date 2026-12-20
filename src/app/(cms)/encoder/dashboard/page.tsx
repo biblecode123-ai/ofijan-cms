@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   FileQuestion,
   FileText,
-  ClipboardCheck,
   Plus,
   Clock,
   Loader2,
@@ -19,7 +18,6 @@ import { encoderApi } from "@/lib/api";
 interface MyContent {
   questions: any[];
   exams: any[];
-  quizzes: any[];
 }
 
 export default function EncoderDashboard() {
@@ -28,7 +26,6 @@ export default function EncoderDashboard() {
   const [content, setContent] = useState<MyContent>({
     questions: [],
     exams: [],
-    quizzes: [],
   });
 
   useEffect(() => {
@@ -37,10 +34,9 @@ export default function EncoderDashboard() {
         setLoading(true);
 
         // Fetch the encoder's own content from separate endpoints
-        const [questionsRes, examsRes, quizzesRes] = await Promise.allSettled([
+        const [questionsRes, examsRes] = await Promise.allSettled([
           encoderApi.getMyQuestions(),
           encoderApi.getMyExams(),
-          encoderApi.getMyQuizzes(),
         ]);
 
         // Extract data from responses
@@ -51,15 +47,11 @@ export default function EncoderDashboard() {
         const exams = examsRes.status === "fulfilled" 
           ? Array.isArray(examsRes.value) ? examsRes.value : (examsRes.value as any)?.data || []
           : [];
-        
-        const quizzes = quizzesRes.status === "fulfilled" 
-          ? Array.isArray(quizzesRes.value) ? quizzesRes.value : (quizzesRes.value as any)?.data || []
-          : [];
 
-        setContent({ questions, exams, quizzes });
+        setContent({ questions, exams });
       } catch (err) {
         console.error("Failed to fetch encoder content:", err);
-        setContent({ questions: [], exams: [], quizzes: [] });
+        setContent({ questions: [], exams: [] });
       } finally {
         setLoading(false);
       }
@@ -68,9 +60,7 @@ export default function EncoderDashboard() {
     fetchMyContent();
   }, []);
 
-  // Filter exams by type: daily_quiz is considered as quiz
-  const quizExams = content.exams.filter((e: any) => e.category?.slug === 'daily-quiz');
-  const regularExams = content.exams.filter((e: any) => e.category?.slug !== 'daily-quiz');
+  const regularExams = content.exams;
 
   // Calculate stats from encoder's own content
   const stats = [
@@ -87,12 +77,6 @@ export default function EncoderDashboard() {
       iconColor: "bg-orange-500",
     },
     {
-      title: "My Quizzes",
-      value: (content.quizzes.length + quizExams.length).toString(),
-      icon: ClipboardCheck,
-      iconColor: "bg-blue-500",
-    },
-    {
       title: "Pending Approval",
       value: content.questions.filter((q: any) => q.status === "pending").length.toString(),
       icon: Clock,
@@ -103,7 +87,6 @@ export default function EncoderDashboard() {
   const quickActions = [
     { label: "Create Question", icon: Plus, href: "/encoder/questions", iconColor: "text-purple-600", bgColor: "bg-purple-50" },
     { label: "Create Exam", icon: FileText, href: "/encoder/exams", iconColor: "text-orange-600", bgColor: "bg-orange-50" },
-    { label: "Generate Quiz", icon: ClipboardCheck, href: "/encoder/quizzes", iconColor: "text-blue-600", bgColor: "bg-blue-50" },
   ];
 
   const formatDate = (dateString?: string) => {
@@ -138,9 +121,6 @@ export default function EncoderDashboard() {
         return <Badge className="bg-purple-100 text-purple-700">Question</Badge>;
       case "exam":
         return <Badge className="bg-orange-100 text-orange-700">Exam</Badge>;
-      case "quiz":
-      case "daily-quiz":
-        return <Badge className="bg-blue-100 text-blue-700">Quiz</Badge>;
       default:
         return <Badge variant="outline" className="capitalize">{type}</Badge>;
     }
@@ -162,20 +142,6 @@ export default function EncoderDashboard() {
       status: e.status || e.is_active ? "active" : "pending",
       createdAt: e.created_at || e.createdAt,
     })),
-    ...quizExams.map((e: any) => ({
-      id: e.id,
-      title: e.exam_title || "Untitled Quiz",
-      type: "quiz",
-      status: e.status || e.is_active ? "active" : "pending",
-      createdAt: e.created_at || e.createdAt,
-    })),
-    ...content.quizzes.map((q: any) => ({
-      id: q.id,
-      title: q.title || "Untitled Quiz",
-      type: "quiz",
-      status: q.status || "active",
-      createdAt: q.created_at || q.createdAt,
-    })),
   ]
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
     .slice(0, 10);
@@ -191,7 +157,7 @@ export default function EncoderDashboard() {
     );
   }
 
-  const hasContent = content.questions.length > 0 || content.exams.length > 0 || content.quizzes.length > 0;
+  const hasContent = content.questions.length > 0 || content.exams.length > 0;
 
   return (
     <div className="space-y-8 p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
@@ -262,7 +228,7 @@ export default function EncoderDashboard() {
                 <Plus className="h-6 w-6 opacity-20" />
               </div>
               <p className="text-sm font-medium">You haven't created any content yet.</p>
-              <p className="text-xs">Start by creating questions, exams, or quizzes!</p>
+              <p className="text-xs">Start by creating questions or exams!</p>
             </div>
           ) : recentItems.length > 0 ? (
             <div className="overflow-x-auto">

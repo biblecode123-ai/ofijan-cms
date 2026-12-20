@@ -1,10 +1,9 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useRef } from "react";
-import { fromAddisInputValue, toAddisInputValue } from "@/lib/addis-time";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { examApi, categoryApi, examAttemptApi, departmentApi, quizEngineAdminApi, examModeApi, examImportApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, departmentApi, examModeApi, examImportApi, type Exam, type ExamCategory, type Department, type ExamMode } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
 import { QUESTION_COUNT_TAB_OPTIONS } from "@/components/charts/question-count-filter";
@@ -128,9 +127,6 @@ const [examStats, setExamStats] = useState<any>(null);
   const [togglingAudienceId, setTogglingAudienceId] = useState<number | null>(null);
   const [yearEditId, setYearEditId] = useState<number | null>(null);
 
-  // Quiz-section state: leagues for the picker. Backend enforces every rule —
-  // the CMS only edits honestly.
-  const [leagues, setLeagues] = useState<{ id: number; name: string }[]>([]);
   const [yearDraft, setYearDraft] = useState("");
   // Edit-dialog academic year (date picker that derives "YYYY/YYYY+1").
   const [editAcademicYearDate, setEditAcademicYearDate] = useState("");
@@ -208,10 +204,6 @@ const [examStats, setExamStats] = useState<any>(null);
   // Edit exam dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
-  // Whether the exam being edited is quiz-category (drives the quiz section).
-  const editingExamIsQuiz =
-    editingExam != null &&
-    (categories.find((c: ExamCategory) => c.id === editingExam.category_id)?.slug || "").toLowerCase() === "quiz";
   const [isUpdating, setIsUpdating] = useState(false);
   const [examModes, setExamModes] = useState<ExamMode[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -295,16 +287,6 @@ const [examStats, setExamStats] = useState<any>(null);
     () => academicYearFilterOptions(exams.map((e) => e.academic_year)),
     [exams]
   );
-
-  // Fetch leagues once for the edit dialog's quiz-section picker.
-  useEffect(() => {
-    quizEngineAdminApi.getLeagues()
-      .then((res: any) => {
-        const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
-        setLeagues(list.map((l: any) => ({ id: l.id, name: l.name })));
-      })
-      .catch(() => setLeagues([])); // dialog degrades to no-league picker
-  }, []);
 
   // Fetch departments and modes for edit dialog
   useEffect(() => {
@@ -833,17 +815,6 @@ const [examStats, setExamStats] = useState<any>(null);
 
     if (checkIsRealExam(editingExam.category_id) && !editingExam.password?.trim()) {
       toast.error("Password is required for Real Exam category.");
-      return;
-    }
-
-    // Quiz availability window must be chronological (the backend validates
-    // this too via after_or_equal — fail fast client-side for UX).
-    if (
-      editingExam.active_from &&
-      editingExam.active_until &&
-      new Date(editingExam.active_until).getTime() < new Date(editingExam.active_from).getTime()
-    ) {
-      toast.error("'Available Until' must be after 'Available From'.");
       return;
     }
 
@@ -1644,56 +1615,6 @@ const [examStats, setExamStats] = useState<any>(null);
                   }
                   return null;
                 })()}
-
-                {editingExamIsQuiz && (
-                  <>
-                    <div className="grid gap-2">
-                      <Label htmlFor="edit_league_id">League (Optional)</Label>
-                      <select
-                        id="edit_league_id"
-                        className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                        value={editingExam.league_id ?? ""}
-                        onChange={(e) =>
-                          setEditingExam({
-                            ...editingExam,
-                            league_id: e.target.value === "" ? null : Number(e.target.value),
-                          })
-                        }
-                      >
-                        <option value="">No league</option>
-                        {leagues.map((l) => (
-                          <option key={l.id} value={l.id}>{l.name}</option>
-                        ))}
-                      </select>
-                      <p className="text-xs text-slate-500">
-                        League points are earned only by active members of the attached league.
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="grid gap-2">
-                        <Label htmlFor="edit_active_from">Available From (Addis Ababa time)</Label>
-                        <Input
-                          id="edit_active_from"
-                          type="datetime-local"
-                          value={toAddisInputValue(editingExam.active_from)}
-                          onChange={(e) => setEditingExam({ ...editingExam, active_from: fromAddisInputValue(e.target.value) })}
-                        />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="edit_active_until">Available Until (Addis Ababa time)</Label>
-                        <Input
-                          id="edit_active_until"
-                          type="datetime-local"
-                          value={toAddisInputValue(editingExam.active_until)}
-                          onChange={(e) => setEditingExam({ ...editingExam, active_until: fromAddisInputValue(e.target.value) })}
-                        />
-                      </div>
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      Leave both empty for an always-available quiz. The backend rejects a window that ends before it starts.
-                    </p>
-                  </>
-                )}
 
 
                 <div className="grid gap-4">

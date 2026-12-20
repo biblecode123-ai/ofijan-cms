@@ -446,7 +446,6 @@ const PUBLIC_ROUTES = [
   '/exam-categories/distribution',
   '/exam-categories/statistics',
   '/exams',
-  '/exams/daily-quizzes',
   '/exams/public',
   '/login',
   '/staff-login',
