@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { 
   categoryApi, 
   examApi, 
-  userApi,
+  fetchAllPages,
   adminLeagueApi,
   adminResultsApi,
   type AdminResultsPage,
@@ -184,8 +184,17 @@ export default function AdminQuizzesPage() {
       setIsPreviewLoading(true);
       setIsPreviewDialogOpen(true);
       // Fetch exam with questions
-      const details = await examApi.getQuestions(quiz.id);
-      setPreviewQuiz(details as any);
+      const details: any = await examApi.getQuestions(quiz.id);
+      // GET /exams/{id}/questions returns a flat `questions[]`; the preview
+      // below renders `exam_questions[].question`, so map it across. The
+      // quiz's start time stands in for the old quiz_date field.
+      const flatQuestions: any[] = Array.isArray(details?.questions) ? details.questions : [];
+      setPreviewQuiz({
+        ...quiz,
+        ...details,
+        quiz_date: details?.quiz_date ?? details?.active_from ?? (quiz as any).active_from ?? null,
+        exam_questions: details?.exam_questions ?? flatQuestions.map((q: any) => ({ question: q })),
+      } as any);
     } catch (err) {
       toast.error((err as Error)?.message || "Failed to load quiz details");
       setIsPreviewDialogOpen(false);
@@ -224,18 +233,23 @@ export default function AdminQuizzesPage() {
     fetchPremiumUsers();
   };
 
+  // Students who linked Telegram. userApi.getAll() returns a paginated
+  // wrapper (not an array) and its `role` is the display name, so the old
+  // `users.filter(u => u.role === 'student')` threw and matched nothing.
+  const fetchTelegramStudents = async (): Promise<any[]> => {
+    const users = await fetchAllPages<any>("/users?role=student&has_telegram=true", 50, 0);
+    return users.filter((u: any) =>
+      (u.role_slug ?? String(u.role ?? "").toLowerCase()) === "student" && u.telegram_chat_id
+    );
+  };
+
   const fetchPremiumUsers = async () => {
     try {
       setIsUsersLoading(true);
-      const users = await userApi.getAll();
-      
-      const filtered = users.filter((u: any) => 
-        u.role === 'student' &&
-        u.telegram_chat_id 
-      );
+      const filtered = await fetchTelegramStudents();
       
       setAllUsers(filtered);
-      setSelectedUserIds(filtered.map((u: { id: number }) => u.id));
+      setSelectedUserIds(filtered.map((u: { id: number }) => String(u.id)));
     } catch (err) {
       console.error("Failed to fetch users:", err);
       toast.error((err as Error)?.message || "Failed to load recipient list");
@@ -256,12 +270,7 @@ export default function AdminQuizzesPage() {
   const handleSendToAllPremium = async (quiz: Exam) => {
     try {
       toast.loading("Sending to all premium users...", { id: "broadcast-all" });
-      const users = await userApi.getAll();
-      const premiumUsers = users.filter((u: any) =>
-        u.is_premium && 
-        u.role === 'student' &&
-        u.telegram_chat_id
-      );
+      const premiumUsers = (await fetchTelegramStudents()).filter((u: any) => u.is_premium);
       const userIds = premiumUsers.map((u: any) => String(u.id));
       
       if (userIds.length === 0) {
