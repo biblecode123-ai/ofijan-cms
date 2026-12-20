@@ -6679,6 +6679,8 @@ export interface StreakMilestone {
   id: number;
   required_days: number;
   reward_xp: number;
+  /** Streak freezes granted with the reward (0 = none). */
+  reward_freezes?: number;
   name: string;
   description?: string | null;
   is_active: boolean;
@@ -6690,6 +6692,7 @@ export interface StreakMilestone {
 export interface CreateStreakMilestonePayload {
   required_days: number;
   reward_xp: number;
+  reward_freezes?: number;
   name: string;
   description?: string;
   is_active?: boolean;
@@ -6704,6 +6707,27 @@ export const streakMilestoneApi = {
     fetchApi<StreakMilestone>(`/admin/streak-milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) =>
     fetchApi<void>(`/admin/streak-milestones/${id}`, { method: "DELETE" }),
+};
+
+// ============ QUIZ RULES (XP, bonuses, streak freezes, live board) ============
+// GET/PUT /admin/quiz-settings (backend QuizRules). Each rule comes with its
+// own label, help text and limits, so the page draws whatever the API sends.
+export interface QuizRule {
+  key: string;
+  value: number | string;
+  default: number | string;
+  type: "int" | "enum";
+  label: string;
+  help: string;
+  min?: number | null;
+  max?: number | null;
+  options?: string[] | null;
+}
+
+export const quizRulesApi = {
+  getAll: () => fetchApi<QuizRule[] | { data: QuizRule[] }>("/admin/quiz-settings"),
+  update: (values: Record<string, number | string>) =>
+    fetchApi<QuizRule[] | { data: QuizRule[] }>("/admin/quiz-settings", { method: "PUT", body: JSON.stringify(values) }),
 };
 
 

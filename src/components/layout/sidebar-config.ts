@@ -129,6 +129,10 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Quizzes",
         items: [
           { title: "Quizzes", href: "/admin/quizzes", icon: ClipboardCheck },
+          { title: "Standalone Quizzes", href: "/admin/standalone-quizzes", icon: Sparkles },
+          { title: "Leagues", href: "/admin/leagues", icon: Crown },
+          { title: "Streak Milestones", href: "/admin/streak-milestones", icon: Flame },
+          { title: "Quiz Rules (XP)", href: "/admin/quiz-rules", icon: Zap },
         ],
       },
     ],
