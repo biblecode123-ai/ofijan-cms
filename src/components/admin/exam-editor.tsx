@@ -765,13 +765,32 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         if (role === "teacher") res = await teacherApi.createExam(examData);
         else if (role === "encoder") res = await encoderApi.createExam(examData);
         else res = await examApi.create(examData);
-        toast.success(`Exam created successfully! ${questions.length > 0 ? `(${questions.length} questions added)` : ""}`);
+        // Teacher exams create their questions from `questions`; admin and
+        // encoder exams attach bank questions below and report that count.
+        toast.success(`Exam created successfully! ${role === "teacher" && questions.length > 0 ? `(${questions.length} questions added)` : ""}`);
       }
 
       // The teacher endpoints answer with { exam: {...} } — the admin ones
       // return the exam itself.
       const createdId = res?.exam?.id ?? res?.id;
       const targetExamId = isEditing ? initialData?.id : createdId;
+
+      // The admin/encoder exam endpoints ignore `questions`, so the bank
+      // questions picked in "Quiz Questions" / by topic are attached here
+      // (already-attached ones are skipped by the backend).
+      const pickedQuestionIds = combinedQuestions
+        .map((q: any) => Number(q.id ?? q.question_id))
+        .filter((id: number) => Number.isFinite(id) && id > 0);
+      if (targetExamId && (role === "admin" || role === "encoder") && pickedQuestionIds.length > 0) {
+        try {
+          const attachRes: any = await examApi.batchAddQuestionsToExam(Number(targetExamId), pickedQuestionIds);
+          const added = Number(attachRes?.added_count ?? attachRes?.data?.added_count ?? 0);
+          if (added > 0) toast.success(`${added} question${added === 1 ? "" : "s"} added to the exam.`);
+        } catch (attachErr) {
+          console.error("Failed to attach the picked questions", attachErr);
+          toast.warning("Exam saved, but the picked questions could not be added. Add them from the exam's questions page.");
+        }
+      }
       if (targetExamId && (role === "admin" || role === "encoder")) {
         try {
           await examApi.saveExamSettings(targetExamId, {
