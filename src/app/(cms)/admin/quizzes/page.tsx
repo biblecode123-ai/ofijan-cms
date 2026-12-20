@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowDown,
@@ -159,6 +160,8 @@ function formatWindow(quiz: StandaloneQuiz): string {
  * streak and the leaderboard (rules on Quiz Rules (XP)).
  */
 export default function QuizzesPage() {
+  // Admins work under /admin, encoders under /encoder (same page).
+  const area = usePathname()?.startsWith("/encoder") ? "/encoder" : "/admin";
   const [quizzes, setQuizzes] = useState<StandaloneQuiz[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [loading, setLoading] = useState(true);
@@ -429,7 +432,7 @@ export default function QuizzesPage() {
                       Report
                     </Button>
                     <Button size="sm" variant="outline" asChild data-testid={`go-live-${quiz.id}`}>
-                      <Link href={`/admin/live-quiz?quiz=${quiz.id}`}>
+                      <Link href={`${area}/live-quiz?quiz=${quiz.id}`}>
                         <Zap className="mr-1 h-4 w-4" />
                         Go live
                       </Link>

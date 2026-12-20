@@ -312,6 +312,17 @@ export const encoderSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Quizzes",
+        items: [
+          { title: "Quizzes", href: "/encoder/quizzes", icon: ClipboardCheck },
+          { title: "Live show", href: "/encoder/live-quiz", icon: Radio },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "Study Plans",
         items: [
           {

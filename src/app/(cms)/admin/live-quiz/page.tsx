@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -77,6 +77,8 @@ export default function LiveQuizPage() {
 function LiveQuizInner() {
   const params = useSearchParams();
   const router = useRouter();
+  // Admins work under /admin, encoders under /encoder (same page).
+  const base = usePathname()?.startsWith("/encoder") ? "/encoder/live-quiz" : "/admin/live-quiz";
   const sessionId = Number(params.get("session")) || null;
   const quizId = Number(params.get("quiz")) || null;
   // The bridge token is only returned when a show is created or a new token is made.
@@ -84,7 +86,7 @@ function LiveQuizInner() {
 
   const open = (id: number, bridgeToken?: string | null) => {
     if (bridgeToken) setToken({ sessionId: id, value: bridgeToken });
-    router.push(`/admin/live-quiz?session=${id}`);
+    router.push(`${base}?session=${id}`);
   };
 
   return sessionId ? (
@@ -92,7 +94,8 @@ function LiveQuizInner() {
       id={sessionId}
       token={token?.sessionId === sessionId ? token.value : null}
       onToken={(value) => setToken({ sessionId, value })}
-      onBack={() => router.push("/admin/live-quiz")}
+      onBack={() => router.push(base)}
+      base={base}
     />
   ) : (
     <Setup initialQuizId={quizId} onOpen={open} />
@@ -344,7 +347,9 @@ function HostPanel({
   token,
   onToken,
   onBack,
+  base,
 }: {
+  base: string;
   id: number;
   token: string | null;
   onToken: (value: string) => void;
@@ -643,7 +648,7 @@ function HostPanel({
 
       {ended && (
         <Button variant="outline" asChild>
-          <Link href="/admin/live-quiz">Start another show</Link>
+          <Link href={base}>Start another show</Link>
         </Button>
       )}
     </div>
