@@ -26,7 +26,6 @@ import {
 import { curriculumUsesLocalStore, isCurriculumPath } from "@/lib/curriculum-source";
 import { fetchQuestionForDepartment } from "@/lib/telegram-questions-service";
 import { questionFeedbackStore } from "@/lib/question-feedback-store";
-import { studentTestimonialsStore } from "@/lib/student-testimonials-store";
 import {
   handleQuestionQualityList,
   handleQuestionQualityStatistics,
@@ -1306,61 +1305,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   }
 
-  // ── /admin/student-testimonials handlers ────────────────────────────────
-  const isStudentTestimonialsPath =
-    normalizedPath === '/admin/student-testimonials' ||
-    normalizedPath.startsWith('/admin/student-testimonials/') ||
-    fullPath === '/admin/student-testimonials' ||
-    fullPath.startsWith('/admin/student-testimonials/');
-
-  if (isStudentTestimonialsPath) {
-    if (request.method === 'GET') {
-      if (normalizedPath.endsWith('/stats') || fullPath.endsWith('/stats')) {
-        return NextResponse.json(studentTestimonialsStore.getStats(), { status: 200 });
-      }
-      const status = request.nextUrl.searchParams.get('status') || undefined;
-      const featured = request.nextUrl.searchParams.get('featured') || undefined;
-      const search = request.nextUrl.searchParams.get('search') || undefined;
-      const page = Number(request.nextUrl.searchParams.get('page') || 1);
-      const per_page = Number(request.nextUrl.searchParams.get('per_page') || 20);
-
-      const result = studentTestimonialsStore.getAll({ status, featured, search, page, per_page });
-      return NextResponse.json(result, { status: 200 });
-    }
-
-    const actionMatch = normalizedPath.match(/\/admin\/student-testimonials\/(\d+)\/(approve|reject|feature|unfeature)\/?$/);
-    if (actionMatch && request.method === 'POST') {
-      const id = parseInt(actionMatch[1], 10);
-      const action = actionMatch[2] as any;
-      const updated = studentTestimonialsStore.act(id, action);
-      if (!updated) {
-        return NextResponse.json({ error: 'Testimonial not found' }, { status: 404 });
-      }
-      return NextResponse.json(updated, { status: 200 });
-    }
-
-    const itemMatch = normalizedPath.match(/\/admin\/student-testimonials\/(\d+)\/?$/);
-    if (itemMatch && request.method === 'PATCH') {
-      const id = parseInt(itemMatch[1], 10);
-      try {
-        const rawBody = await request.text();
-        const payload = rawBody ? JSON.parse(rawBody) : {};
-        const updated = studentTestimonialsStore.update(id, payload);
-        if (!updated) {
-          return NextResponse.json({ error: 'Testimonial not found' }, { status: 404 });
-        }
-        return NextResponse.json(updated, { status: 200 });
-      } catch (e: any) {
-        return NextResponse.json({ error: e.message }, { status: 400 });
-      }
-    }
-
-    if (itemMatch && request.method === 'DELETE') {
-      const id = parseInt(itemMatch[1], 10);
-      const deleted = studentTestimonialsStore.remove(id);
-      return NextResponse.json({ success: deleted }, { status: 200 });
-    }
-  }
 
   // ── /admin/telegram/notifications handlers ─────────────────────────────
   const isNotificationsPath =

@@ -459,6 +459,44 @@ export async function handleExamCreateNew(
     const useConfigOverrides = examsToCreate.length === 1;
     const cfg: Record<string, any> = useConfigOverrides ? config : {};
 
+    // Multi-exam files: delegate to the backend create-many endpoint so all
+    // exams are created in one transaction with full rollback on failure.
+    if (examsToCreate.length > 1) {
+      const multiRes = await fetch(`${baseApi}/api/v1/admin/exams/create-many`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ exams: examsToCreate }),
+      });
+
+      if (!multiRes.ok) {
+        const errData = await multiRes.json().catch(() => ({}));
+        throw new Error(
+          errData.message || errData.error || `Failed to create exams (status ${multiRes.status})`
+        );
+      }
+
+      const multiData = await multiRes.json();
+      const createdResults = (multiData.exams || []).map((e: any) => ({
+        id: e.exam_id,
+        exam_title: e.exam_title,
+        questions_count: e.total_questions_created,
+      }));
+
+      return NextResponse.json(
+        {
+          ok: true,
+          success: true,
+          message: `Successfully created ${multiData.total_exams_created} exam(s) with ${multiData.total_questions_created} question(s).`,
+          created_exams: createdResults,
+          exam_id: createdResults[0]?.id || null,
+          total_exams_created: multiData.total_exams_created,
+          total_questions_created: multiData.total_questions_created,
+          total_marks: multiData.total_marks,
+        },
+        { status: 201 }
+      );
+    }
+
     for (const examItem of examsToCreate) {
       const examTitle = (cfg.exam_title || examItem.exam_title || examItem.title || "").trim();
       if (!examTitle) {

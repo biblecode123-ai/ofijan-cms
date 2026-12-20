@@ -49,6 +49,7 @@ export default function AdminPaymentDetailPage() {
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [showReUploadForm, setShowReUploadForm] = useState(false);
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
+  const [imgError, setImgError] = useState(false);
   // Set when the backend errors on POST /admin/payments/{id}/approve — the
   // payment stays PENDING, so we surface an inline notice + retry instead of
   // only a toast (the admin may not realize the approval never happened).
@@ -60,6 +61,7 @@ export default function AdminPaymentDetailPage() {
     getAdminPaymentDetail(id)
       .then((data) => {
         setDetail(data);
+        setImgError(false);
       })
       .catch((err) => {
         toast.error(err.message || "Failed to load payment request");
@@ -147,7 +149,21 @@ export default function AdminPaymentDetailPage() {
   }
 
   const { student, plan, payment, receipt, admin_action, audit_log, rejection_reasons } = detail;
+  const receiptRawUrl =
+    receipt?.screenshot_url ||
+    (receipt as any)?.receipt_url ||
+    (detail as any)?.receipt_url ||
+    (payment as any)?.receipt_url ||
+    null;
   const isChapa = payment.payment_method?.toLowerCase() === "chapa";
+  const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "https://2019api.ofijan.com")
+    .replace(/\/api\/?$/, "")
+    .replace(/\/$/, "");
+  const receiptUrl = receiptRawUrl
+    ? receiptRawUrl.startsWith("http")
+      ? receiptRawUrl
+      : `${BACKEND_ORIGIN}${receiptRawUrl.startsWith("/") ? "" : "/"}${receiptRawUrl}`
+    : null;
   const canAct = (payment.status === "pending" || payment.status === "re_upload_requested") && !isChapa;
 
   return (
@@ -248,16 +264,14 @@ export default function AdminPaymentDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4">
-              {receipt?.screenshot_url ? (
+              {receiptUrl && !imgError ? (
                 <div className="space-y-2">
                   <div className="bg-stone-100/60 rounded-xl border border-stone-200 overflow-hidden max-w-lg mx-auto">
                     <img
-                      src={receipt.screenshot_url}
+                      src={receiptUrl}
                       alt="Payment Receipt"
                       className="w-full h-auto object-contain"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = "none";
-                      }}
+                      onError={() => setImgError(true)}
                     />
                   </div>
                   <div className="flex justify-center gap-2">
@@ -265,11 +279,19 @@ export default function AdminPaymentDetailPage() {
                       variant="outline"
                       size="sm"
                       className="text-xs"
-                      onClick={() => window.open(receipt.screenshot_url!, "_blank")}
+                      onClick={() => window.open(receiptUrl!, "_blank")}
                     >
                       <ExternalLink className="h-3.5 w-3.5 mr-1.5" /> View Full Image
                     </Button>
                   </div>
+                </div>
+              ) : receiptUrl && imgError ? (
+                <div className="p-8 text-center text-[#A8A29E] bg-stone-100/60 rounded-xl space-y-2">
+                  <Receipt className="h-12 w-12 mx-auto mb-2 opacity-30" />
+                  <p className="text-sm">Receipt image could not be loaded</p>
+                  <Button variant="outline" size="sm" className="text-xs" onClick={() => window.open(receiptUrl!, "_blank")}>
+                    <ExternalLink className="h-3.5 w-3.5 mr-1.5" /> Open Image URL
+                  </Button>
                 </div>
               ) : (
                 <div className="p-8 text-center text-[#A8A29E] bg-stone-100/60 rounded-xl">

@@ -14,8 +14,10 @@ import {
   examApi,
   categoryApi,
   departmentApi,
+  courseApi,
   type ExamCategory,
   type Department,
+  type Course,
   type ExamConfigData,
 } from "@/lib/api";
 import {
@@ -46,6 +48,7 @@ interface FormState {
   description: string;
   category_id: string;
   department_id: string;
+  course_id: string;
   total_time: number;
   passing_percentage: number;
   is_active: boolean;
@@ -73,6 +76,7 @@ export default function CreateExamJsonPage() {
   // Reference Data from Backend
   const [categories, setCategories] = useState<ExamCategory[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
   const [allExams, setAllExams] = useState<any[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string>("");
   const [showPreviewQuestions, setShowPreviewQuestions] = useState<boolean>(false);
@@ -83,6 +87,7 @@ export default function CreateExamJsonPage() {
     description: "",
     category_id: "",
     department_id: "",
+    course_id: "",
     total_time: 60,
     passing_percentage: 50,
     is_active: false,
@@ -109,7 +114,7 @@ export default function CreateExamJsonPage() {
       })
       .catch((err) => console.warn("Failed to load categories:", err));
 
-    departmentApi
+        departmentApi
       .getAllSimple()
       .then((res: any) => {
         if (!mounted) return;
@@ -117,6 +122,15 @@ export default function CreateExamJsonPage() {
         setDepartments(list);
       })
       .catch((err) => console.warn("Failed to load departments:", err));
+
+    courseApi
+      .getAll({ per_page: 500 })
+      .then((res: any) => {
+        if (!mounted) return;
+        const list = Array.isArray(res) ? res : res?.data || [];
+        setCourses(list);
+      })
+      .catch((err) => console.warn("Failed to load courses:", err));
 
     return () => {
       mounted = false;
@@ -170,6 +184,7 @@ export default function CreateExamJsonPage() {
           description: detected.description || prev.description,
           category_id: detected.category_id ? String(detected.category_id) : prev.category_id,
           department_id: detected.department_id ? String(detected.department_id) : prev.department_id,
+          course_id: detected.course_id ? String(detected.course_id) : prev.course_id,
           total_time: detected.total_time ? Number(detected.total_time) : prev.total_time,
           passing_percentage:
             detected.passing_percentage !== undefined && detected.passing_percentage !== null
@@ -287,6 +302,7 @@ export default function CreateExamJsonPage() {
           description: form.description.trim(),
           category_id: Number(form.category_id),
           department_id: form.department_id ? Number(form.department_id) : null,
+          course_id: form.course_id ? Number(form.course_id) : null,
           total_time: Number(form.total_time),
           passing_percentage: Number(form.passing_percentage),
           is_active: Boolean(form.is_active),
@@ -325,6 +341,7 @@ export default function CreateExamJsonPage() {
       description: "",
       category_id: "",
       department_id: "",
+      course_id: "",
       total_time: 60,
       passing_percentage: 50,
       is_active: false,
@@ -521,6 +538,51 @@ export default function CreateExamJsonPage() {
                       <li key={i}>{err}</li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {/* Per-exam validation results (multi-exam files) */}
+              {validation?.exams && validation.exams.length > 0 && (
+                <div className="p-4 rounded-lg border bg-muted/40 space-y-2">
+                  <div className="flex items-center gap-2 font-semibold text-sm">
+                    <Layers className="h-4 w-4 text-primary" />
+                    Per-Exam Validation Results
+                  </div>
+                  <div className="space-y-2">
+                    {validation.exams.map((exam: any, idx: number) => (
+                      <div
+                        key={idx}
+                        className={`p-3 rounded-md border text-xs ${
+                          exam.valid
+                            ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 text-emerald-800 dark:text-emerald-200"
+                            : "bg-red-50 dark:bg-red-950/40 border-red-200 text-red-800 dark:text-red-200"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            Exam #{exam.index || idx + 1}: {exam.title || `Exam ${idx + 1}`}
+                          </span>
+                          <Badge variant={exam.valid ? "outline" : "destructive"} className="text-[10px]">
+                            {exam.valid ? "Valid" : "Has errors"}
+                          </Badge>
+                        </div>
+                        {Array.isArray(exam.errors) && exam.errors.length > 0 && (
+                          <ul className="list-disc list-inside mt-1 space-y-0.5">
+                            {exam.errors.map((err: string, i: number) => (
+                              <li key={i}>{err}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {Array.isArray(exam.warnings) && exam.warnings.length > 0 && (
+                          <ul className="list-disc list-inside mt-1 space-y-0.5 text-amber-700 dark:text-amber-300">
+                            {exam.warnings.map((w: string, i: number) => (
+                              <li key={i}>{w}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -759,6 +821,29 @@ export default function CreateExamJsonPage() {
                       {form.category_id
                         ? `Filtered for category: ${selectedCategory?.name || selectedCategory?.category_name || "All"}`
                         : "Filterable by selected category"}
+                    </p>
+                  </div>
+
+                  {/* Course (curriculum) */}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="course_id" className="text-sm font-medium">
+                      Course (Optional)
+                    </Label>
+                    <select
+                      id="course_id"
+                      value={form.course_id}
+                      onChange={(e) => setForm({ ...form, course_id: e.target.value })}
+                      className="w-full h-10 px-3 py-2 text-sm rounded-md border border-input bg-white dark:bg-slate-900"
+                    >
+                      <option value="">-- No Course --</option>
+                      {courses.map((c: any) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name || c.title || `Course #${c.id}`}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      Sets the exam course_id from the form (also detected from JSON).
                     </p>
                   </div>
 

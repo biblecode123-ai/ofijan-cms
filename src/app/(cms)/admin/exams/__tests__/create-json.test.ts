@@ -227,4 +227,151 @@ describe("Exam JSON Import & Validation Workflow", () => {
       }
     });
   });
+
+  describe("multi-exam import", () => {
+    it("validates every exam in a multi-exam file", async () => {
+      const multiPayload = {
+        exams: [
+          {
+            exam_title: "Exam One",
+            category_id: 1,
+            total_time: 60,
+            questions: [
+              {
+                question_text: "Q1",
+                options: [{ option_text: "A", is_correct: true }],
+              },
+            ],
+          },
+          {
+            exam_title: "Exam Two",
+            category_id: 2,
+            total_time: 30,
+            questions: [
+              {
+                question_text: "",
+                options: [{ option_text: "B", is_correct: true }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const req = createMockRequest(multiPayload);
+      const res = await handleExamValidateJson(req);
+      const data = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(data.exams).toHaveLength(2);
+      expect(data.exams[0].valid).toBe(true);
+      expect(data.exams[1].valid).toBe(false);
+      expect(data.errors.some((e: string) => e.includes("Exam #2"))).toBe(true);
+    });
+
+    it("does not let form config override multi-exam values", async () => {
+      const multiPayload = {
+        exams: [
+          {
+            exam_title: "Exam One",
+            category_id: 1,
+            total_time: 60,
+            questions: [
+              { question_text: "Q1", options: [{ option_text: "A", is_correct: true }] },
+            ],
+          },
+          {
+            exam_title: "Exam Two",
+            category_id: 2,
+            total_time: 30,
+            questions: [
+              { question_text: "Q2", options: [{ option_text: "B", is_correct: true }] },
+            ],
+          },
+        ],
+        config: {
+          exam_title: "OVERRIDE TITLE",
+          category_id: 999,
+          total_time: 999,
+        },
+      };
+
+      const originalFetch = global.fetch;
+      global.fetch = vi.fn().mockImplementation(async (url: string, init: any) => {
+        if (url.includes("/api/v1/admin/exams/create-many")) {
+          const body = JSON.parse(init.body);
+          expect(body.exams[0].exam_title).toBe("Exam One");
+          expect(body.exams[1].exam_title).toBe("Exam Two");
+          return {
+            ok: true,
+            status: 201,
+            json: async () => ({
+              success: true,
+              total_exams_created: 2,
+              total_questions_created: 2,
+              total_marks: 2,
+              exams: [
+                { exam_id: 101, exam_title: "Exam One", total_questions_created: 1 },
+                { exam_id: 102, exam_title: "Exam Two", total_questions_created: 1 },
+              ],
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      }) as any;
+
+      try {
+        const req = createMockRequest(multiPayload);
+        const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+        const data = await res.json();
+
+        expect(res.status).toBe(201);
+        expect(data.total_exams_created).toBe(2);
+        expect(data.created_exams[0].exam_title).toBe("Exam One");
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+
+    it("sends course_id for the exam", async () => {
+      const payload = {
+        exam_title: "Course Exam",
+        category_id: 1,
+        total_time: 60,
+        course_id: 8547,
+        questions: [
+          { question_text: "Q1", options: [{ option_text: "A", is_correct: true }] },
+        ],
+      };
+
+      const originalFetch = global.fetch;
+      global.fetch = vi.fn().mockImplementation(async (url: string, init: any) => {
+        if (url.includes("/api/v1/admin/exams/create-json")) {
+          const body = JSON.parse(init.body);
+          expect(body.config.course_id).toBe(8547);
+          return {
+            ok: true,
+            status: 201,
+            json: async () => ({
+              ok: true,
+              exam_id: 777,
+              total_questions_created: 1,
+              total_marks: 1,
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      }) as any;
+
+      try {
+        const req = createMockRequest(payload);
+        const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+        const data = await res.json();
+
+        expect(res.status).toBe(201);
+        expect(data.exam_id).toBe(777);
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+  });
 });
