@@ -614,6 +614,8 @@ function QuizEditor({
   const [restore, setRestore] = useState<AutosaveEntry<QuizForm> | null>(null);
   const [autosaved, setAutosaved] = useState<null | { at: string; note: string }>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  // Read in drag events, which can fire before React re-renders with the new state.
+  const dragFrom = useRef<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   /** What the editor held when it opened; autosave starts once that changes. */
   const baseline = useRef<string | null>(quiz ? null : JSON.stringify({ form: EMPTY_FORM, questions: [] }));
@@ -684,7 +686,9 @@ function QuizEditor({
   };
 
   const dropQuestion = (to: number) => {
-    if (dragIndex !== null && dragIndex !== to) setQuestions((qs) => moveItem(qs, dragIndex, to));
+    const from = dragFrom.current;
+    if (from !== null && from !== to) setQuestions((qs) => moveItem(qs, from, to));
+    dragFrom.current = null;
     setDragIndex(null);
     setDropIndex(null);
   };
@@ -1043,7 +1047,7 @@ function QuizEditor({
               }`}
               data-testid={`question-${index + 1}`}
               onDragOver={(e) => {
-                if (dragIndex === null) return;
+                if (dragFrom.current === null) return;
                 e.preventDefault();
                 if (dropIndex !== index) setDropIndex(index);
               }}
@@ -1059,9 +1063,12 @@ function QuizEditor({
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
                       e.dataTransfer.setData("text/plain", String(index));
-                      setDragIndex(index);
+                      dragFrom.current = index;
+                      // Restyle after the browser has taken its drag image; changing it now can cancel the drag.
+                      window.setTimeout(() => setDragIndex(index), 0);
                     }}
                     onDragEnd={() => {
+                      dragFrom.current = null;
                       setDragIndex(null);
                       setDropIndex(null);
                     }}
@@ -1525,6 +1532,7 @@ function OrderingEditor({
   setOption: SetOption;
 }) {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const dragging = useRef<number | null>(null);
   const move = (from: number, to: number) => update({ options: moveItem(q.options, from, to) });
   return (
     <div className="space-y-2" data-testid={`ordering-${n}`}>
@@ -1535,10 +1543,18 @@ function OrderingEditor({
         <div
           key={o.key}
           className={`flex items-center gap-2 rounded-md ${dragFrom === oi ? "opacity-50" : ""}`}
-          onDragOver={(e) => dragFrom !== null && e.preventDefault()}
+          onDragOver={(e) => {
+            if (dragging.current !== null) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
           onDrop={(e) => {
+            if (dragging.current === null) return;
             e.preventDefault();
-            if (dragFrom !== null) move(dragFrom, oi);
+            e.stopPropagation();
+            move(dragging.current, oi);
+            dragging.current = null;
             setDragFrom(null);
           }}
         >
@@ -1546,10 +1562,16 @@ function OrderingEditor({
             <span
               draggable
               onDragStart={(e) => {
+                e.stopPropagation();
                 e.dataTransfer.effectAllowed = "move";
-                setDragFrom(oi);
+                e.dataTransfer.setData("text/plain", String(oi));
+                dragging.current = oi;
+                window.setTimeout(() => setDragFrom(oi), 0);
               }}
-              onDragEnd={() => setDragFrom(null)}
+              onDragEnd={() => {
+                dragging.current = null;
+                setDragFrom(null);
+              }}
               className="cursor-grab text-muted-foreground"
               title="Drag to reorder"
               aria-hidden
