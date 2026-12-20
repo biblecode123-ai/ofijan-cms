@@ -1,5 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminTokenStore } from "@/lib/admin-token-store";
+import {
+  changedExamFields,
+  diffQuestion,
+  examQuestionRecords,
+  findOwnershipProblems,
+  hasPlacement,
+  loadCurriculumIndex,
+  loadDepartmentSnapshot,
+  normalizedText,
+  placementProblems,
+  recordId,
+  type DepartmentSnapshot,
+} from "@/lib/exam-import-checks";
 
 function resolveAuthHeader(request: NextRequest, authHeader?: string | null): string {
   if (authHeader && authHeader.trim().length > 10) return authHeader;
@@ -10,6 +23,7 @@ function resolveAuthHeader(request: NextRequest, authHeader?: string | null): st
 
 interface CleanOption {
   id?: number;
+  option_label?: string;
   option_text: string;
   is_correct: boolean;
   order_number?: number;
@@ -111,7 +125,8 @@ function normalizeOptions(rawOptions: any[]): CleanOption[] {
       ? Boolean(opt.is_correct || opt.is_correct === 1 || opt.isCorrect)
       : false;
     return {
-      id: opt?.id,
+      id: toId(opt?.id ?? opt?.database_id) || undefined,
+      option_label: firstText(opt?.option_label, opt?.label) || undefined,
       option_text: text,
       is_correct: isCorrect,
       order_number: opt?.order_number || idx + 1,
@@ -183,7 +198,8 @@ async function parseUploadedPayload(request: NextRequest): Promise<UploadedPaylo
     for (const key of [
       "exam_title", "description", "category_id", "department_id",
       "course_id", "academic_year", "total_time", "passing_percentage",
-      "is_active", "is_premium", "audience", "password", "instructions"
+      "is_active", "is_premium", "audience", "password", "instructions",
+      "allow_duplicates",
     ]) {
       const val = formData.get(key);
       if (val !== null && val !== undefined && val !== "") {
@@ -439,7 +455,7 @@ export async function handleExamCreateNew(
         { status: 400 }
       );
     }
-    
+
     console.log(`[API Create New] Processing ${examsToCreate.length} exams...`);
 
     const baseApi = backendUrl.replace(/\/api\/?$/, "");
@@ -450,39 +466,39 @@ export async function handleExamCreateNew(
       Authorization: authHeader,
     };
 
-    const createdResults: any[] = [];
-    let totalQuestionsCreated = 0;
-    let totalCalculatedMarks = 0;
-
     // In a single-exam file the admin form may override the exam values.
     // In a multi-exam file each exam keeps its own values from the file.
-    const useConfigOverrides = examsToCreate.length === 1;
-    const cfg: Record<string, any> = useConfigOverrides ? config : {};
+    const isMulti = examsToCreate.length > 1;
+    const cfg: Record<string, any> = isMulti ? {} : config;
+    const allowDuplicates = isTruthyFlag(config.allow_duplicates ?? parsedJson?.allow_duplicates);
 
-    for (const examItem of examsToCreate) {
-      const examTitle = (cfg.exam_title || examItem.exam_title || examItem.title || "").trim();
+    // ------------------------------------------------------------------
+    // Step 1: check the whole file before creating anything, so a bad exam
+    // or question never leaves half an import behind.
+    // ------------------------------------------------------------------
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const planned: PlannedExam[] = [];
+
+    examsToCreate.forEach((examItem, examIndex) => {
+      const examTitle = String(cfg.exam_title || examItem.exam_title || examItem.title || "").trim();
+      const label = isMulti
+        ? `Exam ${examIndex + 1}${examTitle ? ` ("${examTitle}")` : ""}`
+        : examTitle ? `"${examTitle}"` : "The exam";
+
       if (!examTitle) {
-        return NextResponse.json(
-          { ok: false, error: "Exam title is required and cannot be empty." },
-          { status: 422 }
-        );
+        errors.push(`${label}: Exam title is required and cannot be empty.`);
       }
 
       const categoryId = Number(cfg.category_id || examItem.category_id);
       if (!categoryId || isNaN(categoryId) || categoryId <= 0) {
-        return NextResponse.json(
-          { ok: false, error: "Exam category is required. Please select a valid category." },
-          { status: 422 }
-        );
+        errors.push(`${label}: Exam category is required. Please select a valid category.`);
       }
 
       const rawDuration = cfg.total_time ?? cfg.duration_minutes ?? examItem.total_time ?? examItem.duration_minutes;
       const totalTime = Number(rawDuration);
       if (!totalTime || isNaN(totalTime) || totalTime < 1) {
-        return NextResponse.json(
-          { ok: false, error: "Allocated examination time is required and must be at least 1 minute." },
-          { status: 422 }
-        );
+        errors.push(`${label}: Allocated examination time is required and must be at least 1 minute.`);
       }
 
       const departmentId = cfg.department_id !== undefined
@@ -507,7 +523,7 @@ export async function handleExamCreateNew(
 
       const audience = cfg.audience || (isPremium ? "premium" : "public");
 
-      const academicYear = (cfg.academic_year || examItem.academic_year || "").trim() || null;
+      const academicYear = String(cfg.academic_year || examItem.academic_year || "").trim() || null;
       const description = (cfg.description !== undefined ? cfg.description : examItem.description) || "";
       const password = cfg.password || examItem.password || null;
 
@@ -524,11 +540,7 @@ export async function handleExamCreateNew(
         is_premium: isPremium,
         academic_year: academicYear,
       };
-
-      if (password) {
-        examPayload.password = password;
-      }
-
+      if (password) examPayload.password = password;
       if (Array.isArray(cfg.instructions) && cfg.instructions.length > 0) {
         examPayload.instructions = cfg.instructions;
       } else if (Array.isArray(examItem.instructions) && examItem.instructions.length > 0) {
@@ -538,165 +550,311 @@ export async function handleExamCreateNew(
       // Normalize once so the atomic payload and the fallback both carry the
       // same canonical metadata fields (course, chapter, topic, sub-topic,
       // knowledge domain, Bloom level, answer key).
-      const rawQuestions = examItem.questions || examItem.exam_questions || [];
+      const rawQuestions: any[] = Array.isArray(examItem.questions)
+        ? examItem.questions
+        : Array.isArray(examItem.exam_questions) ? examItem.exam_questions : [];
       const questions = normalizeQuestions(rawQuestions);
-      const hasMetadataToPreserve = questions.some(
-        (q) =>
-          q.course_id ||
-          q.chapter_id ||
-          q.topic_id ||
-          q.sub_topic_id ||
-          q.knowledge_domain ||
-          q.bloom_level ||
-          q.answer
-      );
 
-      // 1. Try backend atomic create-json endpoint first (DB::transaction with rollback) with a short 3s timeout.
-      // Skip it when questions carry metadata: the atomic endpoint is not
-      // reliable for curriculum/classification fields, while the per-question
-      // path below writes every field the metadata editor writes.
-      if (!hasMetadataToPreserve) try {
-        const atomicController = new AbortController();
-        const atomicTimer = setTimeout(() => atomicController.abort(), 3000);
+      if (rawQuestions.length === 0) {
+        errors.push(`${label}: has no questions.`);
+      } else if (questions.length < rawQuestions.length) {
+        errors.push(`${label}: ${rawQuestions.length - questions.length} question(s) have no question text.`);
+      }
 
-        const atomicRes = await fetch(`${baseApi}/api/v1/admin/exams/create-json`, {
-          method: "POST",
-          headers,
-          signal: atomicController.signal,
-          body: JSON.stringify({
-            exam: examItem,
-            questions,
-            config: {
-              ...cfg,
-              exam_title: examTitle,
-              category_id: categoryId,
-              department_id: departmentId,
-              course_id: courseId,
-              total_time: totalTime,
-              passing_percentage: passingPercentage,
-              is_active: isActive,
-              is_premium: isPremium,
-              audience,
-              academic_year: academicYear,
-              description,
-              password,
-              instructions: examPayload.instructions,
-            },
-          }),
-        });
+      // Raw questions that survived normalization, in the same order.
+      const keptRaw = rawQuestions
+        .map((item: any) => item?.question || item)
+        .filter((q: any) => Boolean(q?.question_text || q?.text || q?.title));
 
-        clearTimeout(atomicTimer);
+      questions.forEach((q, qIndex) => {
+        const where = `${label}, question ${qIndex + 1}`;
+        const explicitType = String(keptRaw[qIndex]?.question_type || "").trim().toLowerCase();
+        const isChoice = !explicitType || CHOICE_QUESTION_TYPES.includes(explicitType);
+        if (!isChoice) return;
+        if (q.options.length === 0) {
+          errors.push(`${where}: has no answer options. Add options, or set question_type if it is not a multiple-choice question.`);
+          return;
+        }
+        if (q.options.some((o) => !String(o.option_text || "").trim())) {
+          errors.push(`${where}: has an answer option with no text.`);
+        }
+        const correctCount = q.options.filter((o) => o.is_correct).length;
+        if (correctCount === 0) {
+          errors.push(`${where}: has no option marked as the correct answer.`);
+        } else if (correctCount > 1 && explicitType !== "multiple_select") {
+          warnings.push(`${where}: has ${correctCount} options marked correct.`);
+        }
+        if (q.options.length < 2) {
+          warnings.push(`${where}: has only one answer option.`);
+        }
+      });
 
-        if (atomicRes.ok) {
-          const atomicData = await atomicRes.json();
-          const atomicExamId = atomicData?.exam_id || atomicData?.data?.id || atomicData?.created_exams?.[0]?.id;
-          if (atomicExamId) {
-            const qCount = atomicData?.total_questions_created ?? (examItem.questions || examItem.exam_questions || []).length;
-            createdResults.push({
-              id: atomicExamId,
-              exam_title: examTitle,
-              questions_count: qCount,
+      planned.push({
+        label,
+        examItem,
+        examTitle,
+        departmentId: departmentId && !isNaN(departmentId) ? departmentId : null,
+        examPayload,
+        atomicConfig: {
+          ...cfg,
+          exam_title: examTitle,
+          category_id: categoryId,
+          department_id: departmentId,
+          course_id: courseId,
+          total_time: totalTime,
+          passing_percentage: passingPercentage,
+          is_active: isActive,
+          is_premium: isPremium,
+          audience,
+          academic_year: academicYear,
+          description,
+          password,
+          instructions: examPayload.instructions,
+        },
+        questions,
+      });
+    });
+
+    if (errors.length > 0) {
+      return createRefusal(errors, warnings);
+    }
+
+    // Two exams with the same title in one file are almost always a mistake.
+    if (!allowDuplicates) {
+      const seen = new Map<string, string>();
+      for (const plan of planned) {
+        const key = `${plan.departmentId ?? "none"}|${normalizedText(plan.examTitle).toLowerCase()}`;
+        const earlier = seen.get(key);
+        if (earlier) {
+          errors.push(`${plan.label}: has the same title as ${earlier} in this file.`);
+        } else {
+          seen.set(key, plan.label);
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Step 2: department checks. Curriculum ids must belong to the exam's
+    // department and fit together; titles must not already exist there.
+    // ------------------------------------------------------------------
+    const departmentIds = Array.from(new Set(planned.map((p) => p.departmentId).filter((d): d is number => d !== null)));
+    for (const deptId of departmentIds) {
+      const deptPlans = planned.filter((p) => p.departmentId === deptId);
+
+      if (deptPlans.some((p) => p.questions.some((q) => hasPlacement(q)))) {
+        const curriculum = await loadCurriculumIndex(baseApi, headers, deptId);
+        if (!curriculum) {
+          errors.push(`Couldn't load the curriculum of department ${deptId} to check where the questions belong.`);
+        } else {
+          for (const plan of deptPlans) {
+            plan.questions.forEach((q, qIndex) => {
+              for (const problem of placementProblems(q, curriculum)) {
+                errors.push(`${plan.label}, question ${qIndex + 1}: ${problem}.`);
+              }
             });
-            totalQuestionsCreated += qCount;
-            totalCalculatedMarks += (atomicData?.total_marks ?? 0);
-            continue; // Next exam in loop
           }
         }
-      } catch (atomicErr: any) {
-        console.warn("[API Create New] Atomic backend endpoint unavailable, falling back to sequential:", atomicErr.message);
       }
 
-      // Fallback: Create the exam via standard Laravel API
-      const examRes = await fetch(`${baseApi}/api/v1/exams`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(examPayload),
-      });
-
-      if (!examRes.ok) {
-        const errData = await examRes.json().catch(() => ({}));
-        throw new Error(
-          errData.message || errData.error || `Failed to create exam "${examTitle}" (status ${examRes.status})`
-        );
-      }
-
-      const examData = await examRes.json();
-      const createdExam = examData?.data || examData;
-      const newExamId = createdExam?.id;
-
-      if (!newExamId) {
-        throw new Error(`Backend did not return an ID for newly created exam "${examTitle}".`);
-      }
-
-      // 2. Create and attach questions in concurrent batches of 5 for speed
-      const createdQIds: number[] = [];
-      const BATCH_SIZE = 5;
-
-      for (let i = 0; i < questions.length; i += BATCH_SIZE) {
-        const batch = questions.slice(i, i + BATCH_SIZE);
-        await Promise.all(
-          batch.map(async (q) => {
-            try {
-              const qPoints = q.points || 1;
-              totalCalculatedMarks += qPoints;
-
-              const qPayload: any = {
-                question_text: q.question_text,
-                explanation: q.explanation || "",
-                points: qPoints,
-                ...questionMetadataPayload(q),
-                options: q.options.map((o) => ({
-                  option_text: o.option_text,
-                  is_correct: o.is_correct ? 1 : 0,
-                })),
-              };
-              if (q.image_url) qPayload.question_image = q.image_url;
-
-              const qRes = await fetch(`${baseApi}/api/v1/questions`, {
-                method: "POST",
-                headers,
-                body: JSON.stringify(qPayload),
-              });
-
-              if (qRes.ok) {
-                const qData = await qRes.json().catch(() => null);
-                const createdQ = qData?.data || qData;
-                if (createdQ?.id) {
-                  createdQIds.push(createdQ.id);
-                  totalQuestionsCreated++;
-                }
-              } else {
-                const errBody = await qRes.text().catch(() => "");
-                console.warn(`[API Create New] Question create failed (${qRes.status}):`, errBody.slice(0, 300));
-              }
-            } catch (qErr: any) {
-              console.warn("[API Create New] Failed to create question:", qErr.message);
-            }
-          })
-        );
-      }
-
-      // 3. Attach questions to the exam via batch endpoint
-      if (createdQIds.length > 0) {
-        try {
-          await fetch(`${baseApi}/api/v1/exam-questions/batch`, {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              exam_id: newExamId,
-              question_ids: createdQIds,
-            }),
+      if (!allowDuplicates) {
+        const snapshot = await loadDepartmentSnapshot(baseApi, headers, deptId);
+        if (!snapshot) {
+          warnings.push(`Couldn't check department ${deptId} for exams that already exist.`);
+        } else {
+          const existingTitles = new Map<string, number>();
+          snapshot.exams.forEach((exam, id) => {
+            const t = normalizedText(exam?.exam_title || exam?.name).toLowerCase();
+            if (t && !existingTitles.has(t)) existingTitles.set(t, id);
           });
-        } catch (batchErr: any) {
-          console.warn("[API Create New] Failed to batch attach questions:", batchErr.message);
+          for (const plan of deptPlans) {
+            const existingId = existingTitles.get(normalizedText(plan.examTitle).toLowerCase());
+            if (existingId) {
+              errors.push(`${plan.label}: an exam with this title already exists in this department (exam ${existingId}). Use "Update existing exams" to change it, or allow duplicates to import it again.`);
+            }
+          }
         }
       }
+    }
 
-      createdResults.push({
-        id: newExamId,
-        exam_title: examTitle,
-        questions_count: createdQIds.length,
-      });
+    for (const plan of planned) {
+      if (plan.departmentId === null && plan.questions.some((q) => hasPlacement(q))) {
+        warnings.push(`${plan.label}: has no department, so its curriculum places were not checked against a department.`);
+      }
+    }
+
+    if (errors.length > 0) {
+      return createRefusal(errors, warnings);
+    }
+
+    // ------------------------------------------------------------------
+    // Step 3: create. If anything fails, remove what this import created
+    // so the department is left as it was.
+    // ------------------------------------------------------------------
+    const createdResults: any[] = [];
+    const createdForRollback: { examId: number; questionIds: number[] }[] = [];
+    let totalQuestionsCreated = 0;
+    let totalCalculatedMarks = 0;
+
+    try {
+      for (const plan of planned) {
+        const { examItem, examTitle, questions } = plan;
+        const hasMetadataToPreserve = questions.some(
+          (q) =>
+            q.course_id ||
+            q.chapter_id ||
+            q.topic_id ||
+            q.sub_topic_id ||
+            q.knowledge_domain ||
+            q.bloom_level ||
+            q.answer
+        );
+
+        // 1. Try backend atomic create-json endpoint first (DB::transaction with rollback) with a short 3s timeout.
+        // Skip it when questions carry metadata: the atomic endpoint is not
+        // reliable for curriculum/classification fields, while the per-question
+        // path below writes every field the metadata editor writes.
+        if (!hasMetadataToPreserve) {
+          try {
+            const atomicController = new AbortController();
+            const atomicTimer = setTimeout(() => atomicController.abort(), 3000);
+
+            const atomicRes = await fetch(`${baseApi}/api/v1/admin/exams/create-json`, {
+              method: "POST",
+              headers,
+              signal: atomicController.signal,
+              body: JSON.stringify({ exam: examItem, questions, config: plan.atomicConfig }),
+            });
+
+            clearTimeout(atomicTimer);
+
+            if (atomicRes.ok) {
+              const atomicData = await atomicRes.json();
+              const atomicExamId = atomicData?.exam_id || atomicData?.data?.id || atomicData?.created_exams?.[0]?.id;
+              if (atomicExamId) {
+                createdForRollback.push({ examId: Number(atomicExamId), questionIds: [] });
+                const qCount = atomicData?.total_questions_created ?? questions.length;
+                createdResults.push({ id: atomicExamId, exam_title: examTitle, questions_count: qCount });
+                totalQuestionsCreated += qCount;
+                totalCalculatedMarks += (atomicData?.total_marks ?? 0);
+                continue; // Next exam
+              }
+            }
+          } catch (atomicErr: any) {
+            console.warn("[API Create New] Atomic backend endpoint unavailable, falling back to sequential:", atomicErr.message);
+          }
+        }
+
+        // Fallback: Create the exam via standard Laravel API
+        const examRes = await fetch(`${baseApi}/api/v1/exams`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(plan.examPayload),
+        });
+
+        if (!examRes.ok) {
+          const errData = await examRes.json().catch(() => ({}));
+          throw new ImportStepError([
+            `${plan.label}: the exam could not be created (${backendErrorText(errData, examRes.status)}).`,
+          ]);
+        }
+
+        const examData = await examRes.json();
+        const createdExam = examData?.data || examData;
+        const newExamId = createdExam?.id;
+        if (!newExamId) {
+          throw new ImportStepError([`${plan.label}: the server did not return an id for the new exam.`]);
+        }
+        const rollbackEntry = { examId: Number(newExamId), questionIds: [] as number[] };
+        createdForRollback.push(rollbackEntry);
+
+        // 2. Create questions in concurrent batches of 5 for speed, but keep
+        // the file's order when attaching them to the exam.
+        const results: ({ id: number } | { error: string })[] = new Array(questions.length);
+        const BATCH_SIZE = 5;
+        for (let i = 0; i < questions.length; i += BATCH_SIZE) {
+          const batch = questions.slice(i, i + BATCH_SIZE);
+          await Promise.all(
+            batch.map(async (q, offset) => {
+              const index = i + offset;
+              try {
+                const qPayload: any = {
+                  question_text: q.question_text,
+                  explanation: q.explanation || "",
+                  points: q.points || 1,
+                  ...questionMetadataPayload(q),
+                  options: q.options.map((o) => ({
+                    option_text: o.option_text,
+                    is_correct: o.is_correct ? 1 : 0,
+                  })),
+                };
+                if (q.image_url) qPayload.question_image = q.image_url;
+
+                const qRes = await fetch(`${baseApi}/api/v1/questions`, {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify(qPayload),
+                });
+                const qData = await qRes.json().catch(() => null);
+                const createdQ = qData?.data || qData;
+                if (qRes.ok && createdQ?.id) {
+                  results[index] = { id: Number(createdQ.id) };
+                  rollbackEntry.questionIds.push(Number(createdQ.id));
+                } else {
+                  results[index] = { error: backendErrorText(qData, qRes.status) };
+                }
+              } catch (qErr: any) {
+                results[index] = { error: qErr?.message || "request failed" };
+              }
+            })
+          );
+        }
+
+        const failures = results
+          .map((r, idx) => ("error" in r ? `${plan.label}, question ${idx + 1}: could not be saved (${r.error}).` : null))
+          .filter((m): m is string => m !== null);
+        if (failures.length > 0) throw new ImportStepError(failures);
+
+        const orderedIds = results.map((r) => (r as { id: number }).id);
+
+        // 3. Attach questions to the exam via batch endpoint, in file order
+        if (orderedIds.length > 0) {
+          const attachRes = await fetch(`${baseApi}/api/v1/exam-questions/batch`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ exam_id: newExamId, question_ids: orderedIds }),
+          });
+          if (!attachRes.ok) {
+            const attachData = await attachRes.json().catch(() => ({}));
+            throw new ImportStepError([
+              `${plan.label}: the questions could not be added to the exam (${backendErrorText(attachData, attachRes.status)}).`,
+            ]);
+          }
+        }
+
+        totalQuestionsCreated += orderedIds.length;
+        totalCalculatedMarks += questions.reduce((sum, q) => sum + (q.points || 1), 0);
+        createdResults.push({ id: newExamId, exam_title: examTitle, questions_count: orderedIds.length });
+      }
+    } catch (stepError: any) {
+      const stepErrors = stepError instanceof ImportStepError ? stepError.messages : [String(stepError?.message || stepError)];
+      const notRemoved = await rollbackCreated(baseApi, headers, createdForRollback);
+      const tail = notRemoved.length > 0
+        ? ` Some records could not be removed and need a manual check: ${notRemoved.join(", ")}.`
+        : " Everything this import created was removed again.";
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `The import stopped: ${stepErrors[0].replace(/\.+$/, "")}${stepErrors.length > 1 ? ` (and ${stepErrors.length - 1} more problem(s))` : ""}.${tail}`,
+          errors: stepErrors.slice(0, MAX_REPORTED_PROBLEMS),
+          warnings,
+          rolled_back: notRemoved.length === 0,
+          not_removed: notRemoved,
+          created_exams: [],
+          total_exams_created: 0,
+          total_questions_created: 0,
+        },
+        { status: 422 }
+      );
     }
 
     return NextResponse.json(
@@ -709,6 +867,7 @@ export async function handleExamCreateNew(
         total_exams_created: createdResults.length,
         total_questions_created: totalQuestionsCreated,
         total_marks: totalCalculatedMarks,
+        warnings,
       },
       { status: 201 }
     );
@@ -719,6 +878,86 @@ export async function handleExamCreateNew(
       { status: 400 }
     );
   }
+}
+
+const CHOICE_QUESTION_TYPES = ["multiple_choice", "single_choice", "mcq", "true_false", "multiple_select"];
+const MAX_REPORTED_PROBLEMS = 100;
+
+interface PlannedExam {
+  label: string;
+  examItem: any;
+  examTitle: string;
+  departmentId: number | null;
+  examPayload: Record<string, any>;
+  atomicConfig: Record<string, any>;
+  questions: CleanQuestion[];
+}
+
+class ImportStepError extends Error {
+  messages: string[];
+  constructor(messages: string[]) {
+    super(messages[0] || "Import step failed");
+    this.messages = messages;
+  }
+}
+
+function isTruthyFlag(value: any): boolean {
+  if (typeof value === "string") return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
+  return Boolean(value);
+}
+
+function backendErrorText(data: any, status: number): string {
+  const fieldErrors = data?.errors && typeof data.errors === "object"
+    ? Object.values(data.errors).flat().filter((m) => typeof m === "string")
+    : [];
+  const base = firstText(fieldErrors[0], data?.message, data?.error) || `status ${status}`;
+  return base.length > 200 ? `${base.slice(0, 200)}…` : base;
+}
+
+function createRefusal(errors: string[], warnings: string[]): NextResponse {
+  const first = errors[0];
+  const error = errors.length === 1
+    ? `${first} Nothing was created.`
+    : `${errors.length} problems found, so nothing was created. First: ${first}`;
+  return NextResponse.json(
+    {
+      ok: false,
+      error,
+      errors: errors.slice(0, MAX_REPORTED_PROBLEMS),
+      total_problems: errors.length,
+      warnings,
+      created_exams: [],
+      total_exams_created: 0,
+      total_questions_created: 0,
+    },
+    { status: 422 }
+  );
+}
+
+/** Deletes exams and questions created by a failed import. Returns what could not be removed. */
+async function rollbackCreated(
+  baseApi: string,
+  headers: HeadersInit,
+  created: { examId: number; questionIds: number[] }[]
+): Promise<string[]> {
+  const notRemoved: string[] = [];
+  for (const entry of [...created].reverse()) {
+    for (const qId of entry.questionIds) {
+      try {
+        const res = await fetch(`${baseApi}/api/v1/questions/${qId}`, { method: "DELETE", headers });
+        if (!res.ok && res.status !== 404) notRemoved.push(`question ${qId}`);
+      } catch {
+        notRemoved.push(`question ${qId}`);
+      }
+    }
+    try {
+      const res = await fetch(`${baseApi}/api/v1/exams/${entry.examId}`, { method: "DELETE", headers });
+      if (!res.ok && res.status !== 404) notRemoved.push(`exam ${entry.examId}`);
+    } catch {
+      notRemoved.push(`exam ${entry.examId}`);
+    }
+  }
+  return notRemoved;
 }
 
 /**
@@ -1077,6 +1316,72 @@ export async function handleExamValidateJson(request: NextRequest): Promise<Next
 }
 
 /**
+ * Shared check for the department re-import: every exam and question id in
+ * the file must already belong to the target department.
+ */
+async function checkDepartmentFile(
+  examsList: any[],
+  baseApi: string,
+  headers: HeadersInit,
+  targetDeptId: number
+): Promise<{ snapshot: DepartmentSnapshot } | { response: NextResponse }> {
+  for (const exam of examsList) {
+    const examDeptId = exam.department_id ? Number(exam.department_id) : null;
+    if (examDeptId !== null && examDeptId !== targetDeptId) {
+      return {
+        response: NextResponse.json(
+          {
+            ok: false,
+            error: `Department mismatch: Uploaded file contains exams belonging to department ID ${examDeptId}, but target department is ID ${targetDeptId}. Never silently import another department's records.`,
+          },
+          { status: 422 }
+        ),
+      };
+    }
+  }
+
+  const snapshot = await loadDepartmentSnapshot(baseApi, headers, targetDeptId);
+  if (!snapshot) {
+    return {
+      response: NextResponse.json(
+        {
+          ok: false,
+          error: `Couldn't load the current exams of department ${targetDeptId}, so the file could not be checked and nothing was changed. Please try again.`,
+        },
+        { status: 502 }
+      ),
+    };
+  }
+
+  const problems = findOwnershipProblems(examsList, snapshot);
+  if (problems.length > 0) {
+    return {
+      response: NextResponse.json(
+        {
+          ok: false,
+          error: `This file has ${problems.length} exam or question id(s) that are not in this department, so nothing was changed. First: ${problems[0].message} Export the department again and edit that file.`,
+          foreign_records: problems.slice(0, 100),
+          total_foreign_records: problems.length,
+        },
+        { status: 422 }
+      ),
+    };
+  }
+
+  return { snapshot };
+}
+
+/** Stored question in the same normalized shape as an uploaded one. */
+function storedQuestion(raw: any): CleanQuestion | null {
+  return normalizeQuestions([raw])[0] || null;
+}
+
+/** Raw uploaded question records, in the same order as normalizeQuestions keeps them. */
+function keptRawQuestions(exam: any): any[] {
+  return examQuestionRecords(exam).filter((q: any) => Boolean(q?.question_text || q?.text || q?.title));
+}
+
+/**
  * POST /admin/departments/{id}/exams/preview-import
  * Validates department-level exam JSON re-import and computes detailed change set.
  */
@@ -1088,7 +1393,7 @@ export async function handleDepartmentExamPreview(
 ): Promise<NextResponse> {
   try {
     const authHeader = resolveAuthHeader(request, rawAuthHeader);
-    const { parsed: parsedJson, config } = await parseUploadedPayload(request);
+    const { parsed: parsedJson } = await parseUploadedPayload(request);
     const examsList = extractExamsList(parsedJson);
 
     if (examsList.length === 0) {
@@ -1098,21 +1403,6 @@ export async function handleDepartmentExamPreview(
       );
     }
 
-    // Validate department ID consistency
-    for (const exam of examsList) {
-      const examDeptId = exam.department_id ? Number(exam.department_id) : null;
-      if (examDeptId !== null && examDeptId !== targetDeptId) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: `Department mismatch: Uploaded file contains exams belonging to department ID ${examDeptId}, but target department is ID ${targetDeptId}. Never silently import another department's records.`,
-          },
-          { status: 422 }
-        );
-      }
-    }
-
-    // Fetch existing department exams from backend to compare
     const baseApi = backendUrl.replace(/\/api\/?$/, "");
     const headers: HeadersInit = {
       Accept: "application/json",
@@ -1120,38 +1410,20 @@ export async function handleDepartmentExamPreview(
       ...(authHeader ? { Authorization: authHeader } : {}),
     };
 
-    let existingExams: any[] = [];
-    try {
-      const res = await fetch(`${baseApi}/api/v1/admin/exams/export?department_id=${targetDeptId}`, {
-        headers,
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        if (data && Array.isArray(data.exams)) {
-          existingExams = data.exams;
-        }
-      }
-    } catch {
-      // If direct export fails, assume empty existing for mock/test environments
-    }
+    const check = await checkDepartmentFile(examsList, baseApi, headers, targetDeptId);
+    if ("response" in check) return check.response;
+    const { snapshot } = check;
 
-    const existingExamMap = new Map<number, any>();
-    existingExams.forEach((e) => existingExamMap.set(Number(e.id), e));
+    const curriculum = examsList.some((e) => normalizeQuestions(examQuestionRecords(e)).some((q) => hasPlacement(q)))
+      ? await loadCurriculumIndex(baseApi, headers, targetDeptId)
+      : null;
 
-    const existingQuestionMap = new Map<number, any>();
-    existingExams.forEach((e) => {
-      const qs = e.questions || e.exam_questions || [];
-      qs.forEach((qItem: any) => {
-        const q = qItem.question || qItem;
-        if (q?.id) existingQuestionMap.set(Number(q.id), q);
-      });
-    });
-
-    let examsDetected = examsList.length;
     let existingExamsMatched = 0;
+    let examsWithChanges = 0;
     let questionsDetected = 0;
     let existingQuestionsMatched = 0;
+    let questionsWithChanges = 0;
+    let unchangedQuestions = 0;
     let questionsWithWordingChanges = 0;
     let questionsWithUpdatedAnswers = 0;
     let explanationsAdded = 0;
@@ -1163,118 +1435,98 @@ export async function handleDepartmentExamPreview(
     let missingRecords = 0;
 
     const questionComparisons: any[] = [];
+    const curriculumProblems: string[] = [];
 
-    examsList.forEach((exam) => {
-      const examId = Number(exam.id);
-      const matchedExam = existingExamMap.get(examId);
+    examsList.forEach((exam, examIndex) => {
+      const examId = recordId(exam);
+      const matchedExam = examId ? snapshot.exams.get(examId) : undefined;
       if (matchedExam) {
         existingExamsMatched++;
+        if (Object.keys(changedExamFields(matchedExam, exam)).length > 0) examsWithChanges++;
       } else {
+        // No id: this exam is not in the database yet and will not be updated.
         unknownRecords++;
+        manualReviewRequired++;
       }
 
-      const rawQuestions = exam.questions || exam.exam_questions || [];
-      const normalized = normalizeQuestions(rawQuestions);
+      const normalized = normalizeQuestions(examQuestionRecords(exam));
+      const rawKept = keptRawQuestions(exam);
       questionsDetected += normalized.length;
 
-      normalized.forEach((q) => {
-        const qId = q.id ? Number(q.id) : null;
-        const existingQ = qId !== null ? existingQuestionMap.get(qId) : null;
-
-        if (existingQ) {
-          existingQuestionsMatched++;
-          let textChanged = false;
-          let answerChanged = false;
-          let explanationUpdated = false;
-          let curriculumChanged = false;
-
-          const oldText = existingQ.question_text || existingQ.text || "";
-          if (oldText.trim() !== q.question_text.trim()) {
-            textChanged = true;
-            questionsWithWordingChanges++;
+      normalized.forEach((q, qIndex) => {
+        if (curriculum && hasPlacement(q)) {
+          for (const problem of placementProblems(q, curriculum)) {
+            curriculumProblems.push(`Exam ${examIndex + 1}, question ${qIndex + 1}: ${problem}.`);
           }
+        }
 
-          const oldExplanation = existingQ.explanation || "";
-          if (!oldExplanation && q.explanation) {
-            explanationUpdated = true;
-            explanationsAdded++;
-          } else if (oldExplanation && q.explanation && oldExplanation !== q.explanation) {
-            explanationUpdated = true;
-            explanationsImproved++;
-          }
-
-          const oldCourseId = existingQ.course_id ?? null;
-          const newCourseId = q.course_id ?? null;
-          if (oldCourseId !== newCourseId) {
-            curriculumChanged = true;
-            curriculumMappingsUpdated++;
-          }
-
-          // Check answer changes
-          const oldOpts = existingQ.options || [];
-          const newOpts = q.options || [];
-          if (oldOpts.length !== newOpts.length) {
-            changedOptions++;
-          } else {
-            for (let i = 0; i < oldOpts.length; i++) {
-              const oldCorrect = Boolean(oldOpts[i].is_correct);
-              const newCorrect = Boolean(newOpts[i]?.is_correct);
-              if (oldCorrect !== newCorrect) {
-                answerChanged = true;
-                questionsWithUpdatedAnswers++;
-                break;
-              }
-            }
-          }
-
-          if (textChanged || answerChanged || explanationUpdated || curriculumChanged) {
-            questionComparisons.push({
-              question_id: qId,
-              exam_id: examId,
-              previous_text: oldText,
-              updated_text: q.question_text,
-              previous_explanation: oldExplanation,
-              updated_explanation: q.explanation || "",
-              changes_detected: {
-                text_changed: textChanged,
-                answer_changed: answerChanged,
-                explanation_updated: explanationUpdated,
-                curriculum_changed: curriculumChanged,
-              },
-            });
-          }
-        } else {
+        const stored = q.id ? snapshot.questions.get(q.id) : undefined;
+        if (!stored) {
           unknownRecords++;
           manualReviewRequired++;
+          return;
         }
+        existingQuestionsMatched++;
+        const old = storedQuestion(stored.question);
+        if (!old) return;
+        const diff = diffQuestion(old, q, rawKept[qIndex], stored.question);
+        if (!diff.any) {
+          unchangedQuestions++;
+          return;
+        }
+        questionsWithChanges++;
+        if (diff.text_changed) questionsWithWordingChanges++;
+        if (diff.answer_changed) questionsWithUpdatedAnswers++;
+        if (diff.options_changed) changedOptions++;
+        if (diff.explanation === "added") explanationsAdded++;
+        if (diff.explanation === "improved") explanationsImproved++;
+        if (diff.curriculum_changed) curriculumMappingsUpdated++;
+
+        questionComparisons.push({
+          question_id: q.id,
+          exam_id: examId,
+          previous_text: old.question_text,
+          updated_text: q.question_text,
+          previous_explanation: old.explanation || "",
+          updated_explanation: q.explanation || "",
+          changes_detected: {
+            text_changed: diff.text_changed,
+            answer_changed: diff.answer_changed,
+            options_changed: diff.options_changed,
+            explanation_updated: diff.explanation !== null,
+            curriculum_changed: diff.curriculum_changed,
+            metadata_changed: diff.metadata_changed,
+          },
+        });
       });
     });
 
-    // Check missing records (existing questions not in upload)
-    existingExams.forEach((e) => {
-      const eId = Number(e.id);
-      const uploadedExam = examsList.find((ex) => Number(ex.id) === eId);
-      const uploadedQIds = new Set(
-        (uploadedExam?.questions || uploadedExam?.exam_questions || []).map((q: any) => Number(q.id || q.question?.id))
-      );
-      const existingQs = e.questions || e.exam_questions || [];
-      existingQs.forEach((qItem: any) => {
-        const qId = Number(qItem.id || qItem.question?.id);
-        if (!uploadedQIds.has(qId)) {
-          missingRecords++;
-        }
+    // Stored questions of the uploaded exams that the file leaves out.
+    examsList.forEach((exam) => {
+      const examId = recordId(exam);
+      const stored = examId ? snapshot.exams.get(examId) : undefined;
+      if (!stored) return;
+      const uploadedIds = new Set(examQuestionRecords(exam).map((q: any) => recordId(q)).filter(Boolean));
+      examQuestionRecords(stored).forEach((q: any) => {
+        const qId = recordId(q);
+        if (qId && !uploadedIds.has(qId)) missingRecords++;
       });
     });
+
+    if (curriculumProblems.length > 0) manualReviewRequired += curriculumProblems.length;
 
     return NextResponse.json({
       ok: true,
       success: true,
       department_id: targetDeptId,
       summary: {
-        exams_detected: examsDetected,
+        exams_detected: examsList.length,
         existing_exams_matched: existingExamsMatched,
+        exams_with_changes: examsWithChanges,
         questions_detected: questionsDetected,
         existing_questions_matched: existingQuestionsMatched,
+        questions_with_changes: questionsWithChanges,
+        unchanged_questions: unchangedQuestions,
         questions_with_wording_changes: questionsWithWordingChanges,
         questions_with_updated_answers: questionsWithUpdatedAnswers,
         explanations_added: explanationsAdded,
@@ -1284,7 +1536,10 @@ export async function handleDepartmentExamPreview(
         manual_review_required: manualReviewRequired,
         unknown_records: unknownRecords,
         missing_records: missingRecords,
+        curriculum_problems: curriculumProblems.length,
       },
+      curriculum_problems: curriculumProblems.slice(0, 50),
+      curriculum_checked: Boolean(curriculum),
       question_comparisons: questionComparisons.slice(0, 50), // Sample for preview
     }, { status: 200 });
   } catch (error: any) {
@@ -1298,7 +1553,8 @@ export async function handleDepartmentExamPreview(
 
 /**
  * POST /admin/departments/{id}/exams/apply-import
- * Safely synchronizes corrected department exam questions into existing Ofijan database without duplicates.
+ * Updates only the exams and questions that are already stored in the target
+ * department, and only the ones the file actually changes.
  */
 export async function handleDepartmentExamApply(
   request: NextRequest,
@@ -1318,20 +1574,6 @@ export async function handleDepartmentExamApply(
       );
     }
 
-    // Re-verify department ID match
-    for (const exam of examsList) {
-      const examDeptId = exam.department_id ? Number(exam.department_id) : null;
-      if (examDeptId !== null && examDeptId !== targetDeptId) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: `Department mismatch: Uploaded file contains exams belonging to department ID ${examDeptId}, but target department is ID ${targetDeptId}.`,
-          },
-          { status: 422 }
-        );
-      }
-    }
-
     const baseApi = backendUrl.replace(/\/api\/?$/, "");
     const headers: HeadersInit = {
       Accept: "application/json",
@@ -1340,74 +1582,120 @@ export async function handleDepartmentExamApply(
       ...(authHeader ? { Authorization: authHeader } : {}),
     };
 
+    const check = await checkDepartmentFile(examsList, baseApi, headers, targetDeptId);
+    if ("response" in check) return check.response;
+    const { snapshot } = check;
+
+    // Curriculum places must belong to this department before anything is written.
+    const needsCurriculum = examsList.some((e) => normalizeQuestions(examQuestionRecords(e)).some((q) => hasPlacement(q)));
+    if (needsCurriculum) {
+      const curriculum = await loadCurriculumIndex(baseApi, headers, targetDeptId);
+      if (!curriculum) {
+        return NextResponse.json(
+          { ok: false, error: `Couldn't load the curriculum of department ${targetDeptId} to check the questions' places, so nothing was changed.` },
+          { status: 502 }
+        );
+      }
+      const problems: string[] = [];
+      examsList.forEach((exam, examIndex) => {
+        normalizeQuestions(examQuestionRecords(exam)).forEach((q, qIndex) => {
+          for (const problem of placementProblems(q, curriculum)) {
+            problems.push(`Exam ${examIndex + 1}, question ${qIndex + 1}: ${problem}.`);
+          }
+        });
+      });
+      if (problems.length > 0) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `${problems.length} curriculum place(s) in this file don't fit this department, so nothing was changed. First: ${problems[0]}`,
+            errors: problems.slice(0, 100),
+          },
+          { status: 422 }
+        );
+      }
+    }
+
     let examsUpdated = 0;
     let questionsUpdated = 0;
     let answersCorrected = 0;
     let explanationsAdded = 0;
     let explanationsImproved = 0;
     let curriculumMappingsUpdated = 0;
+    let unchangedQuestions = 0;
     let skippedQuestions = 0;
     let failedUpdates = 0;
     let manualReviewRequired = 0;
+    const failures: string[] = [];
+    let questionsDetected = 0;
 
     for (const examItem of examsList) {
-      const examId = Number(examItem.id);
-      if (!examId || isNaN(examId)) {
+      const examId = recordId(examItem);
+      const storedExam = examId ? snapshot.exams.get(examId) : undefined;
+      const examLabel = String(examItem.exam_title || examItem.title || (examId ? `exam ${examId}` : "an exam without id"));
+
+      if (!examId || !storedExam) {
         manualReviewRequired++;
-        continue;
-      }
-
-      // Update exam record
-      try {
-        const examPayload: any = {
-          exam_title: examItem.exam_title || examItem.title,
-          description: examItem.description,
-          category_id: examItem.category_id ? Number(examItem.category_id) : undefined,
-          department_id: targetDeptId,
-          total_time: examItem.total_time ? Number(examItem.total_time) : undefined,
-          passing_percentage: examItem.passing_percentage ? Number(examItem.passing_percentage) : undefined,
-          academic_year: examItem.academic_year,
-        };
-
-        const updateRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, {
-          method: "PUT",
-          headers,
-          body: JSON.stringify(examPayload),
-        });
-
-        if (updateRes.ok) {
-          examsUpdated++;
+      } else {
+        const examChanges = changedExamFields(storedExam, examItem);
+        if (Object.keys(examChanges).length > 0) {
+          try {
+            const updateRes = await fetch(`${baseApi}/api/v1/exams/${examId}`, {
+              method: "PUT",
+              headers,
+              body: JSON.stringify({ ...examChanges, department_id: targetDeptId }),
+            });
+            if (updateRes.ok) {
+              examsUpdated++;
+            } else {
+              failedUpdates++;
+              const data = await updateRes.json().catch(() => ({}));
+              failures.push(`${examLabel}: exam details not saved (${data?.message || `status ${updateRes.status}`}).`);
+            }
+          } catch (err: any) {
+            failedUpdates++;
+            failures.push(`${examLabel}: exam details not saved (${err?.message || "request failed"}).`);
+          }
         }
-      } catch {
-        failedUpdates++;
       }
 
-      // Update questions
-      const questions = normalizeQuestions(examItem.questions || examItem.exam_questions || []);
-      for (const q of questions) {
-        if (!q.id) {
+      const questions = normalizeQuestions(examQuestionRecords(examItem));
+      const rawKept = keptRawQuestions(examItem);
+      questionsDetected += questions.length;
+
+      for (let qIndex = 0; qIndex < questions.length; qIndex++) {
+        const q = questions[qIndex];
+        const stored = q.id ? snapshot.questions.get(q.id) : undefined;
+        if (!stored) {
           skippedQuestions++;
           continue;
         }
+        const old = storedQuestion(stored.question);
+        const diff = old ? diffQuestion(old, q, rawKept[qIndex], stored.question) : null;
+        if (diff && !diff.any) {
+          unchangedQuestions++;
+          continue;
+        }
+
+        const qPayload: any = {
+          question_text: q.question_text,
+          points: q.points || 1,
+          department_id: targetDeptId,
+          ...questionMetadataPayload(q),
+        };
+        if (normalizedText(q.explanation)) qPayload.explanation = q.explanation;
+        // Only send options when they changed, so option ids (and the
+        // students' saved answers that point at them) stay intact.
+        if (!diff || diff.options_changed) {
+          qPayload.options = q.options.map((o) => ({
+            ...(o.id ? { id: o.id } : {}),
+            ...(o.option_label ? { option_label: o.option_label } : {}),
+            option_text: o.option_text,
+            is_correct: o.is_correct ? 1 : 0,
+          }));
+        }
 
         try {
-          const qPayload: any = {
-            question_text: q.question_text,
-            explanation: q.explanation || "",
-            points: q.points || 1,
-            department_id: targetDeptId,
-            ...questionMetadataPayload(q),
-            course_id: q.course_id ?? undefined,
-            chapter_id: q.chapter_id ?? undefined,
-            topic_id: q.topic_id ?? undefined,
-            sub_topic_id: q.sub_topic_id ?? undefined,
-            options: q.options.map((o) => ({
-              id: o.id,
-              option_text: o.option_text,
-              is_correct: o.is_correct ? 1 : 0,
-            })),
-          };
-
           const qRes = await fetch(`${baseApi}/api/v1/questions/${q.id}`, {
             method: "PUT",
             headers,
@@ -1416,33 +1704,43 @@ export async function handleDepartmentExamApply(
 
           if (qRes.ok) {
             questionsUpdated++;
-            if (q.explanation) explanationsAdded++;
+            if (diff?.answer_changed) answersCorrected++;
+            if (diff?.explanation === "added") explanationsAdded++;
+            if (diff?.explanation === "improved") explanationsImproved++;
+            if (diff?.curriculum_changed) curriculumMappingsUpdated++;
           } else {
             failedUpdates++;
+            const data = await qRes.json().catch(() => ({}));
+            const fieldErrors = data?.errors && typeof data.errors === "object" ? Object.values(data.errors).flat() : [];
+            failures.push(`${examLabel}, question ${qIndex + 1} (id ${q.id}): not saved (${fieldErrors[0] || data?.message || `status ${qRes.status}`}).`);
           }
-        } catch {
+        } catch (err: any) {
           failedUpdates++;
+          failures.push(`${examLabel}, question ${qIndex + 1} (id ${q.id}): not saved (${err?.message || "request failed"}).`);
         }
       }
     }
 
-    const totalQuestions = examsList.reduce((sum, e) => sum + (e.questions?.length || e.exam_questions?.length || 0), 0);
+    const message = failedUpdates > 0
+      ? `Updated ${examsUpdated} exam(s) and ${questionsUpdated} question(s) in department ID ${targetDeptId}, but ${failedUpdates} update(s) failed.`
+      : `Successfully synchronized department ID ${targetDeptId}: updated ${examsUpdated} exam(s) and ${questionsUpdated} question(s); ${unchangedQuestions} question(s) were already up to date.`;
 
     return NextResponse.json({
-      ok: true,
-      success: true,
-      message: `Successfully synchronized department ID ${targetDeptId}: updated ${examsUpdated} exam(s) and ${questionsUpdated} question(s).`,
+      ok: failedUpdates === 0,
+      success: failedUpdates === 0,
+      message,
+      failures: failures.slice(0, 100),
       metrics: {
         department_id: targetDeptId,
         exams_detected: examsList.length,
         exams_updated: examsUpdated,
-        questions_detected: totalQuestions,
+        questions_detected: questionsDetected,
         questions_updated: questionsUpdated,
         answers_corrected: answersCorrected,
         explanations_added: explanationsAdded,
         explanations_improved: explanationsImproved,
         curriculum_mappings_updated: curriculumMappingsUpdated,
-        unchanged_questions: Math.max(0, totalQuestions - questionsUpdated),
+        unchanged_questions: unchangedQuestions,
         skipped_questions: skippedQuestions,
         failed_updates: failedUpdates,
         manual_review_required: manualReviewRequired,
@@ -1456,5 +1754,3 @@ export async function handleDepartmentExamApply(
     );
   }
 }
-
-

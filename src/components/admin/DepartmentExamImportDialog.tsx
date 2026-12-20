@@ -152,7 +152,11 @@ export function DepartmentExamImportDialog({ department, open, onOpenChange, onI
       const data = await examImportApi.departmentApply(department.id, file);
       setResult(data);
       setStep("result");
-      toast.success(data?.message || "Import applied successfully.");
+      if (data?.ok === false) {
+        toast.warning(data?.message || "Some updates were not saved.");
+      } else {
+        toast.success(data?.message || "Import applied successfully.");
+      }
       onImported?.();
     } catch (err: any) {
       const msg = err?.message || "Failed to apply import.";
@@ -344,6 +348,19 @@ export function DepartmentExamImportDialog({ department, open, onOpenChange, onI
               </div>
             )}
 
+            {Array.isArray(preview?.curriculum_problems) && preview.curriculum_problems.length > 0 ? (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                <div className="font-semibold mb-1">
+                  {summary.curriculum_problems ?? preview.curriculum_problems.length} curriculum place(s) don't fit this department. Applying will be refused until they are fixed.
+                </div>
+                <ul className="list-disc pl-5 space-y-0.5 text-xs">
+                  {preview.curriculum_problems.slice(0, 10).map((p: string, i: number) => (
+                    <li key={i}>{safeRender(p)}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             {summary.unknown_records > 0 || summary.manual_review_required > 0 ? (
               <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                 <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -435,6 +452,16 @@ export function DepartmentExamImportDialog({ department, open, onOpenChange, onI
                 </div>
               ))}
             </div>
+            {Array.isArray(result.failures) && result.failures.length > 0 ? (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                <div className="font-semibold mb-1">Not saved</div>
+                <ul className="list-disc pl-5 space-y-0.5 text-xs">
+                  {result.failures.slice(0, 20).map((f: string, i: number) => (
+                    <li key={i}>{safeRender(f)}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <DialogFooter>
               <Button variant="outline" onClick={downloadReport}>
                 <Download className="h-4 w-4 mr-2" />
