@@ -485,7 +485,6 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/live/sessions': { data: { success: true, data: [] } },
   '/admin/revenue': { data: { success: true, data: { total_revenue: 0, monthly_revenue: [], daily_revenue: [] } } },
   '/admin/premium-users': { data: { success: true, data: [], meta: { total: 0 } } },
-  '/user-activity-logs/recent': { data: { success: true, data: [] } },
   '/exam-categories/distribution': { data: { success: true, data: [] } },
   '/notifications': { data: { success: true, data: [] } },
   '/admin/notifications': { data: { success: true, data: [] } },
@@ -494,7 +493,6 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
 const GRACEFUL_FALLBACKS: Record<string, any> = {
   '/admin/revenue': { success: true, data: { total_revenue: 0, monthly_revenue: [], daily_revenue: [] } },
   '/admin/premium-users': { success: true, data: [], meta: { total: 0 } },
-  '/user-activity-logs/recent': { success: true, data: [] },
   '/exam-categories/distribution': { success: true, data: [] },
   '/notifications': { success: true, data: [] },
   '/admin/live/sessions': { success: true, data: [] },

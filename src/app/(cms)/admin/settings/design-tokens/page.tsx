@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -101,6 +103,13 @@ export default function DesignTokensPage() {
       {/* Masthead */}
       <header className="flex flex-col gap-4 border-b-2 border-stone-900 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
+          <Link
+            href="/admin/settings"
+            className="mb-3 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-stone-500 hover:text-stone-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to settings
+          </Link>
           <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-stone-500">
             Ofijan CMS · Design system
           </p>

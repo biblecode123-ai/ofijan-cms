@@ -232,6 +232,34 @@ export default function PlansSettingsPage() {
         </div>
       </div>
 
+      {/* Summary */}
+      {!loading && !error && plans.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="cms-kpi p-4">
+            <p className="cms-tag">Total plans</p>
+            <p className="font-mono text-xl font-semibold tabular-nums text-slate-900">{plans.length}</p>
+          </div>
+          <div className="cms-kpi p-4">
+            <p className="cms-tag">Active</p>
+            <p className="font-mono text-xl font-semibold tabular-nums text-slate-900">
+              {plans.filter((p) => p.is_active).length}
+            </p>
+          </div>
+          <div className="cms-kpi p-4">
+            <p className="cms-tag">Hidden</p>
+            <p className="font-mono text-xl font-semibold tabular-nums text-slate-900">
+              {plans.filter((p) => !p.is_active).length}
+            </p>
+          </div>
+          <div className="cms-kpi p-4">
+            <p className="cms-tag">Unlimited access</p>
+            <p className="font-mono text-xl font-semibold tabular-nums text-slate-900">
+              {plans.filter((p) => p.has_unlimited_access).length}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">

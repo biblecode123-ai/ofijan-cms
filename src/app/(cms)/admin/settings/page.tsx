@@ -15,6 +15,7 @@ import {
   BarChart3,
   Palette,
   Settings,
+  SlidersHorizontal,
   ChevronRight,
 } from "lucide-react";
 
@@ -42,7 +43,7 @@ const settingsSections = [
     title: "Payments",
     description: "Review student payment proofs and activate premium",
     icon: CreditCard,
-    href: "/admin/settings/payments",
+    href: "/admin/payments",
     color: "text-amber-600",
     bg: "bg-amber-50",
   },
@@ -54,6 +55,15 @@ const settingsSections = [
     href: "/admin/settings/plans",
     color: "text-purple-600",
     bg: "bg-purple-50",
+  },
+  {
+    id: "features",
+    title: "Feature Access",
+    description: "Choose which features are free and which need premium",
+    icon: SlidersHorizontal,
+    href: "/admin/settings/features",
+    color: "text-fuchsia-600",
+    bg: "bg-fuchsia-50",
   },
   {
     id: "ai",

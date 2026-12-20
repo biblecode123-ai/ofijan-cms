@@ -7,7 +7,7 @@ export default function PaymentsPage() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/admin/settings");
+    router.replace("/admin/payments");
   }, [router]);
 
   return null;

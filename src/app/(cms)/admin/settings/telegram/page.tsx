@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  ArrowLeft,
   Pencil,
   Eye,
   EyeOff,
@@ -556,6 +558,13 @@ export default function TelegramSettingsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
         <div>
+          <Link
+            href="/admin/settings"
+            className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Settings
+          </Link>
           <h1 className="text-3xl font-extrabold tracking-tight flex items-center gap-3 text-slate-900">
             <span className="p-2 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 shadow-sm">
               <Send className="h-7 w-7" />

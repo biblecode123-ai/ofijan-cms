@@ -43,12 +43,15 @@ const DEFAULT_SETTINGS: SystemSettings = {
 
 export function useAdminSettings() {
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
+  const [savedSettings, setSavedSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchSettings = useCallback(async () => {
     try {
       setLoading(true);
+      setError(null);
       const data = await adminApi.getSettings();
       if (data && typeof data === "object") {
         const processed: SystemSettings = {};
@@ -69,10 +72,13 @@ export function useAdminSettings() {
             processed[key] = Number(value);
           else processed[key] = value;
         });
-        setSettings((prev) => ({ ...prev, ...processed }));
+        const next = { ...DEFAULT_SETTINGS, ...processed };
+        setSettings(next);
+        setSavedSettings(next);
       }
-    } catch (error) {
-      console.error("Failed to fetch settings:", error);
+    } catch (err) {
+      console.error("Failed to fetch settings:", err);
+      setError(err instanceof Error ? err.message : "Failed to load settings");
       toast.error("Failed to load settings");
     } finally {
       setLoading(false);
@@ -83,6 +89,7 @@ export function useAdminSettings() {
     try {
       setSaving(true);
       await adminApi.updateSettings(settings);
+      setSavedSettings(settings);
       toast.success("Settings saved successfully!");
     } catch (error) {
       console.error("Failed to save settings:", error);
@@ -96,6 +103,12 @@ export function useAdminSettings() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   }, []);
 
+  const resetSettings = useCallback(() => {
+    setSettings(savedSettings);
+  }, [savedSettings]);
+
+  const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
+
   useEffect(() => {
     fetchSettings();
   }, [fetchSettings]);
@@ -104,8 +117,11 @@ export function useAdminSettings() {
     settings,
     loading,
     saving,
+    error,
+    dirty,
     fetchSettings,
     saveSettings,
     updateSetting,
+    resetSettings,
   };
 }
