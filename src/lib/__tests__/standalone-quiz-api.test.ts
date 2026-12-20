@@ -19,9 +19,9 @@ function question(overrides: Partial<QuestionDraft> = {}): QuestionDraft {
   const q = emptyQuestion();
   q.question_text = "2 + 2?";
   q.options = [
-    { key: "a", option_text: "4", option_image: null, is_correct: true },
-    { key: "b", option_text: "5", option_image: null, is_correct: false },
-    { key: "c", option_text: "", option_image: null, is_correct: false },
+    { key: "a", option_text: "4", option_image: null, is_correct: true, match_text: "" },
+    { key: "b", option_text: "5", option_image: null, is_correct: false, match_text: "" },
+    { key: "c", option_text: "", option_image: null, is_correct: false, match_text: "" },
   ];
   return { ...q, ...overrides };
 }
@@ -38,18 +38,18 @@ describe("validateQuestions", () => {
   it("flags missing text, too few answers and a wrong number of correct answers", () => {
     const problems = validateQuestions([
       question({ question_text: " " }),
-      question({ options: [{ key: "x", option_text: "only", option_image: null, is_correct: true }] }),
+      question({ options: [{ key: "x", option_text: "only", option_image: null, is_correct: true, match_text: "" }] }),
       question({
         options: [
-          { key: "a", option_text: "A", option_image: null, is_correct: true },
-          { key: "b", option_text: "B", option_image: null, is_correct: true },
+          { key: "a", option_text: "A", option_image: null, is_correct: true, match_text: "" },
+          { key: "b", option_text: "B", option_image: null, is_correct: true, match_text: "" },
         ],
       }),
       question({
         question_type: "multiple_choice",
         options: [
-          { key: "a", option_text: "A", option_image: null, is_correct: false },
-          { key: "b", option_text: "B", option_image: null, is_correct: false },
+          { key: "a", option_text: "A", option_image: null, is_correct: false, match_text: "" },
+          { key: "b", option_text: "B", option_image: null, is_correct: false, match_text: "" },
         ],
       }),
       question({ points: "0" }),
@@ -66,9 +66,9 @@ describe("validateQuestions", () => {
   it("ignores a correct mark on a blank answer", () => {
     const q = question({
       options: [
-        { key: "a", option_text: "A", option_image: null, is_correct: false },
-        { key: "b", option_text: "B", option_image: null, is_correct: false },
-        { key: "c", option_text: "", option_image: null, is_correct: true },
+        { key: "a", option_text: "A", option_image: null, is_correct: false, match_text: "" },
+        { key: "b", option_text: "B", option_image: null, is_correct: false, match_text: "" },
+        { key: "c", option_text: "", option_image: null, is_correct: true, match_text: "" },
       ],
     });
     expect(validateQuestions([q])).toEqual(["Question 1 needs exactly one correct answer."]);
@@ -89,6 +89,10 @@ describe("draftsToPayload", () => {
         explanation: null,
         question_type: "single_choice",
         points: 2.5,
+        difficulty: null,
+        tags: [],
+        hint: null,
+        time_limit_seconds: null,
         options: [
           { option_text: "4", option_image: null, is_correct: true },
           { option_text: "5", option_image: null, is_correct: false },
@@ -117,8 +121,8 @@ describe("rich questions", () => {
   it("accepts an answer that is only an image", () => {
     const q = question({
       options: [
-        { key: "a", option_text: "", option_image: "data:image/png;base64,AAAA", is_correct: true },
-        { key: "b", option_text: "No", option_image: null, is_correct: false },
+        { key: "a", option_text: "", option_image: "data:image/png;base64,AAAA", is_correct: true, match_text: "" },
+        { key: "b", option_text: "No", option_image: null, is_correct: false, match_text: "" },
       ],
     });
     expect(validateQuestions([q])).toEqual([]);
@@ -146,8 +150,8 @@ describe("rich questions", () => {
     const q = question({
       question_type: "multiple_choice",
       options: [
-        { key: "a", option_text: "A", option_image: null, is_correct: true },
-        { key: "b", option_text: "B", option_image: null, is_correct: true },
+        { key: "a", option_text: "A", option_image: null, is_correct: true, match_text: "" },
+        { key: "b", option_text: "B", option_image: null, is_correct: true, match_text: "" },
       ],
     });
     expect(changeQuestionType(q, "single_choice").options.map((o) => o.is_correct)).toEqual([true, false]);

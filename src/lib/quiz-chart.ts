@@ -27,9 +27,19 @@ export interface QuizTableSpec {
   rows: string[][];
 }
 
+export interface QuizVideo {
+  provider: "youtube" | "vimeo";
+  id: string;
+  url: string;
+}
+
 export interface QuizMedia {
   chart?: QuizChartSpec | null;
   table?: QuizTableSpec | null;
+  /** Saved as {provider, id, url}; sent from the editor as the link text. */
+  video?: QuizVideo | string | null;
+  /** Stored path ("standalone-quizzes/x.mp3") or a new data URL from the editor. */
+  audio?: string | null;
 }
 
 /** Categorical colours in fixed order (validated light palette). */

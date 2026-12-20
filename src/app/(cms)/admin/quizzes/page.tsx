@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -15,8 +15,14 @@ import {
   Copy,
   Crown,
   Eye,
+  FileUp,
+  GripVertical,
+  History,
+  Lightbulb,
+  Link2,
   Loader2,
   Lock,
+  Music,
   Pencil,
   Plus,
   Radio,
@@ -25,6 +31,7 @@ import {
   Save,
   Search,
   Trash2,
+  Video,
   X,
   Zap,
 } from "lucide-react";
@@ -43,7 +50,9 @@ import { TableEditor } from "@/components/standalone-quiz/TableEditor";
 import { OptionImageButton } from "@/components/standalone-quiz/OptionImageButton";
 import { QuestionBankDialog } from "@/components/standalone-quiz/QuestionBankDialog";
 import { QuizPreviewDialog } from "@/components/standalone-quiz/QuizPreviewDialog";
-import { ExamQuizzesSection } from "@/components/quizzes/ExamQuizzesSection";
+import { QuizImportDialog } from "@/components/standalone-quiz/QuizImportDialog";
+import { AudioField, VideoField } from "@/components/standalone-quiz/QuestionMediaFields";
+import { clearAutosave, loadAutosave, saveAutosave, savedAgo, type AutosaveEntry } from "@/lib/quiz-autosave";
 import {
   changeQuestionType,
   draftKey,
@@ -52,8 +61,12 @@ import {
   emptyChart,
   emptyQuestion,
   emptyTable,
+  isBlankQuestion,
   mergeImportedQuestions,
+  moveItem,
+  DIFFICULTY_LABELS,
   QUESTION_TYPE_LABELS,
+  QUIZ_LIMITS,
   fromLocalInput,
   questionToDraft,
   quizWindowState,
@@ -61,6 +74,7 @@ import {
   toLocalInput,
   validateQuestions,
   type BankDrafts,
+  type Difficulty,
   type QuestionDraft,
   type StandaloneQuestionType,
   type StandaloneQuiz,
@@ -468,7 +482,6 @@ export default function QuizzesPage() {
         </div>
       )}
 
-      <ExamQuizzesSection />
 
       <ReportDialog quiz={reportFor} onClose={() => setReportFor(null)} />
 
@@ -597,7 +610,22 @@ function QuizEditor({
   const [bankOpen, setBankOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [importedIds, setImportedIds] = useState<Set<number>>(() => new Set());
+  const [importOpen, setImportOpen] = useState(false);
+  const [restore, setRestore] = useState<AutosaveEntry<QuizForm> | null>(null);
+  const [autosaved, setAutosaved] = useState<null | { at: string; note: string }>(null);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  /** What the editor held when it opened; autosave starts once that changes. */
+  const baseline = useRef<string | null>(quiz ? null : JSON.stringify({ form: EMPTY_FORM, questions: [] }));
   const locked = (current?.attempts_count ?? 0) > 0;
+  const quizId = quiz?.id ?? null;
+
+  // Offer back unsaved work from an earlier visit.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const entry = loadAutosave(window.localStorage, quizId, EMPTY_FORM);
+    if (entry && (entry.questions.some((q) => !isBlankQuestion(q)) || entry.form.title.trim())) setRestore(entry);
+  }, [quizId]);
 
   useEffect(() => {
     if (!quiz) return;
@@ -606,11 +634,60 @@ function QuizEditor({
       .then((full) => {
         setCurrent({ ...quiz, ...full });
         setForm(quizToForm(full));
-        setQuestions((full.questions ?? []).map(questionToDraft));
+        const drafts = (full.questions ?? []).map(questionToDraft);
+        setQuestions(drafts);
+        baseline.current = JSON.stringify({ form: quizToForm(full), questions: drafts });
       })
       .catch((err) => toast.error(err instanceof Error ? err.message : "Could not load the quiz."))
       .finally(() => setLoading(false));
   }, [quiz]);
+
+  // Keep unsaved work in this browser while the editor is open.
+  useEffect(() => {
+    if (loading || restore || baseline.current === null || typeof window === "undefined") return;
+    const snapshot = JSON.stringify({ form, questions: questions.filter((q) => !isBlankQuestion(q)) });
+    const base = JSON.parse(baseline.current) as { form: QuizForm; questions: QuestionDraft[] };
+    if (snapshot === JSON.stringify({ form: base.form, questions: base.questions.filter((q) => !isBlankQuestion(q)) })) return;
+    const timer = window.setTimeout(() => {
+      const result = saveAutosave(window.localStorage, quizId, form, questions);
+      if (result === "failed") setAutosaved({ at: new Date().toISOString(), note: "This browser is out of room, so changes are not kept here." });
+      else
+        setAutosaved({
+          at: new Date().toISOString(),
+          note: result === "saved" ? "Changes kept in this browser" : "Changes kept in this browser, without new images and audio",
+        });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [form, questions, loading, restore, quizId]);
+
+  const restoreAutosave = () => {
+    if (!restore) return;
+    setForm(restore.form);
+    setQuestions(restore.questions.length ? restore.questions : [emptyQuestion()]);
+    toast.success(
+      restore.mediaDropped
+        ? "Restored your unsaved changes. New images and audio did not fit in the browser, so add them again."
+        : "Restored your unsaved changes."
+    );
+    setRestore(null);
+  };
+
+  const discardAutosave = () => {
+    if (typeof window !== "undefined") clearAutosave(window.localStorage, quizId);
+    setRestore(null);
+  };
+
+  const importQuestions = (imported: QuestionDraft[]) => {
+    setQuestions((qs) => [...qs.filter((q) => !isBlankQuestion(q)), ...imported]);
+    toast.success(`Added ${imported.length} ${imported.length === 1 ? "question" : "questions"}. Check them before publishing.`);
+    setImportOpen(false);
+  };
+
+  const dropQuestion = (to: number) => {
+    if (dragIndex !== null && dragIndex !== to) setQuestions((qs) => moveItem(qs, dragIndex, to));
+    setDragIndex(null);
+    setDropIndex(null);
+  };
 
   const set = <K extends keyof QuizForm>(key: K, value: QuizForm[K]) => setForm((f) => ({ ...f, [key]: value }));
   const problems = useMemo(() => validateQuestions(questions), [questions]);
@@ -707,6 +784,7 @@ function QuizEditor({
     try {
       const saved = current ? await standaloneQuizApi.update(current.id, payload) : await standaloneQuizApi.create(payload);
       if (andPublish && saved?.id) await standaloneQuizApi.publish(saved.id);
+      if (typeof window !== "undefined") clearAutosave(window.localStorage, quizId);
       toast.success(andPublish ? "Quiz saved and published." : "Quiz saved.");
       onClose(true);
     } catch (err) {
@@ -741,6 +819,29 @@ function QuizEditor({
           </p>
         </div>
       </div>
+
+      {restore && (
+        <div
+          className="flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950 sm:flex-row sm:items-center sm:justify-between"
+          data-testid="autosave-restore"
+        >
+          <div className="flex items-start gap-2">
+            <History className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              You have unsaved changes to this quiz from {savedAgo(restore.savedAt)} ({restore.questions.filter((q) => !isBlankQuestion(q)).length}{" "}
+              questions). Restore them?
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={discardAutosave}>
+              Discard
+            </Button>
+            <Button size="sm" onClick={restoreAutosave} data-testid="autosave-restore-button">
+              Restore
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -908,6 +1009,10 @@ function QuizEditor({
           </div>
           {!locked && (
             <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => setImportOpen(true)} data-testid="open-import">
+                <FileUp className="mr-2 h-4 w-4" />
+                Import questions
+              </Button>
               <Button variant="outline" onClick={() => setBankOpen(true)} data-testid="open-bank">
                 <BookOpen className="mr-2 h-4 w-4" />
                 Add from question bank
@@ -931,8 +1036,42 @@ function QuizEditor({
             <p className="py-6 text-center text-sm text-muted-foreground">No questions yet. Add the first one.</p>
           )}
           {questions.map((q, index) => (
-            <div key={q.key} className="rounded-lg border p-4" data-testid={`question-${index + 1}`}>
+            <div
+              key={q.key}
+              className={`rounded-lg border p-4 transition ${dragIndex === index ? "opacity-50" : ""} ${
+                dropIndex === index && dragIndex !== index ? "border-primary ring-2 ring-primary/30" : ""
+              }`}
+              data-testid={`question-${index + 1}`}
+              onDragOver={(e) => {
+                if (dragIndex === null) return;
+                e.preventDefault();
+                if (dropIndex !== index) setDropIndex(index);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                dropQuestion(index);
+              }}
+            >
               <div className="mb-3 flex flex-wrap items-center gap-2">
+                {!locked && (
+                  <span
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(index));
+                      setDragIndex(index);
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setDropIndex(null);
+                    }}
+                    className="cursor-grab text-muted-foreground hover:text-foreground"
+                    title="Drag to reorder"
+                    data-testid={`drag-${index + 1}`}
+                  >
+                    <GripVertical className="h-5 w-5" />
+                  </span>
+                )}
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                   {index + 1}
                 </span>
@@ -1010,12 +1149,14 @@ function QuizEditor({
                 setCorrect={(optionKey, checked) => setCorrect(q, optionKey, checked)}
               />
 
+              <QuestionSettings q={q} n={index + 1} locked={locked} update={(patch) => updateQuestion(q.key, patch)} />
+
               <MathTextarea
                 className="mt-3"
                 value={q.explanation}
                 disabled={locked}
                 rows={2}
-                placeholder="Explanation (optional, shown after the quiz)"
+                placeholder="Explanation (optional, shown with the answer when students review the quiz)"
                 ariaLabel={`Question ${index + 1} explanation`}
                 compactToolbar
                 onChange={(value) => updateQuestion(q.key, { explanation: value })}
@@ -1031,6 +1172,7 @@ function QuizEditor({
         onImport={importFromBank}
         alreadyImported={importedIds}
       />
+      <QuizImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImport={importQuestions} />
       <QuizPreviewDialog
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
@@ -1041,7 +1183,12 @@ function QuizEditor({
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
-          <div className="text-sm">
+          <div className="space-y-0.5 text-sm">
+            {autosaved && (
+              <div className="text-xs text-muted-foreground" data-testid="autosave-status">
+                {autosaved.note}
+              </div>
+            )}
             {problems.length === 0 ? (
               <span className="inline-flex items-center gap-1 text-emerald-700">
                 <CheckCircle2 className="h-4 w-4" />
@@ -1053,7 +1200,7 @@ function QuizEditor({
               </span>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => onClose(false)}>
               Cancel
             </Button>
@@ -1099,6 +1246,8 @@ function QuestionBody({
   setCorrect: (optionKey: string, checked: boolean) => void;
 }) {
   const [showPassage, setShowPassage] = useState(!!(q.passage || q.passage_title));
+  const [showVideo, setShowVideo] = useState(!!q.video_url);
+  const [showAudio, setShowAudio] = useState(!!q.audio);
   const n = index + 1;
   const setOption = (key: string, patch: Partial<QuestionDraft["options"][number]>) =>
     update({ options: q.options.map((x) => (x.key === key ? { ...x, ...patch } : x)) });
@@ -1173,6 +1322,18 @@ function QuestionBody({
               Add table
             </Button>
           )}
+          {!showVideo && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowVideo(true)}>
+              <Video className="mr-1 h-4 w-4" />
+              Add video
+            </Button>
+          )}
+          {!showAudio && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowAudio(true)}>
+              <Music className="mr-1 h-4 w-4" />
+              Add audio
+            </Button>
+          )}
         </div>
       )}
 
@@ -1197,8 +1358,36 @@ function QuestionBody({
         />
       )}
       {q.table && <TableEditor value={q.table} disabled={locked} onChange={(table) => update({ table })} onRemove={() => update({ table: null })} />}
+      {showVideo && (
+        <VideoField
+          value={q.video_url}
+          disabled={locked}
+          label={`Question ${n}`}
+          onChange={(video_url) => update({ video_url })}
+          onRemove={() => {
+            update({ video_url: "" });
+            setShowVideo(false);
+          }}
+        />
+      )}
+      {showAudio && (
+        <AudioField
+          value={q.audio}
+          url={q.audio_url}
+          disabled={locked}
+          label={`Question ${n}`}
+          onChange={(audio) => {
+            update({ audio, audio_url: null });
+            if (!audio) setShowAudio(false);
+          }}
+        />
+      )}
 
-      {q.question_type === "fill_blank" ? (
+      {q.question_type === "ordering" ? (
+        <OrderingEditor q={q} n={n} locked={locked} update={update} setOption={setOption} />
+      ) : q.question_type === "matching" ? (
+        <MatchingEditor q={q} n={n} locked={locked} update={update} setOption={setOption} />
+      ) : q.question_type === "fill_blank" ? (
         <div className="space-y-2" data-testid={`accepted-answers-${n}`}>
           <p className="text-xs text-muted-foreground">
             Accepted answers. A student is right when their answer matches one of these, ignoring capital letters, extra spaces and a
@@ -1302,7 +1491,7 @@ function QuestionBody({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => update({ options: [...q.options, { key: draftKey(), option_text: "", option_image: null, is_correct: false }] })}
+              onClick={() => update({ options: [...q.options, { key: draftKey(), option_text: "", option_image: null, is_correct: false, match_text: "" }] })}
             >
               <Plus className="mr-1 h-4 w-4" />
               Add answer
@@ -1313,3 +1502,265 @@ function QuestionBody({
     </div>
   );
 }
+
+type SetOption = (key: string, patch: Partial<QuestionDraft["options"][number]>) => void;
+
+const newOption = () => ({ key: draftKey(), option_text: "", option_image: null, is_correct: false, match_text: "" });
+
+/**
+ * Items to put in order, entered in the right order. Students always see
+ * them mixed up. Drag the handle or use the arrows to reorder.
+ */
+function OrderingEditor({
+  q,
+  n,
+  locked,
+  update,
+  setOption,
+}: {
+  q: QuestionDraft;
+  n: number;
+  locked: boolean;
+  update: (patch: Partial<QuestionDraft>) => void;
+  setOption: SetOption;
+}) {
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const move = (from: number, to: number) => update({ options: moveItem(q.options, from, to) });
+  return (
+    <div className="space-y-2" data-testid={`ordering-${n}`}>
+      <p className="text-xs text-muted-foreground">
+        Enter the items in the right order, first to last. Students see them mixed up and must put them back in this order.
+      </p>
+      {q.options.map((o, oi) => (
+        <div
+          key={o.key}
+          className={`flex items-center gap-2 rounded-md ${dragFrom === oi ? "opacity-50" : ""}`}
+          onDragOver={(e) => dragFrom !== null && e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (dragFrom !== null) move(dragFrom, oi);
+            setDragFrom(null);
+          }}
+        >
+          {!locked && (
+            <span
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = "move";
+                setDragFrom(oi);
+              }}
+              onDragEnd={() => setDragFrom(null)}
+              className="cursor-grab text-muted-foreground"
+              title="Drag to reorder"
+              aria-hidden
+            >
+              <GripVertical className="h-4 w-4" />
+            </span>
+          )}
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold">{oi + 1}</span>
+          <MathTextarea
+            singleLine
+            compactToolbar
+            className="flex-1"
+            value={o.option_text}
+            disabled={locked}
+            placeholder={`Item ${oi + 1}`}
+            ariaLabel={`Question ${n} item ${oi + 1}`}
+            onChange={(value) => setOption(o.key, { option_text: value })}
+          />
+          <OptionImageButton value={o.option_image} disabled={locked} label={`item ${oi + 1}`} onChange={(value) => setOption(o.key, { option_image: value })} />
+          {!locked && (
+            <>
+              <Button variant="ghost" size="icon" aria-label={`Move item ${oi + 1} up`} disabled={oi === 0} onClick={() => move(oi, oi - 1)}>
+                <ArrowUp className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Move item ${oi + 1} down`}
+                disabled={oi === q.options.length - 1}
+                onClick={() => move(oi, oi + 1)}
+              >
+                <ArrowDown className="h-4 w-4" />
+              </Button>
+              {q.options.length > 2 && (
+                <Button variant="ghost" size="icon" aria-label="Remove item" onClick={() => update({ options: q.options.filter((x) => x.key !== o.key) })}>
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      ))}
+      {!locked && q.options.length < QUIZ_LIMITS.orderItems && (
+        <Button variant="ghost" size="sm" onClick={() => update({ options: [...q.options, newOption()] })}>
+          <Plus className="mr-1 h-4 w-4" />
+          Add item
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Pairs to match: an item on the left (text or image) and its answer on the right. */
+function MatchingEditor({
+  q,
+  n,
+  locked,
+  update,
+  setOption,
+}: {
+  q: QuestionDraft;
+  n: number;
+  locked: boolean;
+  update: (patch: Partial<QuestionDraft>) => void;
+  setOption: SetOption;
+}) {
+  return (
+    <div className="space-y-2" data-testid={`matching-${n}`}>
+      <p className="text-xs text-muted-foreground">
+        Write each pair. Students see the left items in a list and pick the matching answer for each from the right-hand answers, mixed up.
+        Every right-hand answer must be different.
+      </p>
+      <div className="hidden grid-cols-[1fr_auto_1fr] gap-2 px-1 text-xs font-medium text-muted-foreground sm:grid">
+        <span>Item</span>
+        <span />
+        <span>Matches</span>
+      </div>
+      {q.options.map((o, oi) => (
+        <div key={o.key} className="grid items-center gap-2 sm:grid-cols-[1fr_auto_1fr_auto]">
+          <div className="flex items-center gap-2">
+            <MathTextarea
+              singleLine
+              compactToolbar
+              className="flex-1"
+              value={o.option_text}
+              disabled={locked}
+              placeholder={`Item ${oi + 1}`}
+              ariaLabel={`Question ${n} pair ${oi + 1} left`}
+              onChange={(value) => setOption(o.key, { option_text: value })}
+            />
+            <OptionImageButton value={o.option_image} disabled={locked} label={`pair ${oi + 1}`} onChange={(value) => setOption(o.key, { option_image: value })} />
+          </div>
+          <Link2 className="hidden h-4 w-4 text-muted-foreground sm:block" aria-hidden />
+          <Input
+            value={o.match_text}
+            disabled={locked}
+            maxLength={255}
+            placeholder={`Match for item ${oi + 1}`}
+            aria-label={`Question ${n} pair ${oi + 1} right`}
+            className="border-indigo-200"
+            onChange={(e) => setOption(o.key, { match_text: e.target.value })}
+          />
+          {!locked && q.options.length > 2 ? (
+            <Button variant="ghost" size="icon" aria-label="Remove pair" onClick={() => update({ options: q.options.filter((x) => x.key !== o.key) })}>
+              <X className="h-4 w-4" />
+            </Button>
+          ) : (
+            <span />
+          )}
+        </div>
+      ))}
+      {!locked && q.options.length < QUIZ_LIMITS.orderItems && (
+        <Button variant="ghost" size="sm" onClick={() => update({ options: [...q.options, newOption()] })}>
+          <Plus className="mr-1 h-4 w-4" />
+          Add pair
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Difficulty, time limit, tags and a hint for one question. */
+function QuestionSettings({
+  q,
+  n,
+  locked,
+  update,
+}: {
+  q: QuestionDraft;
+  n: number;
+  locked: boolean;
+  update: (patch: Partial<QuestionDraft>) => void;
+}) {
+  const [open, setOpen] = useState(!!q.hint);
+  return (
+    <div className="mt-3 space-y-2 rounded-md bg-muted/40 p-3" data-testid={`settings-${n}`}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1">
+          <Label htmlFor={`difficulty-${q.key}`} className="text-xs text-muted-foreground">
+            Difficulty
+          </Label>
+          <select
+            id={`difficulty-${q.key}`}
+            className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+            value={q.difficulty}
+            disabled={locked}
+            onChange={(e) => update({ difficulty: e.target.value as Difficulty })}
+          >
+            <option value="">Not set</option>
+            {(Object.keys(DIFFICULTY_LABELS) as Array<keyof typeof DIFFICULTY_LABELS>).map((d) => (
+              <option key={d} value={d}>
+                {DIFFICULTY_LABELS[d]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`time-${q.key}`} className="text-xs text-muted-foreground">
+            Time for this question (seconds)
+          </Label>
+          <Input
+            id={`time-${q.key}`}
+            type="number"
+            min={QUIZ_LIMITS.timeMin}
+            max={QUIZ_LIMITS.timeMax}
+            className="h-9"
+            placeholder="No limit"
+            value={q.time_limit}
+            disabled={locked}
+            onChange={(e) => update({ time_limit: e.target.value })}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`tags-${q.key}`} className="text-xs text-muted-foreground">
+            Tags (comma separated)
+          </Label>
+          <Input
+            id={`tags-${q.key}`}
+            className="h-9"
+            placeholder="cells, grade 12"
+            value={q.tags}
+            disabled={locked}
+            onChange={(e) => update({ tags: e.target.value })}
+          />
+        </div>
+      </div>
+      {open || q.hint ? (
+        <div className="space-y-1">
+          <Label htmlFor={`hint-${q.key}`} className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+            Hint students can open while answering
+          </Label>
+          <Textarea
+            id={`hint-${q.key}`}
+            rows={2}
+            maxLength={QUIZ_LIMITS.hint}
+            value={q.hint}
+            disabled={locked}
+            placeholder="A nudge, not the answer"
+            onChange={(e) => update({ hint: e.target.value })}
+          />
+        </div>
+      ) : (
+        !locked && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+            <Lightbulb className="mr-1 h-4 w-4 text-amber-500" />
+            Add a hint
+          </Button>
+        )
+      )}
+    </div>
+  );
+}
+
