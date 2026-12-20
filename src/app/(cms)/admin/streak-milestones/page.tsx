@@ -39,6 +39,7 @@ const emptyForm = {
   name: "",
   required_days: 5,
   reward_xp: 50,
+  reward_freezes: 0,
   description: "",
   sort_order: 0,
   is_active: true,
@@ -104,6 +105,7 @@ export default function AdminStreakMilestonesPage() {
         name: formData.name.trim(),
         required_days: Number(formData.required_days),
         reward_xp: Number(formData.reward_xp),
+        reward_freezes: Math.max(0, Math.min(10, Number(formData.reward_freezes) || 0)),
         description: formData.description.trim() || undefined,
         sort_order: Number(formData.sort_order) || 0,
         is_active: formData.is_active,
@@ -143,6 +145,7 @@ export default function AdminStreakMilestonesPage() {
         name: formData.name.trim(),
         required_days: Number(formData.required_days),
         reward_xp: Number(formData.reward_xp),
+        reward_freezes: Math.max(0, Math.min(10, Number(formData.reward_freezes) || 0)),
         description: formData.description.trim() || undefined,
         sort_order: Number(formData.sort_order) || 0,
         is_active: formData.is_active,
@@ -193,6 +196,7 @@ export default function AdminStreakMilestonesPage() {
       name: m.name || "",
       required_days: m.required_days ?? 5,
       reward_xp: m.reward_xp ?? 50,
+      reward_freezes: m.reward_freezes ?? 0,
       description: m.description || "",
       sort_order: m.sort_order ?? 0,
       is_active: m.is_active ?? true,
@@ -258,6 +262,15 @@ export default function AdminStreakMilestonesPage() {
           <Zap className="h-4 w-4 fill-amber-400 text-amber-500" />
           <span>{item.reward_xp.toLocaleString()} XP</span>
         </div>
+      ),
+    },
+    {
+      key: "reward_freezes",
+      header: "Streak freezes",
+      render: (item) => (
+        <span className={item.reward_freezes ? "text-sky-700 font-medium" : "text-slate-400"}>
+          {item.reward_freezes ? `🧊 +${item.reward_freezes}` : "—"}
+        </span>
       ),
     },
     {
@@ -439,6 +452,21 @@ export default function AdminStreakMilestonesPage() {
               />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="create-freezes" className="text-right">Streak freezes</Label>
+              <div className="col-span-3">
+                <Input
+                  id="create-freezes"
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={formData.reward_freezes}
+                  onChange={(e) => setFormData({ ...formData, reward_freezes: Number(e.target.value) })}
+                  placeholder="0"
+                />
+                <p className="text-xs text-slate-500 mt-1">Each freeze covers one missed day so the streak isn&apos;t lost. Students hold at most the cap set in Quiz rules.</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="create-order" className="text-right">Sort Order</Label>
               <Input
                 id="create-order"
@@ -526,6 +554,21 @@ export default function AdminStreakMilestonesPage() {
                 onChange={(e) => setFormData({ ...formData, reward_xp: Number(e.target.value) })}
                 className="col-span-3"
               />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="edit-freezes" className="text-right">Streak freezes</Label>
+              <div className="col-span-3">
+                <Input
+                  id="edit-freezes"
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={formData.reward_freezes}
+                  onChange={(e) => setFormData({ ...formData, reward_freezes: Number(e.target.value) })}
+                  placeholder="0"
+                />
+                <p className="text-xs text-slate-500 mt-1">Each freeze covers one missed day so the streak isn&apos;t lost. Students hold at most the cap set in Quiz rules.</p>
+              </div>
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="edit-order" className="text-right">Sort Order</Label>
