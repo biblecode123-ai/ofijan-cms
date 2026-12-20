@@ -96,7 +96,7 @@ export default function AdminQuizzesPage() {
   const [broadcastQuiz, setBroadcastQuiz] = useState<Exam | null>(null);
   const [allUsers, setAllUsers] = useState<ApiUser[]>([]);
   const [isUsersLoading, setIsUsersLoading] = useState(false);
-  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [selectedUserIds, setSelectedUserIds] = useState<Array<string | number>>([]);
   const [isSendingBroadcast, setIsSendingBroadcast] = useState(false);
   const [userFilter, setUserFilter] = useState<'all' | 'premium' | 'free'>('all');
 

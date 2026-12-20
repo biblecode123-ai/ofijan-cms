@@ -3292,7 +3292,7 @@ export const examApi = {
 
   // ============ DAILY QUIZ EXAMS ============
   getDailyQuizzes: () => fetchApi<Exam[]>("/exams/daily-quizzes"),
-  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/exams/${id}/send-telegram`, {
+  sendTelegram: (id: number, userIds?: Array<string | number>) => fetchApi<any>(`/exams/${id}/send-telegram`, {
     method: "POST",
     body: JSON.stringify({ user_ids: userIds })
   }),
@@ -3604,7 +3604,7 @@ export const dailyQuizApi = {
   createFromTopic: (topicId: number) =>
     fetchApi<DailyQuiz>("/daily-quizzes/from-topic", { method: "POST", body: JSON.stringify({ topic_id: topicId }) }),
   publish: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}/publish`, { method: "POST" }),
-  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, {
+  sendTelegram: (id: number, userIds?: Array<string | number>) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, {
     method: "POST",
     body: JSON.stringify({ user_ids: userIds })
   }),
