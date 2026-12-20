@@ -1,906 +1,1315 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { 
-  categoryApi, 
-  examApi, 
-  fetchAllPages,
-  adminLeagueApi,
-  adminResultsApi,
-  type AdminResultsPage,
-  type League,
-  type Exam, 
-  type ExamCategory,
-  type User as ApiUser
-} from "@/lib/api";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  BarChart3,
+  BookOpen,
+  LineChart,
+  Table2,
+  CheckCircle2,
+  Copy,
+  Crown,
+  Eye,
+  Loader2,
+  Lock,
+  Pencil,
+  Plus,
+  Radio,
+  RefreshCw,
+  Rocket,
+  Save,
+  Search,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { adminLeagueApi, type League } from "@/lib/api";
+import { ImageField } from "@/components/questions/editor/ImageField";
+import { MathTextarea } from "@/components/questions/editor/MathTextarea";
+import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
+import { TableEditor } from "@/components/standalone-quiz/TableEditor";
+import { OptionImageButton } from "@/components/standalone-quiz/OptionImageButton";
+import { QuestionBankDialog } from "@/components/standalone-quiz/QuestionBankDialog";
+import { QuizPreviewDialog } from "@/components/standalone-quiz/QuizPreviewDialog";
+import { ExamQuizzesSection } from "@/components/quizzes/ExamQuizzesSection";
 import {
-  formatAddis,
-  fromAddisInputValue,
+  changeQuestionType,
+  draftKey,
+  draftsToPayload,
+  duplicateQuestion,
+  emptyChart,
+  emptyQuestion,
+  emptyTable,
+  mergeImportedQuestions,
+  QUESTION_TYPE_LABELS,
+  fromLocalInput,
+  questionToDraft,
   quizWindowState,
-  toAddisInputValue,
-  type QuizWindowState,
-} from "@/lib/addis-time";
-import { toast } from "sonner";
-import { 
-  Plus, 
-  Loader2, 
-  Eye, 
-  Calendar, 
-  BookOpen, 
-  CheckCircle2, 
-  Clock,
-  Users,
-  Send,
-  CalendarClock,
-  BarChart3,
-} from "lucide-react";
+  standaloneQuizApi,
+  toLocalInput,
+  validateQuestions,
+  type BankDrafts,
+  type QuestionDraft,
+  type StandaloneQuestionType,
+  type StandaloneQuiz,
+  type StandaloneQuizPayload,
+  type StandaloneQuizReport,
+} from "@/lib/standalone-quiz-api";
 
-const WINDOW_BADGE: Record<QuizWindowState, { label: string; className: string; dot: string }> = {
-  open: { label: "Open now", className: "bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50", dot: "bg-emerald-500" },
-  always: { label: "Live, no window", className: "bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50", dot: "bg-emerald-500" },
-  scheduled: { label: "Scheduled", className: "bg-sky-50 text-sky-700 border-sky-100 hover:bg-sky-50", dot: "bg-sky-500" },
-  closed: { label: "Closed", className: "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-100", dot: "bg-slate-400" },
-  hidden: { label: "Hidden", className: "bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50", dot: "bg-amber-500" },
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://ofijan.com").replace(/\/+$/, "");
+
+const STATE_STYLE: Record<string, string> = {
+  draft: "bg-slate-100 text-slate-700 border-slate-200",
+  scheduled: "bg-amber-50 text-amber-800 border-amber-200",
+  open: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  closed: "bg-zinc-100 text-zinc-600 border-zinc-200",
+  archived: "bg-zinc-100 text-zinc-500 border-zinc-200",
 };
 
-interface ScheduleForm {
-  active_from: string; // datetime-local value, Addis Ababa time
-  active_until: string;
-  league_id: string; // "" = no league
-  is_active: boolean;
+const STATE_LABEL: Record<string, string> = {
+  draft: "Draft",
+  scheduled: "Scheduled",
+  open: "Live",
+  closed: "Closed",
+  archived: "Archived",
+};
+
+interface QuizForm {
+  title: string;
+  description: string;
+  instructions: string;
+  league_id: string;
+  duration_minutes: string;
+  max_attempts: string;
+  xp_reward: string;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
+  show_correct_answers: boolean;
+  show_explanations: boolean;
+  starts_at: string;
+  ends_at: string;
 }
 
-function formatDuration(seconds: number | null): string {
-  if (seconds == null) return "-";
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+const EMPTY_FORM: QuizForm = {
+  title: "",
+  description: "",
+  instructions: "",
+  league_id: "",
+  duration_minutes: "10",
+  max_attempts: "",
+  xp_reward: "0",
+  shuffle_questions: true,
+  shuffle_options: true,
+  show_correct_answers: true,
+  show_explanations: true,
+  starts_at: "",
+  ends_at: "",
+};
+
+function quizToForm(quiz: StandaloneQuiz): QuizForm {
+  return {
+    title: quiz.title ?? "",
+    description: quiz.description ?? "",
+    instructions: quiz.instructions ?? "",
+    league_id: quiz.league_id ? String(quiz.league_id) : "",
+    duration_minutes: quiz.duration_seconds ? String(Math.round((quiz.duration_seconds / 60) * 100) / 100) : "",
+    max_attempts: quiz.max_attempts ? String(quiz.max_attempts) : "",
+    xp_reward: String(quiz.xp_reward ?? 0),
+    shuffle_questions: quiz.shuffle_questions ?? true,
+    shuffle_options: quiz.shuffle_options ?? true,
+    show_correct_answers: quiz.show_correct_answers ?? true,
+    show_explanations: quiz.show_explanations ?? true,
+    starts_at: toLocalInput(quiz.starts_at),
+    ends_at: toLocalInput(quiz.ends_at),
+  };
 }
 
-export default function AdminQuizzesPage() {
-  const router = useRouter();
-  const [quizzes, setQuizzes] = useState<Exam[]>([]);
-  const [categories, setCategories] = useState<ExamCategory[]>([]);
+function leaguesFrom(res: unknown): League[] {
+  if (Array.isArray(res)) return res as League[];
+  const data = (res as { data?: unknown } | null)?.data;
+  return Array.isArray(data) ? (data as League[]) : [];
+}
+
+function formatWindow(quiz: StandaloneQuiz): string {
+  const fmt = (v?: string | null) =>
+    v ? new Date(v).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
+  const start = fmt(quiz.starts_at);
+  const end = fmt(quiz.ends_at);
+  if (start && end) return `${start} – ${end}`;
+  if (start) return `From ${start}`;
+  if (end) return `Until ${end}`;
+  return "Always open";
+}
+
+/**
+ * The one Quizzes page: quizzes built here (with questions written here or
+ * pulled from the exam bank), plus the older exam-style quizzes below them.
+ * A quiz linked to a league counts toward that league's XP, the daily
+ * streak and the leaderboard (rules on Quiz Rules (XP)).
+ */
+export default function QuizzesPage() {
+  const [quizzes, setQuizzes] = useState<StandaloneQuiz[]>([]);
+  const [leagues, setLeagues] = useState<League[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [quizCategoryId, setQuizCategoryId] = useState<number | null>(null);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: 10,
-    total: 0,
-    totalPages: 0,
-  });
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [leagueFilter, setLeagueFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [total, setTotal] = useState(0);
 
-  // Preview dialog state
-  const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
-  const [previewQuiz, setPreviewQuiz] = useState<Exam | null>(null);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  
-  // Broadcast dialog state
-  const [isBroadcastDialogOpen, setIsBroadcastDialogOpen] = useState(false);
-  const [broadcastQuiz, setBroadcastQuiz] = useState<Exam | null>(null);
-  const [allUsers, setAllUsers] = useState<ApiUser[]>([]);
-  const [isUsersLoading, setIsUsersLoading] = useState(false);
-  const [selectedUserIds, setSelectedUserIds] = useState<Array<string | number>>([]);
-  const [isSendingBroadcast, setIsSendingBroadcast] = useState(false);
-  const [userFilter, setUserFilter] = useState<'all' | 'premium' | 'free'>('all');
+  const [editing, setEditing] = useState<StandaloneQuiz | "new" | null>(null);
+  const [reportFor, setReportFor] = useState<StandaloneQuiz | null>(null);
+  const [deleteFor, setDeleteFor] = useState<StandaloneQuiz | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
-  // Schedule dialog state (open/close window, league, live/hidden)
-  const [scheduleQuiz, setScheduleQuiz] = useState<Exam | null>(null);
-  const [scheduleForm, setScheduleForm] = useState<ScheduleForm>({ active_from: "", active_until: "", league_id: "", is_active: true });
-  const [leagues, setLeagues] = useState<League[]>([]);
-  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
-
-  // Results dialog state
-  const [resultsQuiz, setResultsQuiz] = useState<Exam | null>(null);
-  const [resultsPage, setResultsPage] = useState<AdminResultsPage | null>(null);
-  const [isResultsLoading, setIsResultsLoading] = useState(false);
-  const [resultsError, setResultsError] = useState<string | null>(null);
-
-  const fetchQuizzes = async (page = 1, search = "") => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      
-      // Fetch categories and all exams in parallel to get quiz exam category exams
-      const [categoriesRes, examsRes] = await Promise.allSettled([
-        categoryApi.getAll(),
-        examApi.getAllNoPagination(true),
-      ]);
-
-      let cats: ExamCategory[] = [];
-      if (categoriesRes.status === "fulfilled") {
-        cats = Array.isArray(categoriesRes.value) 
-          ? categoriesRes.value 
-          : (Array.isArray((categoriesRes.value as any)?.data) ? (categoriesRes.value as any).data : []);
-        setCategories(cats);
-      }
-
-      // Identify the quiz category by its authoritative slug — 'quiz', the
-      // backend's ExamCategory::QUIZ_SLUG. Name heuristics ("challenge",
-      // "daily", "weekly"…) misclassify unrelated categories and drifted
-      // from the backend's single definition of Quiz.
-      const quizCategoryIds = cats
-        .filter((c: any) => (c.slug || "").toLowerCase() === "quiz")
-        .map((c: any) => c.id);
-
-      let allExams = examsRes.status === "fulfilled" ? (Array.isArray(examsRes.value) ? examsRes.value : (Array.isArray((examsRes.value as any)?.data) ? (examsRes.value as any).data : [])) : [];
-
-      // getAllNoPagination already returns every exam — no per-category
-      // round-trips needed (they were only a workaround for loose matching).
-      let allQuizzes = Array.from(allExams as any[]).filter((e: any) => e && e.id);
-
-      // Filter to quiz exams strictly by the authoritative category identity.
-      allQuizzes = allQuizzes.filter((q: any) => {
-        const catId = q?.category_id || q?.category?.id;
-        const catSlug = typeof q?.category === 'object' ? (q?.category?.slug || "").toLowerCase() : "";
-        return (catId && quizCategoryIds.includes(catId)) || catSlug === "quiz";
-      });
-      
-      // Apply search filter
-      if (search) {
-        allQuizzes = allQuizzes.filter(
-          (q: any) =>
-            q.exam_title?.toLowerCase().includes(search.toLowerCase()) ||
-            q.id.toString().includes(search)
-        );
-      }
-
-      const total = allQuizzes.length;
-      const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = allQuizzes.slice(
-        (page - 1) * pagination.limit,
-        page * pagination.limit
-      );
-
-      setQuizzes(paginatedData);
-      setPagination({ page, limit: pagination.limit, total, totalPages });
-    } catch (err: any) {
-      console.error("Failed to fetch quizzes:", err);
-      setError(err?.message || "Failed to load quizzes. Please try again.");
-      setQuizzes([]);
+      const res = await standaloneQuizApi.list({ search: search.trim(), status, league_id: leagueFilter, page });
+      setQuizzes(res.data);
+      setLastPage(res.last_page);
+      setTotal(res.total);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load quizzes.");
     } finally {
       setLoading(false);
     }
-  };
-
-  const handlePreview = async (quiz: Exam) => {
-    try {
-      setIsPreviewLoading(true);
-      setIsPreviewDialogOpen(true);
-      // Fetch exam with questions
-      const details: any = await examApi.getQuestions(quiz.id);
-      // GET /exams/{id}/questions returns a flat `questions[]`; the preview
-      // below renders `exam_questions[].question`, so map it across. The
-      // quiz's start time stands in for the old quiz_date field.
-      const flatQuestions: any[] = Array.isArray(details?.questions) ? details.questions : [];
-      setPreviewQuiz({
-        ...quiz,
-        ...details,
-        quiz_date: details?.quiz_date ?? details?.active_from ?? (quiz as any).active_from ?? null,
-        exam_questions: details?.exam_questions ?? flatQuestions.map((q: any) => ({ question: q })),
-      } as any);
-    } catch (err) {
-      toast.error((err as Error)?.message || "Failed to load quiz details");
-      setIsPreviewDialogOpen(false);
-    } finally {
-      setIsPreviewLoading(false);
-    }
-  };
+  }, [search, status, leagueFilter, page]);
 
   useEffect(() => {
-    fetchQuizzes();
+    const t = setTimeout(load, 250);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  useEffect(() => {
+    adminLeagueApi
+      .getLeagues()
+      .then((res) => setLeagues(leaguesFrom(res)))
+      .catch(() => setLeagues([]));
   }, []);
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    fetchQuizzes(1, query);
-  };
-  
-  const handlePageChange = (page: number) => {
-    fetchQuizzes(page, searchQuery);
-  };
+  const stats = useMemo(() => {
+    const live = quizzes.filter((q) => quizWindowState(q) === "open").length;
+    const drafts = quizzes.filter((q) => q.status === "draft").length;
+    const attempts = quizzes.reduce((sum, q) => sum + (q.attempts_count ?? 0), 0);
+    const linked = quizzes.filter((q) => q.league_id).length;
+    return { live, drafts, attempts, linked };
+  }, [quizzes]);
 
-  const handlePublish = async (quiz: Exam) => {
+  const publish = async (quiz: StandaloneQuiz) => {
+    setBusyId(quiz.id);
     try {
-      // Toggle the active status
-      await examApi.update(quiz.id, { is_active: !quiz.is_active });
-      toast.success(quiz.is_active ? "Quiz is now hidden" : "Quiz is now live");
-      fetchQuizzes(pagination.page, searchQuery);
+      await standaloneQuizApi.publish(quiz.id);
+      toast.success(`"${quiz.title}" is published.`);
+      load();
     } catch (err) {
-      toast.error("Failed to update status");
+      toast.error(err instanceof Error ? err.message : "Could not publish.");
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleSendTelegram = async (quiz: Exam) => {
-    setBroadcastQuiz(quiz);
-    setIsBroadcastDialogOpen(true);
-    fetchPremiumUsers();
+  const duplicate = async (quiz: StandaloneQuiz) => {
+    setBusyId(quiz.id);
+    try {
+      const copy = await standaloneQuizApi.duplicate(quiz.id);
+      toast.success(`Made "${copy.title}" as a draft.`);
+      setEditing(copy);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not duplicate.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  // Students who linked Telegram. userApi.getAll() returns a paginated
-  // wrapper (not an array) and its `role` is the display name, so the old
-  // `users.filter(u => u.role === 'student')` threw and matched nothing.
-  const fetchTelegramStudents = async (): Promise<any[]> => {
-    const users = await fetchAllPages<any>("/users?role=student&has_telegram=true", 50, 0);
-    return users.filter((u: any) =>
-      (u.role_slug ?? String(u.role ?? "").toLowerCase()) === "student" && u.telegram_chat_id
+  const remove = async () => {
+    if (!deleteFor) return;
+    setBusyId(deleteFor.id);
+    try {
+      await standaloneQuizApi.remove(deleteFor.id);
+      toast.success(`"${deleteFor.title}" was deleted.`);
+      setDeleteFor(null);
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (editing) {
+    return (
+      <QuizEditor
+        quiz={editing === "new" ? null : editing}
+        leagues={leagues}
+        onClose={() => {
+          setEditing(null);
+          // Reload even after Cancel: Duplicate makes the copy before the editor opens.
+          load();
+        }}
+      />
     );
-  };
-
-  const fetchPremiumUsers = async () => {
-    try {
-      setIsUsersLoading(true);
-      const filtered = await fetchTelegramStudents();
-      
-      setAllUsers(filtered);
-      setSelectedUserIds(filtered.map((u: { id: number }) => String(u.id)));
-    } catch (err) {
-      console.error("Failed to fetch users:", err);
-      toast.error((err as Error)?.message || "Failed to load recipient list");
-    } finally {
-      setIsUsersLoading(false);
-    }
-  };
-
-  const getFilteredUsers = () => {
-    if (userFilter === 'premium') {
-      return allUsers.filter(u => u.is_premium);
-    } else if (userFilter === 'free') {
-      return allUsers.filter(u => !u.is_premium);
-    }
-    return allUsers;
-  };
-
-  const handleSendToAllPremium = async (quiz: Exam) => {
-    try {
-      toast.loading("Sending to all premium users...", { id: "broadcast-all" });
-      const premiumUsers = (await fetchTelegramStudents()).filter((u: any) => u.is_premium);
-      const userIds = premiumUsers.map((u: any) => String(u.id));
-      
-      if (userIds.length === 0) {
-        toast.error("No premium users with Telegram found", { id: "broadcast-all" });
-        return;
-      }
-      
-      await examApi.sendTelegram(quiz.id, userIds);
-      toast.success(`Sent to ${userIds.length} premium users!`, { id: "broadcast-all" });
-    } catch (err: any) {
-      console.error("Failed to broadcast:", err);
-      toast.error(err.message || "Failed to send to premium users", { id: "broadcast-all" });
-    }
-  };
-
-  const confirmBroadcast = async () => {
-    if (!broadcastQuiz || selectedUserIds.length === 0) {
-      toast.error("Please select at least one recipient");
-      return;
-    }
-
-    try {
-      setIsSendingBroadcast(true);
-      await examApi.sendTelegram(broadcastQuiz.id, selectedUserIds);
-      toast.success(`Broadcast initiated for ${selectedUserIds.length} users`);
-      setIsBroadcastDialogOpen(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to send broadcast");
-    } finally {
-      setIsSendingBroadcast(false);
-    }
-  };
-
-  const handleDelete = async (quiz: Exam) => {
-    if (!confirm(`Are you sure you want to delete "${quiz.exam_title}"?`)) return;
-    
-    try {
-      await examApi.delete(quiz.id);
-      toast.success("Quiz deleted successfully");
-      fetchQuizzes(pagination.page, searchQuery);
-    } catch (err) {
-      toast.error("Failed to delete quiz");
-    }
-  };
-
-  const handleSchedule = (quiz: Exam) => {
-    setScheduleQuiz(quiz);
-    setScheduleForm({
-      active_from: toAddisInputValue(quiz.active_from),
-      active_until: toAddisInputValue(quiz.active_until),
-      league_id: quiz.league_id ? String(quiz.league_id) : "",
-      is_active: Boolean(quiz.is_active),
-    });
-    if (leagues.length === 0) {
-      adminLeagueApi
-        .getLeagues()
-        .then((res: any) => setLeagues(Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []))
-        .catch(() => setLeagues([]));
-    }
-  };
-
-  const saveSchedule = async () => {
-    if (!scheduleQuiz) return;
-    const activeFrom = fromAddisInputValue(scheduleForm.active_from);
-    const activeUntil = fromAddisInputValue(scheduleForm.active_until);
-    if (activeFrom && activeUntil && Date.parse(activeUntil) <= Date.parse(activeFrom)) {
-      toast.error("The closing time must be after the opening time.");
-      return;
-    }
-    try {
-      setIsSavingSchedule(true);
-      await examApi.update(scheduleQuiz.id, {
-        active_from: activeFrom,
-        active_until: activeUntil,
-        league_id: scheduleForm.league_id ? Number(scheduleForm.league_id) : null,
-        is_active: scheduleForm.is_active,
-      });
-      toast.success("Quiz schedule saved");
-      setScheduleQuiz(null);
-      fetchQuizzes(pagination.page, searchQuery);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to save the schedule");
-    } finally {
-      setIsSavingSchedule(false);
-    }
-  };
-
-  const loadResults = async (quiz: Exam, page = 1) => {
-    try {
-      setIsResultsLoading(true);
-      setResultsError(null);
-      setResultsPage(await adminResultsApi.forExam(quiz.id, { page }));
-    } catch (err: any) {
-      setResultsPage(null);
-      setResultsError(err?.message || "Failed to load results");
-    } finally {
-      setIsResultsLoading(false);
-    }
-  };
-
-  const handleResults = (quiz: Exam) => {
-    setResultsQuiz(quiz);
-    setResultsPage(null);
-    loadResults(quiz);
-  };
-
-  // New quizzes are created in the exam editor with the Quiz category.
-
-  const columns: Column<Exam>[] = [
-    {
-      key: "id",
-      header: "ID",
-      render: (q) => <span className="text-slate-400 font-mono text-xs">#{q.id}</span>,
-    },
-    {
-      key: "exam_title",
-      header: "Quiz Details",
-      render: (q) => (
-        <div className="flex flex-col">
-          <span className="font-semibold text-slate-900 leading-tight">{q.exam_title}</span>
-          <div className="flex items-center gap-2 mt-1">
-            <Badge variant="outline" className="text-[10px] h-4 bg-slate-50 border-slate-200">
-              <BookOpen className="w-2.5 h-2.5 mr-1" />
-              {q.category?.name || q.category?.category_name || "Quiz"}
-            </Badge>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "active_from",
-      header: "Window (Addis Ababa time)",
-      render: (q) => (
-        <div className="flex flex-col text-slate-600 text-xs leading-5">
-          {q.active_from || q.active_until ? (
-            <>
-              <span><span className="text-slate-400">Opens</span> {formatAddis(q.active_from)}</span>
-              <span><span className="text-slate-400">Closes</span> {formatAddis(q.active_until)}</span>
-            </>
-          ) : (
-            <span className="flex items-center"><Calendar className="w-3.5 h-3.5 mr-2 text-primary/60" />No window set</span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "total_time",
-      header: "Time",
-      render: (q) => (
-        <div className="flex items-center text-slate-700 font-medium">
-          <Clock className="w-3.5 h-3.5 mr-2 text-primary/60" />
-          {q.total_time || 0} mins
-        </div>
-      ),
-    },
-    {
-      key: "is_active",
-      header: "Status",
-      render: (q) => {
-        const badge = WINDOW_BADGE[quizWindowState(q)];
-        return (
-          <Badge className={badge.className}>
-            <div className={`w-1.5 h-1.5 rounded-full mr-2 ${badge.dot}`} />
-            {badge.label}
-          </Badge>
-        );
-      },
-    },
-  ];
+  }
 
   return (
-    <div className="p-1">
-      <AdminDataTable
-        title="Quiz Management"
-        description="Schedule quizzes, check results, and create new ones in the exam editor with the Quiz category. Times are Addis Ababa time."
-        columns={columns}
-        data={quizzes}
-        loading={loading}
-        error={error}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onSearch={handleSearch}
-        searchPlaceholder="Locate quizzes by title..."
-        onAdd={() => router.push("/admin/exams/create")}
-        addLabel="New Quiz"
-        onDelete={handleDelete}
-        actions={[
-          {
-            label: "Quick Preview",
-            icon: Eye,
-            onClick: handlePreview,
-          },
-          {
-            label: "Schedule",
-            icon: CalendarClock,
-            onClick: handleSchedule,
-          },
-          {
-            label: "Results",
-            icon: BarChart3,
-            onClick: handleResults,
-          },
-          {
-            label: "Toggle Live",
-            icon: CheckCircle2,
-            onClick: handlePublish,
-          },
-          {
-            label: "Select Users",
-            icon: Users,
-            onClick: handleSendTelegram,
-          },
-          {
-            label: "Send to All Premium",
-            icon: Send,
-            onClick: handleSendToAllPremium,
-          },
-        ]}
-        emptyMessage="No quizzes scheduled yet"
-      />
-      
-      {/* Preview Dialog */}
-      <Dialog open={isPreviewDialogOpen} onOpenChange={setIsPreviewDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden rounded-xl border-[#E0E1DA] p-0 shadow-xl" aria-describedby="quiz-preview-desc">
-          <DialogDescription id="quiz-preview-desc" className="sr-only">Preview of the quiz with all questions and details</DialogDescription>
-          <div className="relative shrink-0 overflow-hidden bg-[#14122B] p-6 text-white">
-            <div className="absolute inset-x-0 top-0 h-[3px] bg-[#D99A1E]" />
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#D99A1E]">
-                <Eye className="h-3 w-3" />
-                Quiz preview
-              </div>
-              <h2 className="font-display text-[24px] font-semibold tracking-[-0.025em] text-[#F7F6F1]">{previewQuiz?.exam_title || "Loading preview..."}</h2>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.06] px-2.5 py-1">
-                  <Calendar className="h-3.5 w-3.5 text-white/50" />
-                  <span className="text-xs text-white/80">{previewQuiz?.quiz_date ? new Date(previewQuiz.quiz_date).toDateString() : "-"}</span>
-                </div>
-                <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.06] px-2.5 py-1">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-white/50" />
-                  <span className="text-xs text-white/80">{previewQuiz?.exam_questions?.length || 0} questions</span>
-                </div>
-                <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.06] px-2.5 py-1">
-                  <Clock className="h-3.5 w-3.5 text-white/50" />
-                  <span className="text-xs text-white/80">{previewQuiz?.total_time || 0} minutes</span>
-                </div>
-              </div>
-            </div>
-          </div>
+    <div className="space-y-6 p-4 md:p-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Quizzes</h1>
+          <p className="text-sm text-muted-foreground">
+            Build quizzes with images, math, charts and tables, or pull questions from the exam bank. Link one to a league and its XP counts toward the league board, the daily streak and the
+            student&apos;s total. XP amounts are on{" "}
+            <Link href="/admin/quiz-rules" className="font-medium text-primary underline-offset-2 hover:underline">
+              Quiz Rules (XP)
+            </Link>
+            .
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={load} disabled={loading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button onClick={() => setEditing("new")} data-testid="new-quiz">
+            <Plus className="mr-2 h-4 w-4" />
+            New quiz
+          </Button>
+        </div>
+      </div>
 
-          <div className="flex-1 overflow-y-auto bg-[#FAFAF8] p-6">
-            {isPreviewLoading ? (
-              <div className="flex flex-col items-center justify-center h-full py-20 gap-4">
-                <Loader2 className="h-6 w-6 animate-spin text-[#594fb6]" />
-                <p className="text-sm text-[#6E6D78]">Loading questions...</p>
-              </div>
-            ) : previewQuiz?.exam_questions && previewQuiz.exam_questions.length > 0 ? (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between px-1">
-                   <h3 className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#6E6D78]">Questions</h3>
-                   <Badge variant="secondary">{previewQuiz.exam_questions.length} total</Badge>
-                </div>
-                <div className="space-y-3">
-                  {previewQuiz.exam_questions.map((q, idx) => (
-                    <div key={idx} className="rounded-lg border border-[#E0E1DA] bg-white p-4">
-                      <div className="flex gap-3">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#ECEDE7] font-mono text-[10.5px] text-[#4B4A56]">
-                          {String(idx + 1).padStart(2, '0')}
-                        </div>
-                        <div className="flex min-w-0 flex-col gap-1.5">
-                           <p className="text-sm font-medium leading-snug text-[#1B1A22]">
-                             {q.question?.question_text || "Missing question reference..."}
-                           </p>
-                           <div className="flex items-center gap-2">
-                             <Badge variant="outline" className="capitalize">
-                               {q.question?.question_type?.replace('_', ' ') || "unknown"}
-                             </Badge>
-                             <span className="font-mono text-[10px] text-[#9A99A3]">ID: {q.question?.id}</span>
-                           </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-                <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#D9DBD2] bg-white py-16">
-                  <Plus className="mb-3 h-7 w-7 rotate-45 text-[#C9CBC1]" />
-                  <p className="font-display text-base font-semibold text-[#1B1A22]">No questions yet</p>
-                  <p className="mt-1 max-w-[220px] text-center text-xs text-[#6E6D78]">Add questions from the exam editor first.</p>
-                </div>
-            )}
-          </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatTile label="Quizzes" value={total} />
+        <StatTile label="Live now (this page)" value={stats.live} />
+        <StatTile label="Linked to a league (this page)" value={stats.linked} />
+        <StatTile label="Attempts (this page)" value={stats.attempts} />
+      </div>
 
-          <DialogFooter className="shrink-0 border-t border-[#E0E1DA] bg-white p-4">
-            <Button 
-                variant="outline"
-                onClick={() => setIsPreviewDialogOpen(false)} 
-                className="w-full bg-white"
-            >
-              Close preview
+      <Card>
+        <CardContent className="flex flex-col gap-3 pt-6 md:flex-row">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search by title"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              className="pl-9"
+            />
+          </div>
+          <select
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Status"
+          >
+            <option value="">All statuses</option>
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+            <option value="archived">Archived</option>
+          </select>
+          <select
+            className="h-10 rounded-md border bg-background px-3 text-sm"
+            value={leagueFilter}
+            onChange={(e) => {
+              setLeagueFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="League"
+          >
+            <option value="">All leagues</option>
+            {leagues.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </CardContent>
+      </Card>
+
+      {error && (
+        <Card className="border-red-200 bg-red-50">
+          <CardContent className="pt-6 text-sm text-red-700">{error}</CardContent>
+        </Card>
+      )}
+
+      {loading && quizzes.length === 0 ? (
+        <div className="flex items-center justify-center py-16 text-muted-foreground">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+          Loading quizzes…
+        </div>
+      ) : quizzes.length === 0 && !error ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+            <Zap className="h-10 w-10 text-amber-500" />
+            <div className="text-lg font-semibold">No quizzes yet</div>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Make a quiz, link it to a league and publish it. Students see it on the Quiz Hub and on the league page.
+            </p>
+            <Button onClick={() => setEditing("new")}>
+              <Plus className="mr-2 h-4 w-4" />
+              New quiz
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Broadcast Selection Dialog */}
-      <Dialog open={isBroadcastDialogOpen} onOpenChange={setIsBroadcastDialogOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col overflow-hidden rounded-xl border-[#E0E1DA] p-0 shadow-xl" aria-describedby="quiz-broadcast-desc">
-          <DialogDescription id="quiz-broadcast-desc" className="sr-only">Select premium students to receive a targeted broadcast for this quiz</DialogDescription>
-          <div className="relative shrink-0 overflow-hidden bg-[#14122B] p-6 text-white">
-            <div className="absolute inset-x-0 top-0 h-[3px] bg-[#D99A1E]" />
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#D99A1E]">
-                <Send className="h-3 w-3" />
-                Broadcast
-              </div>
-              <h2 className="font-display text-[24px] font-semibold tracking-[-0.025em] text-[#F7F6F1]">Select recipients</h2>
-              <p className="text-sm text-white/55">
-                Students who receive the <span className="text-white/85">{broadcastQuiz?.quiz_date ? new Date(broadcastQuiz.quiz_date).toLocaleDateString() : 'quiz'}</span> broadcast.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto bg-[#FAFAF8] p-6">
-            {/* Filter Buttons */}
-            <div className="flex gap-2 mb-4">
-              <Button
-                variant={userFilter === 'all' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setUserFilter('all')}
-                className="text-xs font-bold"
-              >
-                All ({allUsers.length})
-              </Button>
-              <Button
-                variant={userFilter === 'premium' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setUserFilter('premium')}
-                className="text-xs font-bold"
-              >
-                Premium ({allUsers.filter(u => u.is_premium).length})
-              </Button>
-              <Button
-                variant={userFilter === 'free' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setUserFilter('free')}
-                className="text-xs font-bold"
-              >
-                Free ({allUsers.filter(u => !u.is_premium).length})
-              </Button>
-            </div>
-            
-            {isUsersLoading ? (
-              <div className="flex flex-col items-center justify-center py-20 gap-4">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                <p className="text-sm font-bold text-slate-500">Retrieving eligible students...</p>
-              </div>
-            ) : getFilteredUsers().length > 0 ? (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex flex-col">
-                    <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Student Pool</h3>
-                    <p className="text-[10px] text-slate-400 font-bold">ONLY STUDENTS WITH TELEGRAM ACCOUNTS ARE LISTED</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-3">
+          {quizzes.map((quiz) => {
+            const state = quizWindowState(quiz);
+            const attempts = quiz.attempts_count ?? 0;
+            return (
+              <Card key={quiz.id} data-testid={`quiz-row-${quiz.id}`}>
+                <CardContent className="flex flex-col gap-4 pt-6 lg:flex-row lg:items-center">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-base font-semibold">{quiz.title}</span>
+                      <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${STATE_STYLE[state]}`}>
+                        {STATE_LABEL[state]}
+                      </span>
+                      {quiz.league ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-800">
+                          <Crown className="h-3 w-3" />
+                          {quiz.league.name}
+                        </span>
+                      ) : (
+                        <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">No league</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span>{quiz.questions_count ?? 0} questions</span>
+                      <span>{attempts} attempts</span>
+                      <span>
+                        {quiz.duration_seconds ? `${Math.round(quiz.duration_seconds / 60)} min` : "No time limit"}
+                      </span>
+                      <span>{quiz.xp_reward ? `${quiz.xp_reward} XP for finishing` : "Default finish XP"}</span>
+                      <span>{formatWindow(quiz)}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="h-7 text-[10px] font-black uppercase text-primary hover:text-primary hover:bg-primary/5"
-                      onClick={() => setSelectedUserIds(getFilteredUsers().map(u => u.id))}
-                    >
-                      Select All
+                  <div className="flex flex-wrap gap-2">
+                    {quiz.status === "draft" && (
+                      <Button size="sm" onClick={() => publish(quiz)} disabled={busyId === quiz.id}>
+                        {busyId === quiz.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Rocket className="mr-1 h-4 w-4" />}
+                        Publish
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => setEditing(quiz)}>
+                      <Pencil className="mr-1 h-4 w-4" />
+                      Edit
                     </Button>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="h-7 text-[10px] font-black uppercase text-slate-400 hover:text-slate-500"
-                      onClick={() => setSelectedUserIds([])}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => duplicate(quiz)}
+                      disabled={busyId === quiz.id}
+                      data-testid={`duplicate-${quiz.id}`}
                     >
-                      Clear
+                      <Copy className="mr-1 h-4 w-4" />
+                      Duplicate
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setReportFor(quiz)} disabled={attempts === 0}>
+                      <BarChart3 className="mr-1 h-4 w-4" />
+                      Report
+                    </Button>
+                    {quiz.league_id && (
+                      <Button size="sm" variant="outline" asChild>
+                        <a href={`${SITE_URL}/leagues/${quiz.league_id}/live`} target="_blank" rel="noreferrer">
+                          <Radio className="mr-1 h-4 w-4" />
+                          Live board
+                        </a>
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-red-600 hover:text-red-700"
+                      onClick={() => setDeleteFor(quiz)}
+                      aria-label={`Delete ${quiz.title}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
-                </div>
-                
-                <div className="grid gap-2">
-                  {getFilteredUsers().map((user) => (
-                    <div 
-                      key={user.id} 
-                      className={`
-                        flex items-center gap-4 p-4 rounded-xl border transition-all cursor-pointer group
-                        ${selectedUserIds.includes(user.id) 
-                          ? 'bg-white border-primary shadow-sm' 
-                          : 'bg-slate-50/50 border-slate-100 hover:border-slate-200'}
-                      `}
-                      onClick={() => {
-                        if (selectedUserIds.includes(user.id)) {
-                          setSelectedUserIds(selectedUserIds.filter(id => id !== user.id));
-                        } else {
-                          setSelectedUserIds([...selectedUserIds, user.id]);
-                        }
-                      }}
-                    >
-                      <div className={`
-                        w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors
-                        ${selectedUserIds.includes(user.id) 
-                          ? 'bg-primary border-primary' 
-                          : 'bg-white border-slate-200 group-hover:border-slate-300'}
-                      `}>
-                        {selectedUserIds.includes(user.id) && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
-                      </div>
-                      
-                      <div className="flex flex-col">
-                        <span className="text-sm font-bold text-slate-800 tracking-tight">{user.name}</span>
-                        <span className="text-[10px] font-bold text-slate-400 font-mono tracking-tighter">@{ (user as any).telegram_username || 'Student' }</span>
-                      </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
-                      <div className="ml-auto">
-                        {user.is_premium ? (
-                          <Badge className="bg-emerald-50 text-emerald-600 hover:bg-emerald-50 border-emerald-100 text-[9px] font-black uppercase px-2">
-                            PREMIUM
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-blue-50 text-blue-600 hover:bg-blue-50 border-blue-100 text-[9px] font-black uppercase px-2">
-                            FREE
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-dashed border-slate-200">
-                <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center mb-4">
-                  <Users className="w-8 h-8 text-slate-200" />
-                </div>
-                <p className="font-bold text-slate-800 tracking-tight">
-                  {userFilter === 'all' ? 'No Eligible Recipients' : 
-                   userFilter === 'premium' ? 'No Premium Users Found' : 
-                   'No Free Users Found'}
-                </p>
-                <p className="text-xs text-slate-400 font-medium max-w-[200px] text-center mt-1 leading-relaxed">
-                  {userFilter === 'all' 
-                    ? 'Could not find any students with connected Telegram accounts.'
-                    : `No ${userFilter === 'premium' ? 'premium' : 'free'} students with Telegram found.`}
-                </p>
-              </div>
-            )}
-          </div>
+      {lastPage > 1 && (
+        <div className="flex items-center justify-center gap-3 text-sm">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            Previous
+          </Button>
+          <span>
+            Page {page} of {lastPage}
+          </span>
+          <Button variant="outline" size="sm" disabled={page >= lastPage} onClick={() => setPage((p) => p + 1)}>
+            Next
+          </Button>
+        </div>
+      )}
 
-          <DialogFooter className="shrink-0 gap-2 border-t border-[#E0E1DA] bg-white p-4">
-            <Button 
-                variant="outline"
-                onClick={() => setIsBroadcastDialogOpen(false)} 
-                className="bg-white"
-            >
-              Cancel
-            </Button>
-            <Button 
-                onClick={confirmBroadcast} 
-                disabled={isSendingBroadcast || selectedUserIds.length === 0}
-            >
-              {isSendingBroadcast ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Broadcasting...
-                </>
-              ) : (
-                <>
-                  <Send className="mr-2 h-4 w-4" />
-                  Send to {selectedUserIds.length} Recipient{selectedUserIds.length !== 1 ? 's' : ''}
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      {/* Schedule Dialog */}
-      <Dialog open={scheduleQuiz !== null} onOpenChange={(open) => { if (!open) setScheduleQuiz(null); }}>
-        <DialogContent className="sm:max-w-lg">
+      <ExamQuizzesSection />
+
+      <ReportDialog quiz={reportFor} onClose={() => setReportFor(null)} />
+
+      <Dialog open={!!deleteFor} onOpenChange={(open) => !open && setDeleteFor(null)}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-display text-xl font-semibold">Schedule quiz</DialogTitle>
+            <DialogTitle>Delete this quiz?</DialogTitle>
             <DialogDescription>
-              {scheduleQuiz?.exam_title}. Times are Addis Ababa time. Students can only start the quiz between these
-              times, and the server ends every attempt at the closing time. Leave both empty for a quiz that is always open.
+              &quot;{deleteFor?.title}&quot; leaves the Quiz Hub. XP that students already earned stays on their totals and league
+              boards.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="grid gap-2">
-                <Label htmlFor="schedule_from">Opens</Label>
-                <Input
-                  id="schedule_from"
-                  type="datetime-local"
-                  value={scheduleForm.active_from}
-                  onChange={(e) => setScheduleForm({ ...scheduleForm, active_from: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="schedule_until">Closes</Label>
-                <Input
-                  id="schedule_until"
-                  type="datetime-local"
-                  value={scheduleForm.active_until}
-                  onChange={(e) => setScheduleForm({ ...scheduleForm, active_until: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="schedule_league">League</Label>
-              <select
-                id="schedule_league"
-                className="h-10 rounded-lg border border-[#D9DBD2] bg-white px-3 text-sm outline-none focus:border-primary"
-                value={scheduleForm.league_id}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, league_id: e.target.value })}
-              >
-                <option value="">No league</option>
-                {leagues.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </select>
-            </div>
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={scheduleForm.is_active}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, is_active: e.target.checked })}
-              />
-              Live (students can see it). Hidden quizzes can't be started and give no XP.
-            </label>
-          </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setScheduleQuiz(null)}>Cancel</Button>
-            <Button onClick={saveSchedule} disabled={isSavingSchedule}>
-              {isSavingSchedule && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save schedule
+            <Button variant="outline" onClick={() => setDeleteFor(null)}>
+              Keep it
+            </Button>
+            <Button variant="destructive" onClick={remove} disabled={busyId === deleteFor?.id}>
+              {busyId === deleteFor?.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Delete quiz
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
 
-      {/* Results Dialog */}
-      <Dialog open={resultsQuiz !== null} onOpenChange={(open) => { if (!open) setResultsQuiz(null); }}>
-        <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle className="font-display text-xl font-semibold">Results: {resultsQuiz?.exam_title}</DialogTitle>
-            <DialogDescription>Attempts for this quiz, best score first. Times are Addis Ababa time.</DialogDescription>
-          </DialogHeader>
-          {isResultsLoading ? (
-            <div className="flex items-center justify-center py-16">
-              <Loader2 className="w-6 h-6 animate-spin text-primary" />
-            </div>
-          ) : resultsError ? (
-            <p className="py-8 text-center text-sm text-red-600">{resultsError}</p>
-          ) : resultsPage ? (
-            <div className="flex flex-col gap-4 min-h-0">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
-                  ["Students", resultsPage.summary?.unique_students ?? 0],
-                  ["Attempts", resultsPage.summary?.total_attempts ?? 0],
-                  ["Finished", resultsPage.summary?.completed_attempts ?? 0],
-                  ["Average score", resultsPage.summary?.average_score != null ? `${resultsPage.summary.average_score}%` : "-"],
-                ].map(([label, value]) => (
-                  <div key={String(label)} className="rounded-lg border border-[#E0E1DA] bg-[#FAFAF8] px-3 py-2">
-                    <div className="text-xs text-[#6E6D78]">{label}</div>
-                    <div className="mt-0.5 font-display text-lg font-semibold text-[#1B1A22]">{value}</div>
-                  </div>
-                ))}
+function StatTile({ label, value }: { label: string; value: number }) {
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="text-2xl font-bold">{value}</div>
+        <div className="text-xs text-muted-foreground">{label}</div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ReportDialog({ quiz, onClose }: { quiz: StandaloneQuiz | null; onClose: () => void }) {
+  const [report, setReport] = useState<StandaloneQuizReport | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!quiz) {
+      setReport(null);
+      return;
+    }
+    setLoading(true);
+    standaloneQuizApi
+      .report(quiz.id)
+      .then(setReport)
+      .catch((err) => toast.error(err instanceof Error ? err.message : "Could not load the report."))
+      .finally(() => setLoading(false));
+  }, [quiz]);
+
+  return (
+    <Dialog open={!!quiz} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{quiz?.title}: results</DialogTitle>
+          <DialogDescription>How students did on each question. The hardest questions are worth reviewing.</DialogDescription>
+        </DialogHeader>
+        {loading || !report ? (
+          <div className="flex items-center justify-center py-10 text-muted-foreground">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+            Loading…
+          </div>
+        ) : (
+          <div className="space-y-5">
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="rounded-lg border p-3">
+                <div className="text-xl font-bold">{report.summary.attempts}</div>
+                <div className="text-xs text-muted-foreground">Attempts</div>
               </div>
-              {resultsPage.results.length === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">No one has taken this quiz yet.</p>
-              ) : (
-                <div className="overflow-auto rounded-lg border border-[#E0E1DA]">
-                  <table className="w-full text-sm">
-                    <thead className="bg-[#FAFAF8] text-left font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6E6D78]">
-                      <tr>
-                        <th className="px-3 py-2">#</th>
-                        <th className="px-3 py-2">Student</th>
-                        <th className="px-3 py-2">Score</th>
-                        <th className="px-3 py-2">Correct</th>
-                        <th className="px-3 py-2">Time taken</th>
-                        <th className="px-3 py-2">Finished</th>
-                        <th className="px-3 py-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {resultsPage.results.map((r, i) => (
-                        <tr key={r.id} className="border-t border-[#ECEDE7]">
-                          <td className="px-3 py-2 text-slate-400">{(resultsPage.current_page - 1) * resultsPage.per_page + i + 1}</td>
-                          <td className="px-3 py-2">
-                            <div className="font-medium text-slate-900">{r.student?.name || `Student #${r.student?.id}`}</div>
-                            {r.student?.department_name && <div className="text-xs text-slate-500">{r.student.department_name}</div>}
-                          </td>
-                          <td className="px-3 py-2 font-semibold">{r.score != null ? `${r.score}%` : "-"}</td>
-                          <td className="px-3 py-2">{r.correct_answers ?? "-"}{r.total_questions ? ` / ${r.total_questions}` : ""}</td>
-                          <td className="px-3 py-2">{formatDuration(r.time_taken_seconds)}</td>
-                          <td className="px-3 py-2 text-xs">{r.completed_at ? formatAddis(`${r.completed_at.replace(" ", "T")}Z`) : "-"}</td>
-                          <td className="px-3 py-2 text-xs">{r.auto_submitted ? "Auto-submitted" : r.status}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              <div className="rounded-lg border p-3">
+                <div className="text-xl font-bold">{report.summary.unique_students}</div>
+                <div className="text-xs text-muted-foreground">Students</div>
+              </div>
+              <div className="rounded-lg border p-3">
+                <div className="text-xl font-bold">{Math.round(Number(report.summary.average_percentage) || 0)}%</div>
+                <div className="text-xs text-muted-foreground">Average score</div>
+              </div>
+            </div>
+            <div className="space-y-3">
+              {report.questions.map((q, i) => {
+                const pct = Math.round(Number(q.accuracy_percentage) || 0);
+                const tone = pct >= 70 ? "bg-emerald-500" : pct >= 40 ? "bg-amber-500" : "bg-red-500";
+                return (
+                  <div key={q.question_id} className="space-y-1">
+                    <div className="flex justify-between gap-3 text-sm">
+                      <span className="line-clamp-2">
+                        {i + 1}. {q.question_text}
+                      </span>
+                      <span className="shrink-0 font-medium">
+                        {pct}% <span className="text-xs text-muted-foreground">({q.correct_responses}/{q.responses})</span>
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-muted">
+                      <div className={`h-full ${tone}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function QuizEditor({
+  quiz,
+  leagues,
+  onClose,
+}: {
+  quiz: StandaloneQuiz | null;
+  leagues: League[];
+  onClose: (saved: boolean) => void;
+}) {
+  const [form, setForm] = useState<QuizForm>(quiz ? quizToForm(quiz) : EMPTY_FORM);
+  const [questions, setQuestions] = useState<QuestionDraft[]>(quiz ? [] : [emptyQuestion()]);
+  const [loading, setLoading] = useState(!!quiz);
+  const [saving, setSaving] = useState<null | "save" | "publish">(null);
+  const [current, setCurrent] = useState<StandaloneQuiz | null>(quiz);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [importedIds, setImportedIds] = useState<Set<number>>(() => new Set());
+  const locked = (current?.attempts_count ?? 0) > 0;
+
+  useEffect(() => {
+    if (!quiz) return;
+    standaloneQuizApi
+      .get(quiz.id)
+      .then((full) => {
+        setCurrent({ ...quiz, ...full });
+        setForm(quizToForm(full));
+        setQuestions((full.questions ?? []).map(questionToDraft));
+      })
+      .catch((err) => toast.error(err instanceof Error ? err.message : "Could not load the quiz."))
+      .finally(() => setLoading(false));
+  }, [quiz]);
+
+  const set = <K extends keyof QuizForm>(key: K, value: QuizForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const problems = useMemo(() => validateQuestions(questions), [questions]);
+  const totalPoints = questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0);
+
+  const updateQuestion = (key: string, patch: Partial<QuestionDraft>) =>
+    setQuestions((qs) => qs.map((q) => (q.key === key ? { ...q, ...patch } : q)));
+
+  const moveQuestion = (index: number, delta: number) =>
+    setQuestions((qs) => {
+      const next = [...qs];
+      const target = index + delta;
+      if (target < 0 || target >= next.length) return qs;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+
+  const importFromBank = (drafts: BankDrafts) => {
+    const { questions: next, added } = mergeImportedQuestions(questions, drafts.questions, importedIds);
+    setQuestions(next);
+    setImportedIds((ids) => new Set([...ids, ...added]));
+    const skipped = drafts.skipped.length;
+    toast.success(
+      `Added ${added.length} ${added.length === 1 ? "question" : "questions"}.` +
+        (skipped ? ` ${skipped} could not be used in a quiz.` : "")
+    );
+    drafts.notes.slice(0, 3).forEach((n) => toast.message(n.note));
+  };
+
+  const setCorrect = (q: QuestionDraft, optionKey: string, checked: boolean) => {
+    const options = q.options.map((o) =>
+      q.question_type !== "multiple_choice"
+        ? { ...o, is_correct: o.key === optionKey }
+        : o.key === optionKey
+          ? { ...o, is_correct: checked }
+          : o
+    );
+    updateQuestion(q.key, { options });
+  };
+
+  const buildPayload = (): StandaloneQuizPayload | null => {
+    if (!form.title.trim()) {
+      toast.error("Give the quiz a title.");
+      return null;
+    }
+    const minutes = Number(form.duration_minutes);
+    if (form.duration_minutes && (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440)) {
+      toast.error("Time limit must be between 1 and 1440 minutes, or empty for no limit.");
+      return null;
+    }
+    const xp = Number(form.xp_reward || 0);
+    if (!Number.isInteger(xp) || xp < 0 || xp > 100000) {
+      toast.error("Finish XP must be a whole number from 0 to 100000.");
+      return null;
+    }
+    const attempts = form.max_attempts ? Number(form.max_attempts) : null;
+    if (attempts !== null && (!Number.isInteger(attempts) || attempts < 1 || attempts > 100)) {
+      toast.error("Attempts allowed must be 1 to 100, or empty for unlimited.");
+      return null;
+    }
+    const starts = fromLocalInput(form.starts_at);
+    const ends = fromLocalInput(form.ends_at);
+    if (starts && ends && new Date(ends) < new Date(starts)) {
+      toast.error("The quiz must close after it opens.");
+      return null;
+    }
+    const payload: StandaloneQuizPayload = {
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      instructions: form.instructions.trim() || null,
+      league_id: form.league_id ? Number(form.league_id) : null,
+      duration_seconds: form.duration_minutes ? Math.round(minutes * 60) : null,
+      max_attempts: attempts,
+      xp_reward: xp,
+      shuffle_questions: form.shuffle_questions,
+      shuffle_options: form.shuffle_options,
+      show_correct_answers: form.show_correct_answers,
+      show_explanations: form.show_explanations,
+      starts_at: starts,
+      ends_at: ends,
+    };
+    if (!locked) payload.questions = draftsToPayload(questions.filter((q) => q.question_text.trim()));
+    return payload;
+  };
+
+  const save = async (andPublish: boolean) => {
+    const payload = buildPayload();
+    if (!payload) return;
+    if (andPublish && problems.length > 0) {
+      toast.error(problems[0]);
+      return;
+    }
+    setSaving(andPublish ? "publish" : "save");
+    try {
+      const saved = current ? await standaloneQuizApi.update(current.id, payload) : await standaloneQuizApi.create(payload);
+      if (andPublish && saved?.id) await standaloneQuizApi.publish(saved.id);
+      toast.success(andPublish ? "Quiz saved and published." : "Quiz saved.");
+      onClose(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the quiz.");
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24 text-muted-foreground">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+        Loading quiz…
+      </div>
+    );
+  }
+
+  const selectedLeague = leagues.find((l) => String(l.id) === form.league_id);
+  const isPublished = current?.status === "published";
+
+  return (
+    <div className="space-y-6 p-4 pb-28 md:p-6 md:pb-28">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="icon" onClick={() => onClose(false)} aria-label="Back to quizzes">
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{current ? "Edit quiz" : "New quiz"}</h1>
+          <p className="text-sm text-muted-foreground">
+            {isPublished ? "This quiz is live. Changes show to students straight away." : "Save as a draft, or publish when it's ready."}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Details</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="quiz-title">Title</Label>
+              <Input
+                id="quiz-title"
+                value={form.title}
+                onChange={(e) => set("title", e.target.value)}
+                placeholder="Grade 12 Biology: Cells sprint"
+                maxLength={255}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="quiz-description">Description</Label>
+              <Textarea
+                id="quiz-description"
+                value={form.description}
+                onChange={(e) => set("description", e.target.value)}
+                rows={2}
+                placeholder="What the quiz covers. Students see this on the Quiz Hub."
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="quiz-instructions">Instructions</Label>
+              <Textarea
+                id="quiz-instructions"
+                value={form.instructions}
+                onChange={(e) => set("instructions", e.target.value)}
+                rows={2}
+                placeholder="Shown before the student starts."
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Crown className="h-4 w-4 text-violet-600" />
+              League and XP
+            </CardTitle>
+            <CardDescription>A linked quiz adds to the league&apos;s board, the streak and the student&apos;s XP.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="quiz-league">League</Label>
+              <select
+                id="quiz-league"
+                className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                value={form.league_id}
+                onChange={(e) => set("league_id", e.target.value)}
+              >
+                <option value="">No league (XP and streak only)</option>
+                {leagues.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                    {l.is_active === false ? " (inactive)" : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                {selectedLeague
+                  ? `Members of ${selectedLeague.name} earn league points equal to the XP they win here.`
+                  : "Without a league, students still earn XP and keep their streak."}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="quiz-xp">Finish XP</Label>
+              <Input
+                id="quiz-xp"
+                type="number"
+                min={0}
+                max={100000}
+                value={form.xp_reward}
+                onChange={(e) => set("xp_reward", e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Paid once for finishing, on top of XP per correct answer and the speed, answer streak and perfect score bonuses. 0
+                uses the default on Quiz Rules (XP). Only a student&apos;s first attempt earns XP.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="quiz-duration">Time limit (min)</Label>
+                <Input
+                  id="quiz-duration"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={form.duration_minutes}
+                  onChange={(e) => set("duration_minutes", e.target.value)}
+                  placeholder="No limit"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="quiz-attempts">Attempts allowed</Label>
+                <Input
+                  id="quiz-attempts"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={form.max_attempts}
+                  onChange={(e) => set("max_attempts", e.target.value)}
+                  placeholder="Unlimited"
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Schedule</CardTitle>
+            <CardDescription>Leave both empty to keep the quiz open. Times are in your own time zone.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="quiz-starts">Opens</Label>
+              <Input id="quiz-starts" type="datetime-local" value={form.starts_at} onChange={(e) => set("starts_at", e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="quiz-ends">Closes</Label>
+              <Input id="quiz-ends" type="datetime-local" value={form.ends_at} onChange={(e) => set("ends_at", e.target.value)} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Play settings</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(
+              [
+                ["shuffle_questions", "Shuffle questions"],
+                ["shuffle_options", "Shuffle answers"],
+                ["show_correct_answers", "Show correct answers after"],
+                ["show_explanations", "Show explanations after"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between gap-3">
+                <Label htmlFor={`quiz-${key}`} className="font-normal">
+                  {label}
+                </Label>
+                <Switch id={`quiz-${key}`} checked={form[key]} onCheckedChange={(v: boolean) => set(key, v)} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+          <div>
+            <CardTitle>Questions</CardTitle>
+            <CardDescription>
+              {questions.length} questions, {totalPoints} points in total. Each point is worth the XP per correct point on Quiz Rules
+              (XP).
+            </CardDescription>
+          </div>
+          {!locked && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => setBankOpen(true)} data-testid="open-bank">
+                <BookOpen className="mr-2 h-4 w-4" />
+                Add from question bank
+              </Button>
+              <Button variant="outline" onClick={() => setQuestions((qs) => [...qs, emptyQuestion()])}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add question
+              </Button>
+            </div>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {locked && (
+            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+              Students have already taken this quiz, so its questions are locked to keep scores and XP fair. You can still change the
+              details, league, schedule and settings.
+            </div>
+          )}
+          {questions.length === 0 && (
+            <p className="py-6 text-center text-sm text-muted-foreground">No questions yet. Add the first one.</p>
+          )}
+          {questions.map((q, index) => (
+            <div key={q.key} className="rounded-lg border p-4" data-testid={`question-${index + 1}`}>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                  {index + 1}
+                </span>
+                <select
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                  value={q.question_type}
+                  disabled={locked}
+                  aria-label={`Question ${index + 1} type`}
+                  onChange={(e) => updateQuestion(q.key, changeQuestionType(q, e.target.value as StandaloneQuestionType))}
+                >
+                  {(Object.keys(QUESTION_TYPE_LABELS) as StandaloneQuestionType[]).map((type) => (
+                    <option key={type} value={type}>
+                      {QUESTION_TYPE_LABELS[type]}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-1">
+                  <Label htmlFor={`points-${q.key}`} className="text-xs font-normal text-muted-foreground">
+                    Points
+                  </Label>
+                  <Input
+                    id={`points-${q.key}`}
+                    type="number"
+                    min={0.01}
+                    max={1000}
+                    step="any"
+                    className="h-9 w-20"
+                    value={q.points}
+                    disabled={locked}
+                    onChange={(e) => updateQuestion(q.key, { points: e.target.value })}
+                  />
                 </div>
-              )}
-              {resultsPage.last_page > 1 && resultsQuiz && (
-                <div className="flex items-center justify-between text-sm">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={resultsPage.current_page <= 1}
-                    onClick={() => loadResults(resultsQuiz, resultsPage.current_page - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <span className="text-slate-500">Page {resultsPage.current_page} of {resultsPage.last_page}</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={resultsPage.current_page >= resultsPage.last_page}
-                    onClick={() => loadResults(resultsQuiz, resultsPage.current_page + 1)}
-                  >
-                    Next
-                  </Button>
-                </div>
+                {!locked && (
+                  <div className="ml-auto flex gap-1">
+                    <Button variant="ghost" size="icon" onClick={() => moveQuestion(index, -1)} disabled={index === 0} aria-label="Move up">
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => moveQuestion(index, 1)}
+                      disabled={index === questions.length - 1}
+                      aria-label="Move down"
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Duplicate question"
+                      onClick={() =>
+                        setQuestions((qs) => [...qs.slice(0, index + 1), duplicateQuestion(q), ...qs.slice(index + 1)])
+                      }
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-red-600"
+                      aria-label="Remove question"
+                      onClick={() => setQuestions((qs) => qs.filter((x) => x.key !== q.key))}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <QuestionBody
+                q={q}
+                index={index}
+                locked={locked}
+                update={(patch) => updateQuestion(q.key, patch)}
+                setCorrect={(optionKey, checked) => setCorrect(q, optionKey, checked)}
+              />
+
+              <MathTextarea
+                className="mt-3"
+                value={q.explanation}
+                disabled={locked}
+                rows={2}
+                placeholder="Explanation (optional, shown after the quiz)"
+                ariaLabel={`Question ${index + 1} explanation`}
+                compactToolbar
+                onChange={(value) => updateQuestion(q.key, { explanation: value })}
+              />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <QuestionBankDialog
+        open={bankOpen}
+        onClose={() => setBankOpen(false)}
+        onImport={importFromBank}
+        alreadyImported={importedIds}
+      />
+      <QuizPreviewDialog
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={form.title}
+        instructions={form.instructions}
+        questions={questions}
+      />
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
+          <div className="text-sm">
+            {problems.length === 0 ? (
+              <span className="inline-flex items-center gap-1 text-emerald-700">
+                <CheckCircle2 className="h-4 w-4" />
+                Ready to publish
+              </span>
+            ) : (
+              <span className="text-amber-700">
+                {problems.length} {problems.length === 1 ? "thing" : "things"} to fix before publishing: {problems[0]}
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onClose(false)}>
+              Cancel
+            </Button>
+            <Button variant="outline" onClick={() => setPreviewOpen(true)} data-testid="preview-quiz">
+              <Eye className="mr-2 h-4 w-4" />
+              Preview
+            </Button>
+            <Button variant="outline" onClick={() => save(false)} disabled={!!saving} data-testid="save-quiz">
+              {saving === "save" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              {isPublished ? "Save changes" : "Save draft"}
+            </Button>
+            {!isPublished && (
+              <Button onClick={() => save(true)} disabled={!!saving || problems.length > 0} data-testid="publish-quiz">
+                {saving === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />}
+                Save and publish
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const letter = (i: number) => String.fromCharCode(65 + i);
+
+/**
+ * The content of one question: text with formulas, an image, a reading
+ * passage, a chart, a table, and the answers for its type. Uses the same
+ * image picker and formula field as the exam question editor.
+ */
+function QuestionBody({
+  q,
+  index,
+  locked,
+  update,
+  setCorrect,
+}: {
+  q: QuestionDraft;
+  index: number;
+  locked: boolean;
+  update: (patch: Partial<QuestionDraft>) => void;
+  setCorrect: (optionKey: string, checked: boolean) => void;
+}) {
+  const [showPassage, setShowPassage] = useState(!!(q.passage || q.passage_title));
+  const n = index + 1;
+  const setOption = (key: string, patch: Partial<QuestionDraft["options"][number]>) =>
+    update({ options: q.options.map((x) => (x.key === key ? { ...x, ...patch } : x)) });
+
+  return (
+    <div className="space-y-3">
+      {showPassage && (
+        <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3" data-testid="passage-editor">
+          <div className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-amber-700" />
+            <Input
+              value={q.passage_title}
+              disabled={locked}
+              placeholder="Passage title (optional)"
+              aria-label={`Question ${n} passage title`}
+              className="h-8"
+              onChange={(e) => update({ passage_title: e.target.value })}
+            />
+            {!locked && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-red-600"
+                onClick={() => {
+                  update({ passage: "", passage_title: "" });
+                  setShowPassage(false);
+                }}
+              >
+                <Trash2 className="mr-1 h-4 w-4" />
+                Remove
+              </Button>
+            )}
+          </div>
+          <MathTextarea
+            value={q.passage}
+            disabled={locked}
+            rows={4}
+            placeholder="Reading passage or case shown above the question"
+            ariaLabel={`Question ${n} passage`}
+            onChange={(value) => update({ passage: value })}
+          />
+        </div>
+      )}
+
+      <MathTextarea
+        value={q.question_text}
+        disabled={locked}
+        rows={2}
+        placeholder={q.question_type === "fill_blank" ? "Question, e.g. The powerhouse of the cell is the ____." : "Question"}
+        ariaLabel={`Question ${n} text`}
+        onChange={(value) => update({ question_text: value })}
+      />
+
+      {!locked && (
+        <div className="flex flex-wrap gap-1" aria-label={`Question ${n} extras`}>
+          {!showPassage && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowPassage(true)}>
+              <BookOpen className="mr-1 h-4 w-4" />
+              Add passage
+            </Button>
+          )}
+          {!q.chart && (
+            <Button type="button" variant="outline" size="sm" onClick={() => update({ chart: emptyChart() })}>
+              <LineChart className="mr-1 h-4 w-4" />
+              Add chart
+            </Button>
+          )}
+          {!q.table && (
+            <Button type="button" variant="outline" size="sm" onClick={() => update({ table: emptyTable() })}>
+              <Table2 className="mr-1 h-4 w-4" />
+              Add table
+            </Button>
+          )}
+        </div>
+      )}
+
+      {(q.question_image || !locked) && (
+        <div>
+          <Label className="mb-1 block text-xs text-muted-foreground">Image (optional): pick, drop or paste a diagram, photo or graph</Label>
+          {locked ? (
+            <ImageField value={q.question_image} onChange={() => undefined} />
+          ) : (
+            <ImageField value={q.question_image} onChange={(value) => update({ question_image: value })} />
+          )}
+        </div>
+      )}
+
+      {q.chart && (
+        <ChartEditor
+          idPrefix={`chart-${q.key}`}
+          value={q.chart}
+          disabled={locked}
+          onChange={(chart) => update({ chart })}
+          onRemove={() => update({ chart: null })}
+        />
+      )}
+      {q.table && <TableEditor value={q.table} disabled={locked} onChange={(table) => update({ table })} onRemove={() => update({ table: null })} />}
+
+      {q.question_type === "fill_blank" ? (
+        <div className="space-y-2" data-testid={`accepted-answers-${n}`}>
+          <p className="text-xs text-muted-foreground">
+            Accepted answers. A student is right when their answer matches one of these, ignoring capital letters, extra spaces and a
+            final full stop. Numbers match by value, so 42 also accepts 42.0.
+          </p>
+          {q.accepted_answers.map((answer, ai) => (
+            <div key={ai} className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <Input
+                value={answer}
+                disabled={locked}
+                placeholder={ai === 0 ? "Correct answer" : "Another accepted answer"}
+                aria-label={`Question ${n} accepted answer ${ai + 1}`}
+                className="border-emerald-300"
+                onChange={(e) => update({ accepted_answers: q.accepted_answers.map((a, j) => (j === ai ? e.target.value : a)) })}
+              />
+              {!locked && q.accepted_answers.length > 1 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove accepted answer"
+                  onClick={() => update({ accepted_answers: q.accepted_answers.filter((_, j) => j !== ai) })}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               )}
             </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+          ))}
+          {!locked && q.accepted_answers.length < 10 && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => update({ accepted_answers: [...q.accepted_answers, ""] })}>
+              <Plus className="mr-1 h-4 w-4" />
+              Add another accepted answer
+            </Button>
+          )}
+        </div>
+      ) : q.question_type === "true_false" ? (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Question ${n} correct answer`}>
+          {q.options.map((o) => (
+            <label
+              key={o.key}
+              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium ${
+                o.is_correct ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "hover:bg-slate-50"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`correct-${q.key}`}
+                checked={o.is_correct}
+                disabled={locked}
+                onChange={() => setCorrect(o.key, true)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              {o.option_text}
+            </label>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {q.options.map((o, oi) => (
+            <div key={o.key} className="flex items-center gap-2">
+              <input
+                type={q.question_type === "single_choice" ? "radio" : "checkbox"}
+                name={`correct-${q.key}`}
+                checked={o.is_correct}
+                disabled={locked}
+                aria-label={`Answer ${letter(oi)} is correct`}
+                onChange={(e) => setCorrect(o.key, e.target.checked)}
+                className="h-4 w-4 shrink-0 accent-emerald-600"
+              />
+              <span className="w-5 shrink-0 text-sm font-medium text-muted-foreground">{letter(oi)}</span>
+              <MathTextarea
+                singleLine
+                compactToolbar
+                className={`flex-1 ${o.is_correct ? "[&_input]:border-emerald-400 [&_input]:bg-emerald-50/50" : ""}`}
+                value={o.option_text}
+                disabled={locked}
+                placeholder={o.option_image ? `Answer ${letter(oi)} caption (optional)` : `Answer ${letter(oi)}`}
+                ariaLabel={`Question ${n} answer ${letter(oi)}`}
+                onChange={(value) => setOption(o.key, { option_text: value })}
+              />
+              <OptionImageButton
+                value={o.option_image}
+                disabled={locked}
+                label={`answer ${letter(oi)}`}
+                onChange={(value) => setOption(o.key, { option_image: value })}
+              />
+              {!locked && q.options.length > 2 && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove answer"
+                  onClick={() => update({ options: q.options.filter((x) => x.key !== o.key) })}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+          {!locked && q.options.length < 8 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => update({ options: [...q.options, { key: draftKey(), option_text: "", option_image: null, is_correct: false }] })}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              Add answer
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

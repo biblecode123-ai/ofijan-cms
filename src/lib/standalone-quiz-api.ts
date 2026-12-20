@@ -167,7 +167,53 @@ export const standaloneQuizApi = {
   remove: async (id: number) => {
     await fetchApi<unknown>(`${BASE}/${id}`, { method: "DELETE" });
   },
+  /** Copy a quiz, with its questions and images, as a new draft. */
+  duplicate: async (id: number) =>
+    unwrap<StandaloneQuiz>(await fetchApi<unknown>(`${BASE}/${id}/duplicate`, { method: "POST" })),
+  bankExams: async (search = "") => {
+    const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+    const data = unwrap<unknown>(await fetchApi<unknown>(`${BASE}/question-bank/exams${qs}`));
+    return Array.isArray(data) ? (data as BankExam[]) : [];
+  },
+  bankQuestions: async (examId: number) =>
+    unwrap<{ exam: { id: number; title: string }; questions: BankQuestion[] }>(
+      await fetchApi<unknown>(`${BASE}/question-bank/exams/${examId}/questions`)
+    ),
+  bankDrafts: async (questionIds: number[]) =>
+    unwrap<BankDrafts>(
+      await fetchApi<unknown>(`${BASE}/question-bank/drafts`, {
+        method: "POST",
+        body: JSON.stringify({ question_ids: questionIds }),
+      })
+    ),
 };
+
+/** An exam whose questions can be reused in a quiz (real exams are never listed). */
+export interface BankExam {
+  id: number;
+  title: string;
+  category: string | null;
+  questions_count: number;
+  is_premium: boolean;
+}
+
+export interface BankQuestion {
+  id: number;
+  question_text: string;
+  question_type: string | null;
+  quiz_type: StandaloneQuestionType | null;
+  supported: boolean;
+  reason: string | null;
+  options_count: number;
+  has_image: boolean;
+  passage_title: string | null;
+}
+
+export interface BankDrafts {
+  questions: Array<StandaloneQuizQuestion & { source_question_id: number }>;
+  skipped: Array<{ id: number; reason: string }>;
+  notes: Array<{ id: number; note: string }>;
+}
 
 /* ---------- pure helpers (unit tested) ---------- */
 
@@ -468,4 +514,59 @@ export function quizWindowState(quiz: Pick<StandaloneQuiz, "status" | "starts_at
   if (quiz.starts_at && new Date(quiz.starts_at) > now) return "scheduled";
   if (quiz.ends_at && new Date(quiz.ends_at) < now) return "closed";
   return "open";
+}
+
+/** A table draft as the student sees it (same cleanup as when saving). */
+export function tableDraftToSpec(table: TableDraft | null): QuizTableSpec | null {
+  return tableToPayload(table);
+}
+
+/** True when a question has nothing in it yet (a fresh "Add question"). */
+export function isBlankQuestion(q: QuestionDraft): boolean {
+  return (
+    !q.question_text.trim() &&
+    !q.question_image &&
+    !q.chart &&
+    !q.table &&
+    !q.passage.trim() &&
+    q.options.every((o) => !o.option_text.trim() && !o.option_image)
+  );
+}
+
+/**
+ * Add questions pulled from the exam bank to the quiz. Blank questions are
+ * dropped so the list doesn't start with an empty one, and a bank question
+ * already in the quiz (same source id) is not added twice.
+ */
+export function mergeImportedQuestions(
+  existing: QuestionDraft[],
+  imported: Array<StandaloneQuizQuestion & { source_question_id?: number }>,
+  alreadyImported: Set<number> = new Set()
+): { questions: QuestionDraft[]; added: number[] } {
+  const added: number[] = [];
+  const fresh: QuestionDraft[] = [];
+  for (const q of imported) {
+    const source = q.source_question_id;
+    if (source !== undefined && (alreadyImported.has(source) || added.includes(source))) continue;
+    fresh.push(questionToDraft(q));
+    if (source !== undefined) added.push(source);
+  }
+  return { questions: [...existing.filter((q) => !isBlankQuestion(q)), ...fresh], added };
+}
+
+const normAnswer = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * Whether an answer given in the editor's student preview is right: every
+ * correct option and nothing else, or a typed answer that matches one of the
+ * accepted answers (case and spacing ignored).
+ */
+export function previewAnswerIsCorrect(q: QuestionDraft, answer: string[] | string | undefined): boolean {
+  if (q.question_type === "fill_blank") {
+    const typed = normAnswer(typeof answer === "string" ? answer : "");
+    return !!typed && q.accepted_answers.some((a) => normAnswer(a) === typed);
+  }
+  const chosen = Array.isArray(answer) ? answer : [];
+  const correct = q.options.filter((o) => o.is_correct).map((o) => o.key);
+  return correct.length > 0 && chosen.length === correct.length && correct.every((k) => chosen.includes(k));
 }
