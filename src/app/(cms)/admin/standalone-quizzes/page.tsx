@@ -8,6 +8,9 @@ import {
   ArrowLeft,
   ArrowUp,
   BarChart3,
+  BookOpen,
+  LineChart,
+  Table2,
   CheckCircle2,
   Copy,
   Crown,
@@ -32,10 +35,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { adminLeagueApi, type League } from "@/lib/api";
+import { ImageField } from "@/components/questions/editor/ImageField";
+import { MathTextarea } from "@/components/questions/editor/MathTextarea";
+import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
+import { TableEditor } from "@/components/standalone-quiz/TableEditor";
+import { OptionImageButton } from "@/components/standalone-quiz/OptionImageButton";
 import {
+  changeQuestionType,
   draftKey,
   draftsToPayload,
+  duplicateQuestion,
+  emptyChart,
   emptyQuestion,
+  emptyTable,
+  QUESTION_TYPE_LABELS,
   fromLocalInput,
   questionToDraft,
   quizWindowState,
@@ -43,6 +56,7 @@ import {
   toLocalInput,
   validateQuestions,
   type QuestionDraft,
+  type StandaloneQuestionType,
   type StandaloneQuiz,
   type StandaloneQuizPayload,
   type StandaloneQuizReport,
@@ -580,7 +594,7 @@ function QuizEditor({
 
   const setCorrect = (q: QuestionDraft, optionKey: string, checked: boolean) => {
     const options = q.options.map((o) =>
-      q.question_type === "single_choice"
+      q.question_type !== "multiple_choice"
         ? { ...o, is_correct: o.key === optionKey }
         : o.key === optionKey
           ? { ...o, is_correct: checked }
@@ -873,22 +887,13 @@ function QuizEditor({
                   value={q.question_type}
                   disabled={locked}
                   aria-label={`Question ${index + 1} type`}
-                  onChange={(e) => {
-                    const type = e.target.value as QuestionDraft["question_type"];
-                    let seen = false;
-                    const options =
-                      type === "single_choice"
-                        ? q.options.map((o) => {
-                            const keep = o.is_correct && !seen;
-                            if (keep) seen = true;
-                            return { ...o, is_correct: keep };
-                          })
-                        : q.options;
-                    updateQuestion(q.key, { question_type: type, options });
-                  }}
+                  onChange={(e) => updateQuestion(q.key, changeQuestionType(q, e.target.value as StandaloneQuestionType))}
                 >
-                  <option value="single_choice">One correct answer</option>
-                  <option value="multiple_choice">Several correct answers</option>
+                  {(Object.keys(QUESTION_TYPE_LABELS) as StandaloneQuestionType[]).map((type) => (
+                    <option key={type} value={type}>
+                      {QUESTION_TYPE_LABELS[type]}
+                    </option>
+                  ))}
                 </select>
                 <div className="flex items-center gap-1">
                   <Label htmlFor={`points-${q.key}`} className="text-xs font-normal text-muted-foreground">
@@ -925,14 +930,7 @@ function QuizEditor({
                       size="icon"
                       aria-label="Duplicate question"
                       onClick={() =>
-                        setQuestions((qs) => {
-                          const copy: QuestionDraft = {
-                            ...q,
-                            key: draftKey(),
-                            options: q.options.map((o) => ({ ...o, key: draftKey() })),
-                          };
-                          return [...qs.slice(0, index + 1), copy, ...qs.slice(index + 1)];
-                        })
+                        setQuestions((qs) => [...qs.slice(0, index + 1), duplicateQuestion(q), ...qs.slice(index + 1)])
                       }
                     >
                       <Copy className="h-4 w-4" />
@@ -950,74 +948,23 @@ function QuizEditor({
                 )}
               </div>
 
-              <Textarea
-                value={q.question_text}
-                disabled={locked}
-                rows={2}
-                placeholder="Question"
-                aria-label={`Question ${index + 1} text`}
-                onChange={(e) => updateQuestion(q.key, { question_text: e.target.value })}
+              <QuestionBody
+                q={q}
+                index={index}
+                locked={locked}
+                update={(patch) => updateQuestion(q.key, patch)}
+                setCorrect={(optionKey, checked) => setCorrect(q, optionKey, checked)}
               />
 
-              <div className="mt-3 space-y-2">
-                {q.options.map((o, oi) => (
-                  <div key={o.key} className="flex items-center gap-2">
-                    <input
-                      type={q.question_type === "single_choice" ? "radio" : "checkbox"}
-                      name={`correct-${q.key}`}
-                      checked={o.is_correct}
-                      disabled={locked}
-                      aria-label={`Answer ${String.fromCharCode(65 + oi)} is correct`}
-                      onChange={(e) => setCorrect(q, o.key, e.target.checked)}
-                      className="h-4 w-4 accent-emerald-600"
-                    />
-                    <span className="w-5 text-sm font-medium text-muted-foreground">{String.fromCharCode(65 + oi)}</span>
-                    <Input
-                      value={o.option_text}
-                      disabled={locked}
-                      placeholder={`Answer ${String.fromCharCode(65 + oi)}`}
-                      aria-label={`Question ${index + 1} answer ${String.fromCharCode(65 + oi)}`}
-                      className={o.is_correct ? "border-emerald-400 bg-emerald-50/50" : ""}
-                      onChange={(e) =>
-                        updateQuestion(q.key, {
-                          options: q.options.map((x) => (x.key === o.key ? { ...x, option_text: e.target.value } : x)),
-                        })
-                      }
-                    />
-                    {!locked && q.options.length > 2 && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Remove answer"
-                        onClick={() => updateQuestion(q.key, { options: q.options.filter((x) => x.key !== o.key) })}
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                {!locked && q.options.length < 8 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      updateQuestion(q.key, { options: [...q.options, { key: draftKey(), option_text: "", is_correct: false }] })
-                    }
-                  >
-                    <Plus className="mr-1 h-4 w-4" />
-                    Add answer
-                  </Button>
-                )}
-              </div>
-
-              <Textarea
+              <MathTextarea
                 className="mt-3"
                 value={q.explanation}
                 disabled={locked}
                 rows={2}
                 placeholder="Explanation (optional, shown after the quiz)"
-                aria-label={`Question ${index + 1} explanation`}
-                onChange={(e) => updateQuestion(q.key, { explanation: e.target.value })}
+                ariaLabel={`Question ${index + 1} explanation`}
+                compactToolbar
+                onChange={(value) => updateQuestion(q.key, { explanation: value })}
               />
             </div>
           ))}
@@ -1055,6 +1002,242 @@ function QuizEditor({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+const letter = (i: number) => String.fromCharCode(65 + i);
+
+/**
+ * The content of one question: text with formulas, an image, a reading
+ * passage, a chart, a table, and the answers for its type. Uses the same
+ * image picker and formula field as the exam question editor.
+ */
+function QuestionBody({
+  q,
+  index,
+  locked,
+  update,
+  setCorrect,
+}: {
+  q: QuestionDraft;
+  index: number;
+  locked: boolean;
+  update: (patch: Partial<QuestionDraft>) => void;
+  setCorrect: (optionKey: string, checked: boolean) => void;
+}) {
+  const [showPassage, setShowPassage] = useState(!!(q.passage || q.passage_title));
+  const n = index + 1;
+  const setOption = (key: string, patch: Partial<QuestionDraft["options"][number]>) =>
+    update({ options: q.options.map((x) => (x.key === key ? { ...x, ...patch } : x)) });
+
+  return (
+    <div className="space-y-3">
+      {showPassage && (
+        <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3" data-testid="passage-editor">
+          <div className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-amber-700" />
+            <Input
+              value={q.passage_title}
+              disabled={locked}
+              placeholder="Passage title (optional)"
+              aria-label={`Question ${n} passage title`}
+              className="h-8"
+              onChange={(e) => update({ passage_title: e.target.value })}
+            />
+            {!locked && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-red-600"
+                onClick={() => {
+                  update({ passage: "", passage_title: "" });
+                  setShowPassage(false);
+                }}
+              >
+                <Trash2 className="mr-1 h-4 w-4" />
+                Remove
+              </Button>
+            )}
+          </div>
+          <MathTextarea
+            value={q.passage}
+            disabled={locked}
+            rows={4}
+            placeholder="Reading passage or case shown above the question"
+            ariaLabel={`Question ${n} passage`}
+            onChange={(value) => update({ passage: value })}
+          />
+        </div>
+      )}
+
+      <MathTextarea
+        value={q.question_text}
+        disabled={locked}
+        rows={2}
+        placeholder={q.question_type === "fill_blank" ? "Question, e.g. The powerhouse of the cell is the ____." : "Question"}
+        ariaLabel={`Question ${n} text`}
+        onChange={(value) => update({ question_text: value })}
+      />
+
+      {!locked && (
+        <div className="flex flex-wrap gap-1" aria-label={`Question ${n} extras`}>
+          {!showPassage && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowPassage(true)}>
+              <BookOpen className="mr-1 h-4 w-4" />
+              Add passage
+            </Button>
+          )}
+          {!q.chart && (
+            <Button type="button" variant="outline" size="sm" onClick={() => update({ chart: emptyChart() })}>
+              <LineChart className="mr-1 h-4 w-4" />
+              Add chart
+            </Button>
+          )}
+          {!q.table && (
+            <Button type="button" variant="outline" size="sm" onClick={() => update({ table: emptyTable() })}>
+              <Table2 className="mr-1 h-4 w-4" />
+              Add table
+            </Button>
+          )}
+        </div>
+      )}
+
+      {(q.question_image || !locked) && (
+        <div>
+          <Label className="mb-1 block text-xs text-muted-foreground">Image (optional): pick, drop or paste a diagram, photo or graph</Label>
+          {locked ? (
+            <ImageField value={q.question_image} onChange={() => undefined} />
+          ) : (
+            <ImageField value={q.question_image} onChange={(value) => update({ question_image: value })} />
+          )}
+        </div>
+      )}
+
+      {q.chart && (
+        <ChartEditor
+          idPrefix={`chart-${q.key}`}
+          value={q.chart}
+          disabled={locked}
+          onChange={(chart) => update({ chart })}
+          onRemove={() => update({ chart: null })}
+        />
+      )}
+      {q.table && <TableEditor value={q.table} disabled={locked} onChange={(table) => update({ table })} onRemove={() => update({ table: null })} />}
+
+      {q.question_type === "fill_blank" ? (
+        <div className="space-y-2" data-testid={`accepted-answers-${n}`}>
+          <p className="text-xs text-muted-foreground">
+            Accepted answers. A student is right when their answer matches one of these, ignoring capital letters, extra spaces and a
+            final full stop. Numbers match by value, so 42 also accepts 42.0.
+          </p>
+          {q.accepted_answers.map((answer, ai) => (
+            <div key={ai} className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <Input
+                value={answer}
+                disabled={locked}
+                placeholder={ai === 0 ? "Correct answer" : "Another accepted answer"}
+                aria-label={`Question ${n} accepted answer ${ai + 1}`}
+                className="border-emerald-300"
+                onChange={(e) => update({ accepted_answers: q.accepted_answers.map((a, j) => (j === ai ? e.target.value : a)) })}
+              />
+              {!locked && q.accepted_answers.length > 1 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove accepted answer"
+                  onClick={() => update({ accepted_answers: q.accepted_answers.filter((_, j) => j !== ai) })}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+          {!locked && q.accepted_answers.length < 10 && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => update({ accepted_answers: [...q.accepted_answers, ""] })}>
+              <Plus className="mr-1 h-4 w-4" />
+              Add another accepted answer
+            </Button>
+          )}
+        </div>
+      ) : q.question_type === "true_false" ? (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Question ${n} correct answer`}>
+          {q.options.map((o) => (
+            <label
+              key={o.key}
+              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium ${
+                o.is_correct ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "hover:bg-slate-50"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`correct-${q.key}`}
+                checked={o.is_correct}
+                disabled={locked}
+                onChange={() => setCorrect(o.key, true)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              {o.option_text}
+            </label>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {q.options.map((o, oi) => (
+            <div key={o.key} className="flex items-center gap-2">
+              <input
+                type={q.question_type === "single_choice" ? "radio" : "checkbox"}
+                name={`correct-${q.key}`}
+                checked={o.is_correct}
+                disabled={locked}
+                aria-label={`Answer ${letter(oi)} is correct`}
+                onChange={(e) => setCorrect(o.key, e.target.checked)}
+                className="h-4 w-4 shrink-0 accent-emerald-600"
+              />
+              <span className="w-5 shrink-0 text-sm font-medium text-muted-foreground">{letter(oi)}</span>
+              <MathTextarea
+                singleLine
+                compactToolbar
+                className={`flex-1 ${o.is_correct ? "[&_input]:border-emerald-400 [&_input]:bg-emerald-50/50" : ""}`}
+                value={o.option_text}
+                disabled={locked}
+                placeholder={o.option_image ? `Answer ${letter(oi)} caption (optional)` : `Answer ${letter(oi)}`}
+                ariaLabel={`Question ${n} answer ${letter(oi)}`}
+                onChange={(value) => setOption(o.key, { option_text: value })}
+              />
+              <OptionImageButton
+                value={o.option_image}
+                disabled={locked}
+                label={`answer ${letter(oi)}`}
+                onChange={(value) => setOption(o.key, { option_image: value })}
+              />
+              {!locked && q.options.length > 2 && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove answer"
+                  onClick={() => update({ options: q.options.filter((x) => x.key !== o.key) })}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+          {!locked && q.options.length < 8 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => update({ options: [...q.options, { key: draftKey(), option_text: "", option_image: null, is_correct: false }] })}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              Add answer
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
