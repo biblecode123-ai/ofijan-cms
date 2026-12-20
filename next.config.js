@@ -9,6 +9,9 @@ const nextConfig = {
     return [
       // Area roots have no index page. Send them to their dashboards.
       { source: '/admin', destination: '/admin/dashboard', permanent: false },
+      // The standalone quiz manager is now the one Quizzes page.
+      { source: '/admin/standalone-quizzes', destination: '/admin/quizzes', permanent: false },
+      { source: '/admin/standalone-quizzes/:path*', destination: '/admin/quizzes', permanent: false },
       { source: '/teacher', destination: '/teacher/dashboard', permanent: false },
       { source: '/encoder', destination: '/encoder/dashboard', permanent: false },
       { source: '/promoter', destination: '/promoter/dashboard', permanent: false },
