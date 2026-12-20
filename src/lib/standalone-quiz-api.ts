@@ -7,20 +7,38 @@ import { CHART_LIMITS, type QuizChartSpec, type QuizChartType, type QuizMedia, t
  * XP, daily streak and leaderboard, with the rules on Admin > Quiz Rules.
  */
 
-export type StandaloneQuestionType = "single_choice" | "multiple_choice" | "true_false" | "fill_blank";
+export type StandaloneQuestionType =
+  | "single_choice"
+  | "multiple_choice"
+  | "true_false"
+  | "fill_blank"
+  | "ordering"
+  | "matching";
 
 export const QUESTION_TYPE_LABELS: Record<StandaloneQuestionType, string> = {
   single_choice: "One correct answer",
   multiple_choice: "Several correct answers",
   true_false: "True or false",
   fill_blank: "Fill in the blank",
+  ordering: "Put in order",
+  matching: "Match the pairs",
 };
+
+export const QUESTION_TYPES = Object.keys(QUESTION_TYPE_LABELS) as StandaloneQuestionType[];
+
+export type Difficulty = "" | "easy" | "medium" | "hard";
+export const DIFFICULTY_LABELS: Record<Exclude<Difficulty, "">, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
+
+/** Limits the backend enforces, checked here first. */
+export const QUIZ_LIMITS = { orderItems: 12, tags: 10, tagLength: 30, hint: 1000, timeMin: 5, timeMax: 3600, audioBytes: 8 * 1024 * 1024 };
 
 export interface StandaloneQuizOption {
   id?: number;
   option_text: string;
   /** Stored path, e.g. "standalone-quizzes/x.png". */
   option_image?: string | null;
+  /** Right-hand side of a matching pair. */
+  match_text?: string | null;
   is_correct: boolean;
   sort_order?: number;
 }
@@ -37,6 +55,12 @@ export interface StandaloneQuizQuestion {
   question_type: StandaloneQuestionType;
   points: number | string;
   sort_order?: number;
+  difficulty?: Exclude<Difficulty, ""> | null;
+  tags?: string[] | null;
+  hint?: string | null;
+  time_limit_seconds?: number | null;
+  /** Public URL of media.audio, sent by the API for playback. */
+  audio_url?: string | null;
   options: StandaloneQuizOption[];
 }
 
@@ -99,7 +123,11 @@ export interface QuestionPayload {
   explanation: string | null;
   question_type: StandaloneQuestionType;
   points: number;
-  options: Array<{ option_text: string; option_image: string | null; is_correct: boolean }>;
+  difficulty: Exclude<Difficulty, ""> | null;
+  tags: string[];
+  hint: string | null;
+  time_limit_seconds: number | null;
+  options: Array<{ option_text: string; option_image: string | null; is_correct: boolean; match_text?: string }>;
 }
 
 export interface StandaloneQuizReport {
@@ -223,6 +251,8 @@ export interface OptionDraft {
   /** A stored path or a new data URL from the image picker. */
   option_image: string | null;
   is_correct: boolean;
+  /** Right-hand side, for matching questions. */
+  match_text: string;
 }
 
 export interface ChartDraft {
@@ -253,18 +283,41 @@ export interface QuestionDraft {
   explanation: string;
   question_type: StandaloneQuestionType;
   points: string;
+  difficulty: Difficulty;
+  /** Comma separated, as typed. */
+  tags: string;
+  hint: string;
+  /** Seconds as typed; empty for no limit. */
+  time_limit: string;
+  /** YouTube or Vimeo link as typed. */
+  video_url: string;
+  /** Stored path or a new data URL. */
+  audio: string | null;
+  /** Playable URL for a stored clip (from the API). */
+  audio_url: string | null;
   options: OptionDraft[];
 }
 
 let draftCounter = 0;
 export const draftKey = () => `d${Date.now().toString(36)}${(draftCounter++).toString(36)}`;
 
-const option = (option_text = "", is_correct = false, option_image: string | null = null): OptionDraft => ({
+const option = (option_text = "", is_correct = false, option_image: string | null = null, match_text = ""): OptionDraft => ({
   key: draftKey(),
   option_text,
   option_image,
   is_correct,
+  match_text,
 });
+
+const PRO_DEFAULTS = {
+  difficulty: "" as Difficulty,
+  tags: "",
+  hint: "",
+  time_limit: "",
+  video_url: "",
+  audio: null,
+  audio_url: null,
+};
 
 export function emptyQuestion(): QuestionDraft {
   return {
@@ -279,6 +332,7 @@ export function emptyQuestion(): QuestionDraft {
     explanation: "",
     question_type: "single_choice",
     points: "1",
+    ...PRO_DEFAULTS,
     options: [true, false, false, false].map((correct) => option("", correct)),
   };
 }
@@ -324,9 +378,22 @@ export function changeQuestionType(q: QuestionDraft, type: StandaloneQuestionTyp
   if (type === "fill_blank") {
     return { ...q, question_type: type, accepted_answers: q.accepted_answers.length ? q.accepted_answers : [""] };
   }
+  if (type === "ordering" || type === "matching") {
+    // Keep typed answers as items (or left sides); nothing is "correct" here.
+    const kept = q.question_type === "true_false" ? [] : q.options.filter((o) => o.option_text.trim() || o.option_image);
+    const base = kept.length >= 2 ? kept : [0, 1, 2].map(() => option());
+    return {
+      ...q,
+      question_type: type,
+      options: base.map((o) => ({ ...o, is_correct: false, match_text: type === "matching" ? o.match_text : "" })),
+    };
+  }
   let options = q.options;
   if (q.question_type === "true_false" || options.length < 2) {
     options = [true, false, false, false].map((correct) => option("", correct));
+  }
+  if (q.question_type === "ordering" || q.question_type === "matching") {
+    options = options.map((o, i) => ({ ...o, is_correct: i === 0, match_text: "" }));
   }
   if (type === "single_choice") {
     let seen = false;
@@ -364,12 +431,14 @@ function tableToDraft(table: QuizTableSpec | null | undefined): TableDraft | nul
   return { caption: table.caption ?? "", headers: fit((table.headers ?? []).map(String)), rows: rows.map(fit) };
 }
 
+function videoToText(video: QuizMedia["video"]): string {
+  if (!video) return "";
+  return typeof video === "string" ? video : video.url ?? "";
+}
+
 export function questionToDraft(q: StandaloneQuizQuestion): QuestionDraft {
-  const type: StandaloneQuestionType = (["single_choice", "multiple_choice", "true_false", "fill_blank"] as const).includes(
-    q.question_type
-  )
-    ? q.question_type
-    : "single_choice";
+  const type: StandaloneQuestionType = QUESTION_TYPES.includes(q.question_type) ? q.question_type : "single_choice";
+  const difficulty = q.difficulty && q.difficulty in DIFFICULTY_LABELS ? q.difficulty : "";
   return {
     key: draftKey(),
     question_text: q.question_text ?? "",
@@ -382,8 +451,75 @@ export function questionToDraft(q: StandaloneQuizQuestion): QuestionDraft {
     explanation: q.explanation ?? "",
     question_type: type,
     points: String(Number(q.points ?? 1) || 1),
-    options: (q.options ?? []).map((o) => option(o.option_text ?? "", !!o.is_correct, o.option_image || null)),
+    difficulty,
+    tags: (q.tags ?? []).join(", "),
+    hint: q.hint ?? "",
+    time_limit: q.time_limit_seconds ? String(q.time_limit_seconds) : "",
+    video_url: videoToText(q.media?.video),
+    audio: q.media?.audio || null,
+    audio_url: q.audio_url || null,
+    options: (q.options ?? []).map((o) => option(o.option_text ?? "", !!o.is_correct, o.option_image || null, o.match_text ?? "")),
   };
+}
+
+/** "Cell biology, Mitosis ,cell biology" -> ["cell biology", "mitosis"] (max 10, 30 characters each). */
+export function parseTags(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(",")) {
+    const tag = raw.trim().replace(/^#+/, "").replace(/\s+/g, " ").toLowerCase().slice(0, QUIZ_LIMITS.tagLength).trim();
+    if (tag && !out.includes(tag)) out.push(tag);
+  }
+  return out.slice(0, QUIZ_LIMITS.tags);
+}
+
+/**
+ * The video a link points to, or null. Only YouTube and Vimeo, the same as
+ * the backend accepts.
+ */
+export function parseVideoUrl(text: string): { provider: "youtube" | "vimeo"; id: string } | null {
+  let url: URL;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase().replace(/^(www\.|m\.)/, "");
+  let id: string | null = null;
+  if (host === "youtu.be") id = url.pathname.replace(/^\//, "").split("/")[0];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    const m = url.pathname.match(/^\/(embed|shorts|live)\/([^/]+)/);
+    id = m ? m[2] : url.pathname === "/watch" ? url.searchParams.get("v") : null;
+    if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) return { provider: "youtube", id };
+    return null;
+  } else if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const m = url.pathname.match(/\/(\d{5,12})(?:\/|$)/);
+    return m ? { provider: "vimeo", id: m[1] } : null;
+  }
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { provider: "youtube", id } : null;
+}
+
+/** Embed address for the editor preview. */
+export function videoEmbedUrl(video: { provider: "youtube" | "vimeo"; id: string }): string {
+  return video.provider === "youtube" ? `https://www.youtube-nocookie.com/embed/${video.id}` : `https://player.vimeo.com/video/${video.id}`;
+}
+
+/** Bytes held by a base64 data URL (0 when it is not one). */
+export function dataUrlBytes(value: string | null): number {
+  if (!value || !value.startsWith("data:")) return 0;
+  const comma = value.indexOf(",");
+  const b64 = value.slice(comma + 1).replace(/\s+/g, "");
+  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((b64.length * 3) / 4) - padding);
+}
+
+/** Move one item of a list to another place (drag and drop, up and down). */
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
 }
 
 const filledOption = (o: OptionDraft) => !!o.option_text.trim() || !!o.option_image;
@@ -419,6 +555,18 @@ export function validateQuestions(questions: QuestionDraft[]): string[] {
     if (!q.question_text.trim()) problems.push(`Question ${n} has no text.`);
     if (q.question_type === "fill_blank") {
       if (!q.accepted_answers.some((a) => a.trim())) problems.push(`Question ${n} needs at least one accepted answer.`);
+    } else if (q.question_type === "ordering") {
+      const filled = q.options.filter(filledOption);
+      if (filled.length < 2) problems.push(`Question ${n} needs at least two items to put in order.`);
+      if (filled.length > QUIZ_LIMITS.orderItems) problems.push(`Question ${n} can have at most ${QUIZ_LIMITS.orderItems} items.`);
+    } else if (q.question_type === "matching") {
+      const filled = q.options.filter((o) => filledOption(o) || o.match_text.trim());
+      if (filled.length < 2) problems.push(`Question ${n} needs at least two pairs.`);
+      if (filled.length > QUIZ_LIMITS.orderItems) problems.push(`Question ${n} can have at most ${QUIZ_LIMITS.orderItems} pairs.`);
+      if (filled.some((o) => !filledOption(o))) problems.push(`Question ${n} has a pair with nothing on the left.`);
+      if (filled.some((o) => !o.match_text.trim())) problems.push(`Question ${n} has a pair with nothing on the right.`);
+      const rights = filled.map((o) => normAnswer(o.match_text).replace(/[. ]+$/, "")).filter(Boolean);
+      if (new Set(rights).size !== rights.length) problems.push(`Question ${n} uses the same right-hand answer twice.`);
     } else {
       const filled = q.options.filter(filledOption);
       const correct = filled.filter((o) => o.is_correct).length;
@@ -434,6 +582,15 @@ export function validateQuestions(questions: QuestionDraft[]): string[] {
     chartProblems(q.chart).forEach((p) => problems.push(`Question ${n}: ${p}.`));
     const points = Number(q.points);
     if (!Number.isFinite(points) || points <= 0 || points > 1000) problems.push(`Question ${n} needs points between 0.01 and 1000.`);
+    if (q.time_limit.trim()) {
+      const t = Number(q.time_limit);
+      if (!Number.isInteger(t) || t < QUIZ_LIMITS.timeMin || t > QUIZ_LIMITS.timeMax) {
+        problems.push(`Question ${n} time limit must be ${QUIZ_LIMITS.timeMin} to ${QUIZ_LIMITS.timeMax} seconds, or empty.`);
+      }
+    }
+    if (q.video_url.trim() && !parseVideoUrl(q.video_url)) problems.push(`Question ${n} video must be a YouTube or Vimeo link.`);
+    if (dataUrlBytes(q.audio) > QUIZ_LIMITS.audioBytes) problems.push(`Question ${n} audio is larger than 8 MB.`);
+    if (q.hint.length > QUIZ_LIMITS.hint) problems.push(`Question ${n} hint is longer than ${QUIZ_LIMITS.hint} characters.`);
   });
   return problems;
 }
@@ -470,8 +627,17 @@ export function draftsToPayload(questions: QuestionDraft[]): QuestionPayload[] {
   return questions.map((q) => {
     const chart = chartDraftToSpec(q.chart);
     const table = tableToPayload(q.table);
-    const media = chart || table ? { ...(chart ? { chart } : {}), ...(table ? { table } : {}) } : null;
+    const video = q.video_url.trim();
+    const parts: QuizMedia = {
+      ...(chart ? { chart } : {}),
+      ...(table ? { table } : {}),
+      ...(video ? { video } : {}),
+      ...(q.audio ? { audio: q.audio } : {}),
+    };
+    const media = Object.keys(parts).length ? parts : null;
     const blank = q.question_type === "fill_blank";
+    const matching = q.question_type === "matching";
+    const keep = (o: OptionDraft) => filledOption(o) || (matching && !!o.match_text.trim());
     return {
       question_text: q.question_text.trim(),
       question_image: q.question_image || null,
@@ -482,11 +648,18 @@ export function draftsToPayload(questions: QuestionDraft[]): QuestionPayload[] {
       explanation: q.explanation.trim() || null,
       question_type: q.question_type,
       points: Number(q.points) || 1,
+      difficulty: q.difficulty || null,
+      tags: parseTags(q.tags),
+      hint: q.hint.trim() || null,
+      time_limit_seconds: q.time_limit.trim() ? Number(q.time_limit) : null,
       options: blank
         ? []
-        : q.options
-            .filter(filledOption)
-            .map((o) => ({ option_text: o.option_text.trim(), option_image: o.option_image || null, is_correct: o.is_correct })),
+        : q.options.filter(keep).map((o) => ({
+            option_text: o.option_text.trim(),
+            option_image: o.option_image || null,
+            is_correct: q.question_type === "ordering" || matching ? false : o.is_correct,
+            ...(matching ? { match_text: o.match_text.trim() } : {}),
+          })),
     };
   });
 }
@@ -529,7 +702,9 @@ export function isBlankQuestion(q: QuestionDraft): boolean {
     !q.chart &&
     !q.table &&
     !q.passage.trim() &&
-    q.options.every((o) => !o.option_text.trim() && !o.option_image)
+    !q.video_url.trim() &&
+    !q.audio &&
+    q.options.every((o) => !o.option_text.trim() && !o.option_image && !o.match_text.trim())
   );
 }
 
@@ -562,6 +737,18 @@ const normAnswer = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
  * accepted answers (case and spacing ignored).
  */
 export function previewAnswerIsCorrect(q: QuestionDraft, answer: string[] | string | undefined): boolean {
+  if (q.question_type === "ordering") {
+    // answer: option keys in the student's order.
+    const right = q.options.filter(filledOption).map((o) => o.key);
+    const given = Array.isArray(answer) ? answer : [];
+    return right.length >= 2 && given.length === right.length && given.every((k, i) => k === right[i]);
+  }
+  if (q.question_type === "matching") {
+    // answer: "optionKey=match" entries.
+    const given = new Map((Array.isArray(answer) ? answer : []).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]));
+    const pairs = q.options.filter((o) => filledOption(o) && o.match_text.trim());
+    return pairs.length >= 2 && pairs.every((o) => normAnswer(given.get(o.key) ?? "") === normAnswer(o.match_text));
+  }
   if (q.question_type === "fill_blank") {
     const typed = normAnswer(typeof answer === "string" ? answer : "");
     return !!typed && q.accepted_answers.some((a) => normAnswer(a) === typed);

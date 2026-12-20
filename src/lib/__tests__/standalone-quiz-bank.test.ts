@@ -68,9 +68,9 @@ describe("previewAnswerIsCorrect", () => {
     question_text: "Pick",
     question_type: "multiple_choice",
     options: [
-      { key: "a", option_text: "A", option_image: null, is_correct: true },
-      { key: "b", option_text: "B", option_image: null, is_correct: true },
-      { key: "c", option_text: "C", option_image: null, is_correct: false },
+      { key: "a", option_text: "A", option_image: null, is_correct: true, match_text: "" },
+      { key: "b", option_text: "B", option_image: null, is_correct: true, match_text: "" },
+      { key: "c", option_text: "C", option_image: null, is_correct: false, match_text: "" },
     ],
   };
 
