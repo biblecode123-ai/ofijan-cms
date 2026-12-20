@@ -62,6 +62,8 @@ describe("Exam feedback page", () => {
     expect(screen.getByText("Which ratio measures liquidity?")).toBeInTheDocument();
     expect(screen.getByText("Hana")).toBeInTheDocument();
     expect(h.list).toHaveBeenCalledWith(expect.objectContaining({ status: "pending", type: "all", page: 1 }));
+    expect(screen.getByText("Accounting Exit Exam 2025")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /open question #31/i })).toHaveAttribute("href", "/admin/questions/31");
   });
 
   it("marks a report resolved and reloads", async () => {

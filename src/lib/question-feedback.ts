@@ -26,7 +26,11 @@ export interface QuestionReport {
   admin_notes: string | null;
   resolved_at: string | null;
   question: { id: number; text: string | null };
-  exam: { id: number; title: string | null } | null;
+  /**
+   * via "attempt": the exam the student was taking. via "question": the report
+   * came from study/practice with no attempt, so this is the question's exam.
+   */
+  exam: { id: number; title: string | null; via?: "attempt" | "question" } | null;
   exam_attempt_id: number | null;
   user: { id: number; name: string; email?: string | null } | null;
   created_at: string | null;

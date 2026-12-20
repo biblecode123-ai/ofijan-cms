@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { formatDistanceToNow } from "date-fns";
+import Link from "next/link";
+import { format, formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import {
   CheckCircle,
   Clock,
+  ExternalLink,
   FileText,
   Inbox,
   Loader2,
@@ -246,12 +248,17 @@ export default function AdminFeedbackPage() {
                     </CardTitle>
                     <CardDescription className="flex items-center flex-wrap text-xs gap-x-1">
                       <User className="w-3 h-3" />
-                      {item.user?.name || "Unknown student"}
+                      <span title={item.user?.email || undefined}>{item.user?.name || "Unknown student"}</span>
                       {item.exam && (
                         <>
                           <span className="mx-1">•</span>
                           <FileText className="w-3 h-3" />
-                          <span className="truncate max-w-[160px]">{item.exam.title || `Exam #${item.exam.id}`}</span>
+                          <span
+                            className="truncate max-w-[160px]"
+                            title={item.exam.via === "question" ? "Reported outside an exam; this is the question's exam" : undefined}
+                          >
+                            {item.exam.title || `Exam #${item.exam.id}`}
+                          </span>
                         </>
                       )}
                     </CardDescription>
@@ -276,11 +283,24 @@ export default function AdminFeedbackPage() {
                   <p className="text-xs italic text-slate-400">No comment</p>
                 )}
                 {item.admin_notes && <p className="text-xs text-slate-500">Note: {item.admin_notes}</p>}
-                {item.created_at && (
-                  <p className="text-[11px] text-slate-400">
-                    {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
-                  </p>
-                )}
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                  {item.created_at ? (
+                    <time dateTime={item.created_at} title={format(new Date(item.created_at), "PPpp")}>
+                      {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
+                    </time>
+                  ) : (
+                    <span />
+                  )}
+                  {item.question?.id ? (
+                    <Link
+                      href={`/admin/questions/${item.question.id}`}
+                      className="inline-flex items-center gap-1 text-primary hover:underline"
+                    >
+                      Open question #{item.question.id}
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  ) : null}
+                </div>
               </CardContent>
               <CardFooter className="flex justify-between gap-2 border-t border-slate-100 dark:border-slate-800/50 pt-3">
                 {item.status === "resolved" ? (

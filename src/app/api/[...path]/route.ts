@@ -25,7 +25,6 @@ import {
 } from "@/lib/curriculum-import-export-handler";
 import { curriculumUsesLocalStore, isCurriculumPath } from "@/lib/curriculum-source";
 import { fetchQuestionForDepartment } from "@/lib/telegram-questions-service";
-import { questionFeedbackStore } from "@/lib/question-feedback-store";
 import {
   handleQuestionQualityList,
   handleQuestionQualityStatistics,
@@ -1260,52 +1259,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       return NextResponse.json({ ok: deleted, success: deleted });
     }
   }
-
-  // ── /admin/question-feedback handlers ──────────────────────────────────
-  const isQuestionFeedbackPath =
-    normalizedPath === '/admin/question-feedback' ||
-    normalizedPath.startsWith('/admin/question-feedback/') ||
-    fullPath === '/admin/question-feedback' ||
-    fullPath.startsWith('/admin/question-feedback/');
-
-  if (isQuestionFeedbackPath) {
-    if (request.method === 'GET') {
-      if (normalizedPath.endsWith('/stats') || fullPath.endsWith('/stats')) {
-        return NextResponse.json(questionFeedbackStore.getStats(), { status: 200 });
-      }
-      const status = request.nextUrl.searchParams.get('status') || undefined;
-      const type = request.nextUrl.searchParams.get('type') || undefined;
-      const search = request.nextUrl.searchParams.get('search') || undefined;
-      const page = Number(request.nextUrl.searchParams.get('page') || 1);
-      const per_page = Number(request.nextUrl.searchParams.get('per_page') || 20);
-
-      const result = questionFeedbackStore.getAll({ status, type, search, page, per_page });
-      return NextResponse.json(result, { status: 200 });
-    }
-
-    const patchMatch = normalizedPath.match(/\/admin\/question-feedback\/(\d+)\/?$/);
-    if (patchMatch && request.method === 'PATCH') {
-      const id = parseInt(patchMatch[1], 10);
-      try {
-        const rawBody = await request.text();
-        const payload = rawBody ? JSON.parse(rawBody) : {};
-        const updated = questionFeedbackStore.setStatus(id, payload.status || 'pending', payload.admin_notes);
-        if (!updated) {
-          return NextResponse.json({ error: 'Report not found' }, { status: 404 });
-        }
-        return NextResponse.json(updated, { status: 200 });
-      } catch (e: any) {
-        return NextResponse.json({ error: e.message }, { status: 400 });
-      }
-    }
-
-    if (patchMatch && request.method === 'DELETE') {
-      const id = parseInt(patchMatch[1], 10);
-      const deleted = questionFeedbackStore.remove(id);
-      return NextResponse.json({ success: deleted }, { status: 200 });
-    }
-  }
-
 
   // ── /admin/telegram/notifications handlers ─────────────────────────────
   const isNotificationsPath =
