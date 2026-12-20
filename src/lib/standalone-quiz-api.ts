@@ -36,6 +36,8 @@ export interface StandaloneQuizQuestion {
   explanation?: string | null;
   question_type: StandaloneQuestionType;
   points: number | string;
+  /** Seconds the question stays open in a live show; null uses the show's default. */
+  time_limit_seconds?: number | null;
   sort_order?: number;
   options: StandaloneQuizOption[];
 }
@@ -99,6 +101,7 @@ export interface QuestionPayload {
   explanation: string | null;
   question_type: StandaloneQuestionType;
   points: number;
+  time_limit_seconds: number | null;
   options: Array<{ option_text: string; option_image: string | null; is_correct: boolean }>;
 }
 
@@ -253,6 +256,8 @@ export interface QuestionDraft {
   explanation: string;
   question_type: StandaloneQuestionType;
   points: string;
+  /** Live-show timer in seconds as typed; "" uses the show's default. */
+  time_limit: string;
   options: OptionDraft[];
 }
 
@@ -279,6 +284,7 @@ export function emptyQuestion(): QuestionDraft {
     explanation: "",
     question_type: "single_choice",
     points: "1",
+    time_limit: "",
     options: [true, false, false, false].map((correct) => option("", correct)),
   };
 }
@@ -382,6 +388,7 @@ export function questionToDraft(q: StandaloneQuizQuestion): QuestionDraft {
     explanation: q.explanation ?? "",
     question_type: type,
     points: String(Number(q.points ?? 1) || 1),
+    time_limit: q.time_limit_seconds ? String(q.time_limit_seconds) : "",
     options: (q.options ?? []).map((o) => option(o.option_text ?? "", !!o.is_correct, o.option_image || null)),
   };
 }
@@ -434,6 +441,10 @@ export function validateQuestions(questions: QuestionDraft[]): string[] {
     chartProblems(q.chart).forEach((p) => problems.push(`Question ${n}: ${p}.`));
     const points = Number(q.points);
     if (!Number.isFinite(points) || points <= 0 || points > 1000) problems.push(`Question ${n} needs points between 0.01 and 1000.`);
+    if (q.time_limit.trim() !== "") {
+      const seconds = Number(q.time_limit);
+      if (!Number.isInteger(seconds) || seconds < 5 || seconds > 300) problems.push(`Question ${n} needs a live timer of 5 to 300 seconds, or none.`);
+    }
   });
   return problems;
 }
@@ -465,6 +476,13 @@ function tableToPayload(table: TableDraft | null): QuizTableSpec | null {
   return { caption: table.caption.trim(), headers: headers.some(Boolean) ? headers : [], rows };
 }
 
+/** A typed live timer as whole seconds (5 to 300), or null for the show's default. */
+export function liveSeconds(value: string | undefined): number | null {
+  const n = Number(String(value ?? "").trim());
+  if (!String(value ?? "").trim() || !Number.isFinite(n)) return null;
+  return Math.min(300, Math.max(5, Math.round(n)));
+}
+
 /** Drafts to the API shape: blank answers dropped, points as numbers. */
 export function draftsToPayload(questions: QuestionDraft[]): QuestionPayload[] {
   return questions.map((q) => {
@@ -482,6 +500,7 @@ export function draftsToPayload(questions: QuestionDraft[]): QuestionPayload[] {
       explanation: q.explanation.trim() || null,
       question_type: q.question_type,
       points: Number(q.points) || 1,
+      time_limit_seconds: liveSeconds(q.time_limit),
       options: blank
         ? []
         : q.options

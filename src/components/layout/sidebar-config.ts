@@ -2,6 +2,7 @@
 
 import {
   LayoutDashboard,
+  Radio,
   Users,
   FileQuestion,
   FileText,
@@ -128,6 +129,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Quizzes",
         items: [
           { title: "Quizzes", href: "/admin/quizzes", icon: ClipboardCheck },
+          { title: "Live show", href: "/admin/live-quiz", icon: Radio },
           { title: "Leagues", href: "/admin/leagues", icon: Crown },
           { title: "Streak Milestones", href: "/admin/streak-milestones", icon: Flame },
           { title: "Quiz Rules (XP)", href: "/admin/quiz-rules", icon: Zap },

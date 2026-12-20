@@ -429,6 +429,12 @@ export default function QuizzesPage() {
                       <BarChart3 className="mr-1 h-4 w-4" />
                       Report
                     </Button>
+                    <Button size="sm" variant="outline" asChild data-testid={`go-live-${quiz.id}`}>
+                      <Link href={`/admin/live-quiz?quiz=${quiz.id}`}>
+                        <Zap className="mr-1 h-4 w-4" />
+                        Go live
+                      </Link>
+                    </Button>
                     {quiz.league_id && (
                       <Button size="sm" variant="outline" asChild>
                         <a href={`${SITE_URL}/leagues/${quiz.league_id}/live`} target="_blank" rel="noreferrer">
@@ -963,6 +969,27 @@ function QuizEditor({
                     value={q.points}
                     disabled={locked}
                     onChange={(e) => updateQuestion(q.key, { points: e.target.value })}
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <Label
+                    htmlFor={`timer-${q.key}`}
+                    className="text-xs font-normal text-muted-foreground"
+                    title="How long this question stays open in a live show. Empty uses the show's default."
+                  >
+                    Live timer (s)
+                  </Label>
+                  <Input
+                    id={`timer-${q.key}`}
+                    type="number"
+                    min={5}
+                    max={300}
+                    step={1}
+                    className="h-9 w-20"
+                    placeholder="Default"
+                    value={q.time_limit}
+                    disabled={locked}
+                    onChange={(e) => updateQuestion(q.key, { time_limit: e.target.value })}
                   />
                 </div>
                 {!locked && (

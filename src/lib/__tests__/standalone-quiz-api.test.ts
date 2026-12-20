@@ -89,6 +89,7 @@ describe("draftsToPayload", () => {
         explanation: null,
         question_type: "single_choice",
         points: 2.5,
+        time_limit_seconds: null,
         options: [
           { option_text: "4", option_image: null, is_correct: true },
           { option_text: "5", option_image: null, is_correct: false },
