@@ -30,7 +30,11 @@ import {
   XCircle,
   Search,
   Loader2,
+  Radio,
 } from "lucide-react";
+
+/** Public site the live league board lives on (the stream view students and viewers see). */
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://ofijan.com").replace(/\/+$/, "");
 import { adminLeagueApi, userApi, type League, type LeagueParticipant } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -420,6 +424,14 @@ export default function AdminLeaguesPage() {
             label: "Manage Participants",
             onClick: openParticipantsModal,
             icon: Users,
+          },
+          {
+            // Full-screen 9:16 board for TikTok/live streams; opens on the public site.
+            label: "Open live board",
+            onClick: (item: League) => {
+              window.open(`${SITE_URL}/leagues/${item.id}/live`, "_blank", "noopener,noreferrer");
+            },
+            icon: Radio,
           },
         ]}
         filters={

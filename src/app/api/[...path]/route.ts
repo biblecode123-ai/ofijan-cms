@@ -133,6 +133,10 @@ const ADMIN_ALLOWLIST = [
   // Student reviews shown on the website homepage (Admin > Student Testimonials).
   '/admin/student-testimonials',
   '/admin/streak-milestones',
+  // Quiz rules: XP, bonuses, streak freezes, live board (Admin > Quiz Rules).
+  '/admin/quiz-settings',
+  // Standalone quizzes (Admin > Quizzes > Standalone quizzes), linked to leagues.
+  '/admin/standalone-quizzes',
   '/admin/leaderboard',
   '/admin/ads',
   '/admin/referrals',
@@ -480,7 +484,6 @@ const PUBLIC_ROUTES = [
 // through untouched; genuine errors surface in the CMS UI.
 const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/live/sessions': { data: { success: true, data: [] } },
-  '/admin/standalone-quizzes': { data: { success: true, data: [] } },
   '/admin/revenue': { data: { success: true, data: { total_revenue: 0, monthly_revenue: [], daily_revenue: [] } } },
   '/admin/premium-users': { data: { success: true, data: [], meta: { total: 0 } } },
   '/user-activity-logs/recent': { data: { success: true, data: [] } },
@@ -496,7 +499,6 @@ const GRACEFUL_FALLBACKS: Record<string, any> = {
   '/exam-categories/distribution': { success: true, data: [] },
   '/notifications': { success: true, data: [] },
   '/admin/live/sessions': { success: true, data: [] },
-  '/admin/standalone-quizzes': { success: true, data: [] },
 };
 
 // Add GET method support for public routes that may not exist on backend
@@ -607,14 +609,13 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   const normalizedPath = normalizeProxyPath(fullPath);
 
   // The LIVE feature was removed because the backend has no live routes.
+  // (Standalone quizzes are real again: /admin/standalone-quizzes is proxied.)
   // Old cached browser bundles may still call these paths; answer with an
   // empty success instead of a 404/405 so their console stays clean.
   const livePath = normalizedPath.replace(/^\/+/, "");
   if (
     livePath === "admin/live" ||
     livePath.startsWith("admin/live/") ||
-    livePath === "admin/standalone-quizzes" ||
-    livePath.startsWith("admin/standalone-quizzes/") ||
     livePath === "standalone-quiz/live" ||
     livePath.startsWith("standalone-quiz/live/")
   ) {

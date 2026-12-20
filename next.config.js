@@ -5,8 +5,6 @@ const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
   
-  // The standalone quiz module has no backend endpoints. Send old links to
-  // the quizzes page instead of a missing page.
   async redirects() {
     return [
       // Area roots have no index page. Send them to their dashboards.
@@ -15,16 +13,6 @@ const nextConfig = {
       { source: '/encoder', destination: '/encoder/dashboard', permanent: false },
       { source: '/promoter', destination: '/promoter/dashboard', permanent: false },
       { source: '/student', destination: '/student/dashboard', permanent: false },
-      {
-        source: '/admin/standalone-quizzes',
-        destination: '/admin/quizzes',
-        permanent: false,
-      },
-      {
-        source: '/admin/standalone-quizzes/:path*',
-        destination: '/admin/quizzes',
-        permanent: false,
-      },
       {
         source: '/admin/live',
         destination: '/admin/quizzes',
