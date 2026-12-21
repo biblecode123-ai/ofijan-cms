@@ -91,5 +91,5 @@ export const IMPORT_RULES: string[] = [
   "degree_level: Certificate, Diploma, Bachelor, Master, PhD or Specialty (BSc, MSc, MD and similar are accepted too).",
   "study_modes: Regular, Extension, Weekend, Summer, Distance, Online. A program's campus must be one of the campus names.",
   "social_media platform: Telegram, Facebook, TikTok, YouTube or X. travel_route.primary_transport: Bus, Flight or Both.",
-  "logo and cover_image take image URLs. Upload image files and gallery photos from the Edit dialog.",
+  "logo and cover_image accept image URLs in JSON. During a single-university import, you can also attach local logo, cover and up to 10 gallery image files; the CMS uploads them after the university record is saved. For batch imports, use publicly accessible image URLs in logo and cover_image.",
 ];
