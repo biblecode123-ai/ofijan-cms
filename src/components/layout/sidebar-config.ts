@@ -44,6 +44,7 @@ import {
   Quote,
   ShieldAlert,
   FileJson,
+  Award,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -216,6 +217,7 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Agreements", href: "/admin/ads/agreements", icon: FileText },
               { title: "Creative review", href: "/admin/ads/creatives", icon: ClipboardCheck },
               { title: "Placements", href: "/admin/ads/placements", icon: Layers },
+              { title: "Title sponsor", href: "/admin/ads/title-sponsor", icon: Award },
               { title: "Legacy ads", href: "/admin/ads/legacy", icon: History },
             ],
           },
