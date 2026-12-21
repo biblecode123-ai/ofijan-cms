@@ -45,9 +45,14 @@ async function fetchWithFallback(
   endpoint: string
 ): Promise<{ response: Response; backend: string }> {
   
-  // Try primary backend first with timeout
+  // Try primary backend first with timeout. Keep its response/error so an
+  // identical fallback URL is never requested a second time.
+  let primaryResponse: Response | undefined;
+  let primaryNetworkError: unknown;
+
   try {
     const response = await fetchWithTimeout(primaryUrl, options, 3000);
+    primaryResponse = response;
     if (response.ok) {
       return { response, backend: 'primary' };
     }
@@ -59,6 +64,7 @@ async function fetchWithFallback(
     }
     console.warn(`[API] Primary backend failed (${response.status}), trying fallback...`);
   } catch (error: any) {
+    primaryNetworkError = error;
     if (primaryUrl.includes('/api/v1/')) {
       try {
         const nonV1Res = await fetchWithTimeout(primaryUrl.replace('/api/v1/', '/api/'), options, 3000);
@@ -68,7 +74,17 @@ async function fetchWithFallback(
     console.warn(`[API] Primary backend unreachable, trying fallback:`, error.message);
   }
 
-  // Try fallback backend
+  // In the common single-backend setup BACKEND_FALLBACK_URL is unset,
+  // making fallbackUrl identical to primaryUrl. Repeating the same failed
+  // request adds another 5 seconds without providing redundancy.
+  if (fallbackUrl === primaryUrl) {
+    if (primaryResponse) return { response: primaryResponse, backend: 'primary' };
+    throw primaryNetworkError instanceof Error
+      ? primaryNetworkError
+      : new Error(`Primary backend request failed for ${endpoint}`);
+  }
+
+  // Try a genuinely different fallback backend
   try {
     const response = await fetchWithTimeout(fallbackUrl, options, 5000);
     if (response.ok) {
