@@ -174,6 +174,11 @@ export function CampaignWizard({
       const merged = result && typeof result === "object" && "id" in result ? result : saved;
       setSaved(merged);
       setDirty(false);
+      // The draft now exists: point the address bar at its edit page so a
+      // refresh or a shared link reopens this campaign, not a blank wizard.
+      if (!saved && merged?.id && typeof window !== "undefined") {
+        window.history.replaceState(null, "", `/admin/ads/campaigns/${merged.id}/edit`);
+      }
       toast.success(saved ? "Campaign saved." : "Campaign saved as a draft.");
       return merged;
     } catch (err) {
@@ -522,6 +527,7 @@ export function CampaignWizard({
               audiences={audiences}
               eligibility={eligibility}
               eligibilityLoading={eligibilityLoading}
+              status={saved?.campaign_status}
               onRefresh={() => saved && loadEligibility(saved.id)}
             />
           )}
@@ -699,6 +705,7 @@ function ReviewStep({
   audiences,
   eligibility,
   eligibilityLoading,
+  status,
   onRefresh,
 }: {
   values: CampaignFormValues;
@@ -708,6 +715,7 @@ function ReviewStep({
   audiences: AudienceOptions;
   eligibility: Eligibility | null;
   eligibilityLoading: boolean;
+  status?: string | null;
   onRefresh: () => void;
 }) {
   const advertiser = advertisers.find((a) => String(a.id) === values.advertiser_id);
@@ -763,19 +771,43 @@ function ReviewStep({
             Check again
           </Button>
         </div>
-        <EligibilityList eligibility={eligibility} loading={eligibilityLoading} />
+        <EligibilityList eligibility={eligibility} loading={eligibilityLoading} status={status} />
       </div>
     </div>
   );
 }
 
-export function EligibilityList({ eligibility, loading }: { eligibility: Eligibility | null; loading?: boolean }) {
+/** Headline for a passing eligibility check, by campaign status. */
+export function eligibleMessage(status?: string | null): string {
+  switch (status) {
+    case "running":
+      return "Running: all requirements are met.";
+    case "scheduled":
+      return "All requirements are met. It starts at its scheduled time.";
+    case "paused":
+      return "All requirements are met. Resume to start serving again.";
+    case "approved":
+      return "Approved and ready. Activate it to start serving.";
+    default:
+      return "Ready to run once approved and activated.";
+  }
+}
+
+export function EligibilityList({
+  eligibility,
+  loading,
+  status,
+}: {
+  eligibility: Eligibility | null;
+  loading?: boolean;
+  status?: string | null;
+}) {
   if (loading && !eligibility) return <LoadingState label="Checking eligibility…" />;
   if (!eligibility) return <p className="text-sm text-muted-foreground">Eligibility could not be checked.</p>;
   return (
     <div className="space-y-2">
       <p className={`text-sm font-medium ${eligibility.eligible ? "text-emerald-700" : "text-amber-700"}`}>
-        {eligibility.eligible ? "Ready to run once approved and activated." : "Not ready yet. Resolve the items below."}
+        {eligibility.eligible ? eligibleMessage(status) : "Not ready yet. Resolve the items below."}
       </p>
       <ul className="space-y-1.5">
         {eligibility.checks.map((c) => (

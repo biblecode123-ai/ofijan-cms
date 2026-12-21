@@ -61,21 +61,27 @@ export function BannerFrame({ creative, aspectRatio, sponsorName }: PreviewProps
 /**
  * Website and Android previews of a creative. The website frame uses the
  * placement's own ratio; Android uses the Android placement ratio (6.4:1 by
- * default) inside a phone-width frame.
+ * default) inside a phone-width frame. `channels` limits the previews to the
+ * channels the campaign runs on (both when not given).
  */
 export function CreativePreview({
   creative,
   websitePlacement,
   androidPlacement,
   sponsorName,
+  channels,
 }: {
   creative: PreviewProps["creative"];
   websitePlacement?: Pick<Placement, "aspect_ratio" | "placement_name"> | null;
   androidPlacement?: Pick<Placement, "aspect_ratio" | "placement_name"> | null;
   sponsorName?: string | null;
+  channels?: readonly string[] | null;
 }) {
+  const showWebsite = !channels?.length || channels.includes("website");
+  const showAndroid = !channels?.length || channels.includes("android");
   return (
-    <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
+    <div className={showWebsite && showAndroid ? "grid gap-4 md:grid-cols-[2fr_1fr]" : "grid gap-4"}>
+      {showWebsite && (
       <div>
         <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500">
           <Globe className="h-3.5 w-3.5" />
@@ -83,6 +89,8 @@ export function CreativePreview({
         </p>
         <BannerFrame creative={creative} aspectRatio={websitePlacement?.aspect_ratio ?? "8:1"} sponsorName={sponsorName} />
       </div>
+      )}
+      {showAndroid && (
       <div>
         <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500">
           <Smartphone className="h-3.5 w-3.5" />
@@ -94,6 +102,7 @@ export function CreativePreview({
           <div className="mt-2 h-10 rounded bg-slate-200 dark:bg-slate-800" />
         </div>
       </div>
+      )}
     </div>
   );
 }

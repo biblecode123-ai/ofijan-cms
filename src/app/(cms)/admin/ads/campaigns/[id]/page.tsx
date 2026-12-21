@@ -344,7 +344,7 @@ export default function CampaignDetailPage() {
                 </Button>
               </CardHeader>
               <CardContent>
-                <EligibilityList eligibility={eligibility} loading={eligibilityLoading} />
+                <EligibilityList eligibility={eligibility} loading={eligibilityLoading} status={c.campaign_status} />
               </CardContent>
             </Card>
           </div>

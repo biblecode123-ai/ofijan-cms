@@ -22,6 +22,8 @@ export function previewPlacements(campaign: Pick<Campaign, "placements"> | null,
   return {
     website: web ? byKey.get(web.placement_key) ?? null : null,
     android: android ? byKey.get(android.placement_key) ?? null : null,
+    /** Channels the campaign's placements run on; empty previews both. */
+    channels: Array.from(new Set(rows.map((r) => r.channel))),
   };
 }
 
@@ -43,7 +45,7 @@ export function CreativesManager({
   const [dialog, setDialog] = useState<{ mode: "create" | "edit" | "replace"; creative: Creative | null } | null>(null);
   const [rejecting, setRejecting] = useState<Creative | null>(null);
 
-  const { website, android } = useMemo(() => previewPlacements(campaign, placements), [campaign, placements]);
+  const { website, android, channels } = useMemo(() => previewPlacements(campaign, placements), [campaign, placements]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -124,6 +126,7 @@ export function CreativesManager({
                     websitePlacement={website}
                     androidPlacement={android}
                     sponsorName={campaign.advertiser?.company_name}
+                    channels={channels}
                   />
                   <div className="flex flex-wrap gap-2">
                     {c.creative_status === "draft" && (
@@ -199,6 +202,7 @@ export function CreativesManager({
         websitePlacement={website}
         androidPlacement={android}
         sponsorName={campaign.advertiser?.company_name}
+        channels={channels}
         onSaved={() => {
           load();
           onChanged?.();
