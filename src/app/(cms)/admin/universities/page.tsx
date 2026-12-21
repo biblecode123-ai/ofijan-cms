@@ -16,9 +16,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Building2, RefreshCw, Plus, Globe, Star, Upload, X, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Building2, RefreshCw, Plus, Globe, Star, Upload, X, Image as ImageIcon, Loader2, FileJson, GraduationCap } from "lucide-react";
 import { universityApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
+import { UniversityJsonImportDialog } from "@/components/admin/university-json-import-dialog";
+import { UniversityProgramsDialog } from "@/components/admin/university-programs-dialog";
 
 interface University {
   id: number;
@@ -96,6 +98,10 @@ export default function AdminUniversitiesPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // JSON import (null university = new import; set = edit that page as JSON)
+  const [jsonOpen, setJsonOpen] = useState(false);
+  const [jsonUniversity, setJsonUniversity] = useState<University | null>(null);
+  const [programsUniversity, setProgramsUniversity] = useState<University | null>(null);
 
   const [selectedUniversity, setSelectedUniversity] = useState<University | null>(null);
 
@@ -490,6 +496,34 @@ export default function AdminUniversitiesPage() {
       ),
     },
     {
+      key: "slug",
+      header: "Page data",
+      render: (item: University) => (
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={(e) => { e.stopPropagation(); setProgramsUniversity(item); }}
+            title="Programs this university teaches"
+          >
+            <GraduationCap className="mr-1 h-3.5 w-3.5" /> Programs
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={(e) => { e.stopPropagation(); setJsonUniversity(item); setJsonOpen(true); }}
+            title="View, export or replace the whole page as JSON"
+          >
+            <FileJson className="mr-1 h-3.5 w-3.5" /> JSON
+          </Button>
+        </div>
+      ),
+    },
+    {
       key: "description",
       header: "Google",
       render: (item: University) => {
@@ -592,6 +626,10 @@ export default function AdminUniversitiesPage() {
             <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
+          <Button variant="outline" size="sm" onClick={() => { setJsonUniversity(null); setJsonOpen(true); }}>
+            <FileJson className="mr-2 h-4 w-4" />
+            Import JSON
+          </Button>
           <Button size="sm" onClick={openCreateDialog}>
             <Plus className="mr-2 h-4 w-4" />
             Create University
@@ -634,6 +672,18 @@ export default function AdminUniversitiesPage() {
           emptyMessage="No universities found."
         />
       </div>
+
+      <UniversityJsonImportDialog
+        open={jsonOpen}
+        onOpenChange={setJsonOpen}
+        university={jsonUniversity}
+        onImported={() => fetchUniversities(1, searchQuery)}
+      />
+      <UniversityProgramsDialog
+        open={!!programsUniversity}
+        onOpenChange={(o) => { if (!o) setProgramsUniversity(null); }}
+        university={programsUniversity}
+      />
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">

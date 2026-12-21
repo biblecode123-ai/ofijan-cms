@@ -1448,6 +1448,94 @@ export const universityApi = {
   delete: (id: number) => fetchApi<void>(`/universities/${id}`, { method: "DELETE" }),
 };
 
+// ── University JSON import / export + programs ──────────────────────
+// Backend contract: ofijan-backend docs/UNIVERSITY_JSON_IMPORT.md
+
+export const DEGREE_LEVELS = ["Certificate", "Diploma", "Bachelor", "Master", "PhD", "Specialty"] as const;
+export const STUDY_MODES = ["Regular", "Extension", "Weekend", "Summer", "Distance", "Online"] as const;
+
+export interface UniversityProgram {
+  id?: number;
+  name: string;
+  college?: string | null;
+  degree_level: string;
+  study_modes?: string[];
+  duration_years?: number | null;
+  campus?: string | null;
+  description?: string | null;
+  admission_requirements?: string | null;
+  is_active?: boolean;
+}
+
+export interface UniversityImportResult {
+  ok: boolean;
+  dry_run: boolean;
+  summary: { total: number; created: number; updated: number };
+  results: Array<{
+    index: number;
+    action: "created" | "updated";
+    university: { id: number; slug: string; name: string };
+    fields_updated: string[];
+    sections: Record<string, Record<string, number | boolean>>;
+    warnings: string[];
+  }>;
+  errors: Array<{ index: number | null; name?: string | null; messages: string[] }>;
+}
+
+async function rawJson(endpoint: string, init: RequestInit): Promise<{ status: number; body: any }> {
+  const token = getToken();
+  const response = await fetchWithTimeout(
+    `${API_URL}${endpoint}`,
+    {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init.headers || {}),
+      },
+      credentials: "include",
+    },
+    300000
+  );
+  const body = await response.json().catch(() => ({ message: response.statusText }));
+  return { status: response.status, body };
+}
+
+export const universityImportApi = {
+  /**
+   * Import one university object, a list, or {"universities": [...]}.
+   * Never throws on validation problems — returns them in `errors`.
+   */
+  import: async (payload: unknown, dryRun: boolean): Promise<UniversityImportResult & { message?: string }> => {
+    const { status, body } = await rawJson(`/universities/import${dryRun ? "?dry_run=1" : ""}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (body?.data && typeof body.data === "object" && "ok" in body.data) {
+      return { ...(body.data as UniversityImportResult), message: body.message };
+    }
+    const message =
+      status === 401 ? "Your session has expired. Please log in again."
+      : status === 403 ? "You don't have permission to import universities."
+      : status === 404 ? "The backend doesn't have the import endpoint yet. Deploy the backend first."
+      : body?.message || `Import failed (HTTP ${status}).`;
+    return {
+      ok: false, dry_run: dryRun, summary: { total: 0, created: 0, updated: 0 }, results: [],
+      errors: [{ index: null, messages: [message] }],
+    };
+  },
+  export: (idOrSlug: number | string) => fetchApi<Record<string, unknown>>(`/universities/${idOrSlug}/export`),
+  getPrograms: (idOrSlug: number | string) =>
+    fetchApi<UniversityProgram[]>(`/universities/${idOrSlug}/programs?include_inactive=1`),
+  savePrograms: (idOrSlug: number | string, programs: UniversityProgram[]) =>
+    fetchApi<{ summary: Record<string, number>; programs: UniversityProgram[] }>(`/universities/${idOrSlug}/programs`, {
+      method: "PUT",
+      body: JSON.stringify({ programs }),
+    }),
+};
+
 export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
   // Flat list endpoint is the reliable one for dropdowns (the paginated
