@@ -375,3 +375,124 @@ describe("Exam JSON Import & Validation Workflow", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Curriculum alignment through the import proxy
+// ---------------------------------------------------------------------------
+
+/** Department 1's curriculum: course 10 (ch 100 → topic 1000 → sub 5000), course 20 (ch 200 → topic 2000). */
+const CURRICULUM_TREE = {
+  data: [
+    { id: 10, chapters: [{ id: 100, topics: [{ id: 1000, sub_topics: [{ id: 5000 }] }] }] },
+    { id: 20, chapters: [{ id: 200, topics: [{ id: 2000, sub_topics: [] }] }] },
+  ],
+};
+
+function mockBackend(onQuestion?: (body: any) => void, onValidate?: (body: any) => any) {
+  return vi.fn().mockImplementation(async (url: string, init: any) => {
+    const ok = (json: any, status = 200) => ({ ok: true, status, json: async () => json });
+    if (url.includes("/api/curriculum/tree/1")) return ok(CURRICULUM_TREE);
+    if (url.includes("/api/v1/admin/exams/validate-json")) {
+      return ok(onValidate ? onValidate(JSON.parse(init.body)) : { curriculum_audit: null });
+    }
+    if (url.includes("/departments/1") || url.includes("department_id=1")) return ok({ data: [] });
+    if (url.match(/\/api\/v1\/exams$/)) return ok({ data: { id: 900 } }, 201);
+    if (url.match(/\/api\/v1\/questions$/)) {
+      const body = JSON.parse(init.body);
+      onQuestion?.(body);
+      return ok({ data: { id: Math.floor(Math.random() * 1e6) } }, 201);
+    }
+    if (url.includes("/exam-questions/batch")) return ok({ success: true });
+    return { ok: false, status: 404, json: async () => ({}) };
+  }) as any;
+}
+
+const q = (extra: Record<string, any> = {}) => ({
+  question_text: "Q " + Math.random(),
+  options: [{ option_text: "A", is_correct: true }, { option_text: "B", is_correct: false }],
+  ...extra,
+});
+
+describe("curriculum alignment in the import proxy", () => {
+  it("refuses a question mapped to another course than the exam's", async () => {
+    const original = global.fetch;
+    global.fetch = mockBackend();
+    try {
+      const req = createMockRequest({
+        exam_title: "Course-bound", category_id: 1, total_time: 60, department_id: 1, course_id: 10,
+        questions: [q({ topic_id: 1000 }), q({ topic_id: 2000 })],
+      });
+      const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+      const data = await res.json();
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(JSON.stringify(data)).toContain("mapped to course 20, but the exam is assigned to course 10");
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  it("refuses an exam course that is not in the department's curriculum", async () => {
+    const original = global.fetch;
+    global.fetch = mockBackend();
+    try {
+      const req = createMockRequest({
+        exam_title: "Foreign course", category_id: 1, total_time: 60, department_id: 1, course_id: 99,
+        questions: [q()],
+      });
+      const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(JSON.stringify(await res.json())).toContain("course 99 is not in this department's curriculum");
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  it("fills parents from the child and gives unmapped questions the exam course", async () => {
+    const original = global.fetch;
+    const sent: any[] = [];
+    global.fetch = mockBackend((b) => sent.push(b));
+    try {
+      const req = createMockRequest({
+        exam_title: "Aligned", category_id: 1, total_time: 60, department_id: 1, course_id: 10,
+        allow_duplicates: true,
+        questions: [q({ sub_topic_id: 5000 }), q()],
+      });
+      const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+      expect(res.status).toBe(201);
+      expect(sent[0]).toMatchObject({ course_id: 10, chapter_id: 100, topic_id: 1000, sub_topic_id: 5000 });
+      expect(sent[1].course_id).toBe(10);
+      expect(sent[1].topic_id ?? null).toBeNull();
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  it("inspect step includes the backend's curriculum audit and its errors", async () => {
+    const original = global.fetch;
+    let sentToBackend: any = null;
+    global.fetch = mockBackend(undefined, (body) => {
+      sentToBackend = body;
+      return {
+        curriculum_audit: {
+          valid: false,
+          exam_errors: [],
+          summary: { total: 1, mapped: 0, inherited: 0, unmapped: 0, invalid: 1, with_topic: 0, by_course: [] },
+          issues: [{ number: 1, status: "invalid", mapping: {}, errors: ["Topic #7 does not exist in the curriculum."], warnings: [] }],
+        },
+      };
+    });
+    try {
+      const req = createMockRequest({
+        exam_title: "Inspect", category_id: 1, total_time: 60, department_id: 1, questions: [q({ topic_id: 7 })],
+      });
+      const res = await handleExamValidateJson(req, "http://localhost:8000", "Bearer fake-token");
+      const data = await res.json();
+      expect(sentToBackend.department_id).toBe(1);
+      expect(data.curriculum_audit.summary.invalid).toBe(1);
+      expect(data.valid).toBe(false);
+      expect(data.errors).toContain("Question #1: Topic #7 does not exist in the curriculum.");
+    } finally {
+      global.fetch = original;
+    }
+  });
+});

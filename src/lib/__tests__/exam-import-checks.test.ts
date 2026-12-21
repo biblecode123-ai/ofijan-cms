@@ -287,3 +287,15 @@ describe("creating exams from a file", () => {
     expect(deletes).toContain("/api/v1/questions/501");
   });
 });
+
+describe("resolvePlacement", () => {
+  it("fills topic, chapter and course from a sub-topic, and never invents a child", async () => {
+    const { buildCurriculumIndex, resolvePlacement } = await import("@/lib/exam-import-checks");
+    const index = buildCurriculumIndex([
+      { id: 10, chapters: [{ id: 100, topics: [{ id: 1000, sub_topics: [{ id: 5000 }] }] }] },
+    ]);
+    expect(resolvePlacement({ sub_topic_id: 5000 }, index)).toEqual({ course_id: 10, chapter_id: 100, topic_id: 1000, sub_topic_id: 5000 });
+    expect(resolvePlacement({ chapter_id: 100 }, index)).toEqual({ course_id: 10, chapter_id: 100, topic_id: null, sub_topic_id: null });
+    expect(resolvePlacement({}, index)).toEqual({ course_id: null, chapter_id: null, topic_id: null, sub_topic_id: null });
+  });
+});
