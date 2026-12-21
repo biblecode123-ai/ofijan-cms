@@ -522,16 +522,24 @@ export default function AdminBlueprintsPage() {
   // When a department is expanded, load its course count
   useEffect(() => {
     if (expandedDeptId === null || loadedCourseDeptsRef.current.has(expandedDeptId)) return;
+    // Backend already sent the count with the department list.
+    const listed: any = (departments as any[]).find((d: any) => d.id === expandedDeptId);
+    if (typeof listed?.courses_count === "number") return;
     loadedCourseDeptsRef.current.add(expandedDeptId);
     setDeptCountsLoading((prev) => ({ ...prev, [expandedDeptId]: true }));
     courseApi.getByDepartment(expandedDeptId)
       .then((res: any) => {
-        const data = res?.data ?? res;
-        setDeptCourseCounts((prev) => ({ ...prev, [expandedDeptId]: Array.isArray(data) ? data.length : 0 }));
+        const data = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : res?.data?.data;
+        if (Array.isArray(data)) {
+          setDeptCourseCounts((prev) => ({ ...prev, [expandedDeptId]: data.length }));
+        }
       })
-      .catch(() => setDeptCourseCounts((prev) => ({ ...prev, [expandedDeptId]: 0 })))
+      .catch(() => {
+        // Leave the count unknown ("—") rather than claiming zero courses.
+        loadedCourseDeptsRef.current.delete(expandedDeptId);
+      })
       .finally(() => setDeptCountsLoading((prev) => ({ ...prev, [expandedDeptId]: false })));
-  }, [expandedDeptId]);
+  }, [expandedDeptId, departments]);
 
   // Clear filters
   const clearFilters = () => {
@@ -1339,7 +1347,12 @@ export default function AdminBlueprintsPage() {
                                         ) : (
                                           <>
                                             <p className="text-sm font-semibold text-census-ink">
-                                              {deptCourseCounts[dept.id] ?? 0} course{deptCourseCounts[dept.id] !== 1 ? "s" : ""}
+                                              {(() => {
+                                                const n = typeof (dept as any).courses_count === "number"
+                                                  ? (dept as any).courses_count
+                                                  : deptCourseCounts[dept.id];
+                                                return typeof n === "number" ? `${n} course${n !== 1 ? "s" : ""}` : "—";
+                                              })()}
                                             </p>
                                             <p className="text-[10px] text-[#A8A29E] mt-0.5">
                                               ID: #{dept.id}

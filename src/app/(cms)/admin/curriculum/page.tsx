@@ -470,6 +470,21 @@ export default function CurriculumPage() {
   // Sentinel key: the whole course list is fetched once, not per department.
   const DEPT_COUNTS_LOADED = -1;
 
+  /**
+   * Course count for a department row. The backend's `courses_count`
+   * (counted from the course_department pivot) wins; the client backfill is
+   * only a fallback for older backends that don't send it.
+   */
+  const courseCountOf = useCallback(
+    (d: any): number | undefined => {
+      if (typeof d?.courses_count === "number") return d.courses_count;
+      const backfilled = deptCourseCounts[d?.id];
+      if (typeof backfilled === "number") return backfilled;
+      return typeof d?.total_courses === "number" ? d.total_courses : undefined;
+    },
+    [deptCourseCounts]
+  );
+
   const parentName = path.length > 0 ? path[path.length - 1]?.name : "";
   const currentParentId = path.length > 0 ? path[path.length - 1]?.id : undefined;
 
@@ -533,6 +548,8 @@ export default function CurriculumPage() {
   // Always fetch and aggregate course counts so "No courses" and counts are accurate.
   useEffect(() => {
     if (level !== "department" || items.length === 0) return;
+    // The backend now sends courses_count; no need to page through every course.
+    if (items.every((d: any) => typeof d?.courses_count === "number")) return;
     if (deptCountsFetchedRef.current.has(DEPT_COUNTS_LOADED)) return;
     deptCountsFetchedRef.current.add(DEPT_COUNTS_LOADED);
 
@@ -549,9 +566,13 @@ export default function CurriculumPage() {
           const payload = res?.data?.data ?? res?.data ?? res;
           const list = Array.isArray(payload) ? payload : [];
           for (const course of list) {
-            const ids: number[] = Array.isArray(course?.department_ids) && course.department_ids.length
-              ? course.department_ids.map((v: any) => Number(v))
-              : course?.department_id != null ? [Number(course.department_id)] : [];
+            // The course list sends `departments: [{id, ...}]`; older shapes
+            // used department_ids / department_id.
+            const ids: number[] = Array.isArray(course?.departments) && course.departments.length
+              ? course.departments.map((d: any) => Number(d?.id))
+              : Array.isArray(course?.department_ids) && course.department_ids.length
+                ? course.department_ids.map((v: any) => Number(v))
+                : course?.department_id != null ? [Number(course.department_id)] : [];
             for (const id of new Set(ids)) {
               if (!Number.isFinite(id)) continue;
               counts[id] = (counts[id] || 0) + 1;
@@ -589,6 +610,10 @@ export default function CurriculumPage() {
           throw new Error(
             `Course list returned ${seen} of ${reportedTotal} courses; refusing to publish partial department counts`
           );
+        }
+        // A complete scan means every department not seen has zero courses.
+        for (const d of items as any[]) {
+          if (d?.id != null && counts[d.id] == null) counts[d.id] = 0;
         }
         if (!cancelled) setDeptCourseCounts(counts);
       } catch (err) {
@@ -755,7 +780,7 @@ export default function CurriculumPage() {
   const sortedItems = useMemo(() => {
     if (level !== "department") return items;
     const hasCourses = (d: any) => {
-      const c = deptCourseCounts[d.id] ?? d.courses_count ?? d.total_courses;
+      const c = courseCountOf(d);
       return typeof c === "number" && c > 0;
     };
     return [...items].sort((a: any, b: any) => {
@@ -764,7 +789,7 @@ export default function CurriculumPage() {
       if (ac !== bc) return bc - ac;
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
-  }, [items, level, deptCourseCounts]);
+  }, [items, level, courseCountOf]);
 
   const filteredItems = useMemo(() => {
     let list = sortedItems;
@@ -882,7 +907,7 @@ export default function CurriculumPage() {
 
     switch (level) {
       case "department": {
-        const knownCount = deptCourseCounts[item.id] ?? item.courses_count ?? item.total_courses;
+        const knownCount = courseCountOf(item);
         const hasKnownCount = typeof knownCount === "number";
         const desc = item.description || item.department_description || "Academic department";
         return (
@@ -1269,8 +1294,8 @@ export default function CurriculumPage() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
                 {[
                   { label: "Departments", value: filteredItems.length, icon: Building2, color: "text-violet-600", bg: "bg-violet-50" },
-                  { label: "With courses", value: filteredItems.filter((d: any) => (deptCourseCounts[d.id] ?? d.courses_count ?? d.total_courses) > 0).length, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
-                  { label: "Total courses", value: Object.keys(deptCourseCounts).length > 0 ? Object.values(deptCourseCounts).reduce((a, b) => a + b, 0) : filteredItems.reduce((acc, d) => acc + (d.courses_count ?? d.total_courses ?? 0), 0), icon: Layers, color: "text-emerald-600", bg: "bg-emerald-50" },
+                  { label: "With courses", value: filteredItems.filter((d: any) => (courseCountOf(d) ?? 0) > 0).length, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
+                  { label: "Total courses", value: filteredItems.reduce((acc: number, d: any) => acc + (courseCountOf(d) ?? 0), 0), icon: Layers, color: "text-emerald-600", bg: "bg-emerald-50" },
                   { label: "Exam categories", value: examCategories.length, icon: Tag, color: "text-amber-600", bg: "bg-amber-50" },
                 ].map((s) => (
                   <div key={s.label} className="cms-kpi p-4 flex items-center gap-3">
