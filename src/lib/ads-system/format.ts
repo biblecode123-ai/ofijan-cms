@@ -33,11 +33,24 @@ export function formatMoney(amount: number | string | null | undefined, currency
   }).format(value)}`;
 }
 
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Date from an API value. A date-only "YYYY-MM-DD" (agreement start/end,
+ * payment dates) is a calendar day, so it is read in local time: new Date()
+ * would read it as UTC midnight and show the day before for admins west of
+ * UTC. Full ISO timestamps keep their own offset.
+ */
+export function parseDateValue(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const m = DATE_ONLY.exec(value.trim());
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 export function formatDate(value: string | null | undefined, pattern = "MMM d, yyyy"): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return format(d, pattern);
+  const d = parseDateValue(value);
+  return d ? format(d, pattern) : "—";
 }
 
 export function formatDateTime(value: string | null | undefined): string {

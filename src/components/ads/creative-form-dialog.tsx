@@ -45,6 +45,7 @@ export function CreativeFormDialog({
   websitePlacement,
   androidPlacement,
   sponsorName,
+  channels,
   onSaved,
 }: {
   open: boolean;
@@ -55,6 +56,7 @@ export function CreativeFormDialog({
   websitePlacement?: Placement | null;
   androidPlacement?: Placement | null;
   sponsorName?: string | null;
+  channels?: readonly string[] | null;
   onSaved: (creative: Creative) => void;
 }) {
   const [values, setValues] = useState<CreativeFormValues>(EMPTY);
@@ -149,7 +151,7 @@ export function CreativeFormDialog({
       if (mode === "create") {
         if (!campaignId) throw new Error("Save the campaign before adding creatives.");
         saved = await campaignsApi.addCreative(campaignId, input);
-        toast.success("Creative uploaded. It now waits for review.");
+        toast.success("Creative uploaded as a draft. Send it for review when it is ready.");
       } else if (mode === "replace") {
         saved = await creativesApi.replace(creative!.id, input);
         toast.success("Replacement uploaded. The current creative stays live until the new one is approved.");
@@ -269,6 +271,7 @@ export function CreativeFormDialog({
             websitePlacement={websitePlacement}
             androidPlacement={androidPlacement}
             sponsorName={sponsorName}
+            channels={channels}
           />
         </div>
 

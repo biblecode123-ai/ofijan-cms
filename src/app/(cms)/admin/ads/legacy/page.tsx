@@ -43,6 +43,7 @@ import {
   errorMessage,
 } from "@/components/ads/ads-ui";
 import type { Pagination } from "@/lib/ads-system/types";
+import { formatDate } from "@/lib/ads-system/format";
 
 const PER_PAGE = 10;
 
@@ -275,7 +276,7 @@ export default function LegacyAdsPage() {
                       <TableCell>
                         <p className="flex items-center text-xs">
                           <Calendar className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" />
-                          {new Date(ad.start_date).toLocaleDateString()} – {new Date(ad.expiration_date).toLocaleDateString()}
+                          {formatDate(ad.start_date)} – {formatDate(ad.expiration_date)}
                         </p>
                       </TableCell>
                       <TableCell>

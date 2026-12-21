@@ -336,7 +336,20 @@ function isNoContentSuccess(response: Response): boolean {
 
 /** A response the proxy may forward as-is: JSON, or an empty success. */
 function isAcceptableResponse(response: Response): boolean {
-  return isNoContentSuccess(response) || (response.ok && isJsonResponse(response));
+  return isNoContentSuccess(response) || (response.ok && (isJsonResponse(response) || isFileDownload(response)));
+}
+
+/**
+ * True for a successful file download (contract, receipt, CSV export): a
+ * non-HTML body the backend explicitly sends as a file. These are forwarded
+ * untouched by the binary branch in proxyRequest; rejecting them here made the
+ * proxy re-request the file from other backends and answer 502 in development.
+ */
+function isFileDownload(response: Response): boolean {
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  if (!contentType || contentType.includes("text/html")) return false;
+  const disposition = (response.headers.get("content-disposition") || "").toLowerCase();
+  return disposition.startsWith("attachment") || disposition.startsWith("inline");
 }
 
 /**
