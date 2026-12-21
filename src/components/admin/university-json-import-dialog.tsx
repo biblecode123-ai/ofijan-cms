@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Download, FileJson, FileUp, Loader2, RotateCcw, ShieldCheck } from "lucide-react";
-import { universityImportApi, type UniversityImportResult } from "@/lib/api";
+import { universityApi, universityImportApi, type UniversityImportResult } from "@/lib/api";
 import { IMPORT_RULES, UNIVERSITY_IMPORT_TEMPLATE } from "@/lib/university-import-template";
 
 interface Props {
@@ -60,7 +60,59 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
   const [busy, setBusy] = useState<"check" | "import" | null>(null);
   const [result, setResult] = useState<(UniversityImportResult & { message?: string }) | null>(null);
   const [checkedText, setCheckedText] = useState<string | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [retryUniversityId, setRetryUniversityId] = useState<number | null>(null);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const hasSelectedImages = !!logoFile || !!coverFile || galleryFiles.length > 0;
+
+  const resetImages = () => {
+    setLogoFile(null);
+    setCoverFile(null);
+    setGalleryFiles([]);
+    setImageUploadError(null);
+    setRetryUniversityId(null);
+    if (logoInput.current) logoInput.current.value = "";
+    if (coverInput.current) coverInput.current.value = "";
+    if (galleryInput.current) galleryInput.current.value = "";
+  };
+
+  const validateImage = (file: File): string | null => {
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      return `${file.name}: use JPG, PNG, WEBP or GIF.`;
+    }
+    if (file.size > 5 * 1024 * 1024) return `${file.name}: maximum size is 5 MB.`;
+    return null;
+  };
+
+  const uploadSelectedImages = async (universityId: number) => {
+    if (!hasSelectedImages) return;
+    setUploadingImages(true);
+    setImageUploadError(null);
+    try {
+      await universityApi.update(universityId, {
+        logo_file: logoFile,
+        cover_image_file: coverFile,
+        gallery_files: galleryFiles,
+      });
+      setRetryUniversityId(null);
+      resetImages();
+      toast.success("University images uploaded successfully.");
+      onImported?.();
+    } catch (e: any) {
+      setRetryUniversityId(universityId);
+      setImageUploadError(e?.message || "University details were imported, but image upload failed.");
+      toast.error("University details were saved, but one or more images could not be uploaded. Retry image upload below.");
+    } finally {
+      setUploadingImages(false);
+    }
+  };
 
   const parsed = parse(text);
   const canImport = checkedText === text && result?.ok === true && result.dry_run;
@@ -84,6 +136,7 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
     if (!open) return;
     setResult(null);
     setCheckedText(null);
+    resetImages();
     if (university) {
       setText("");
       void loadCurrent();
@@ -102,6 +155,8 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
     setText(await file.text());
     setResult(null);
     setCheckedText(null);
+    setImageUploadError(null);
+    setImageUploadError(null);
   };
 
   const download = () => {
@@ -120,6 +175,16 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
       toast.error(parsed.error);
       return;
     }
+    const payload = parsed.value as any;
+    const itemCount = Array.isArray(payload)
+      ? payload.length
+      : Array.isArray(payload?.universities)
+        ? payload.universities.length
+        : 1;
+    if (hasSelectedImages && itemCount !== 1) {
+      toast.error("Attach local image files to one university per import. For batch imports, put image URLs in each university's logo and cover_image fields.");
+      return;
+    }
     setBusy(dryRun ? "check" : "import");
     try {
       const res = await universityImportApi.import(parsed.value, dryRun);
@@ -131,6 +196,11 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
         toast.success(res.message || "Imported.");
         setCheckedText(null);
         onImported?.();
+        if (hasSelectedImages) {
+          const importedId = res.results[0]?.university?.id;
+          if (importedId) await uploadSelectedImages(importedId);
+          else setImageUploadError("University details were imported, but the new university ID was not returned. Refresh the list and upload images from Edit.");
+        }
       }
     } catch (e: any) {
       toast.error(e?.message || "Import failed.");
@@ -182,6 +252,78 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
             Download
           </Button>
         </div>
+
+        <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">University images</p>
+            <p className="text-xs text-slate-600 mt-1">
+              Attach image files to this one university. They are uploaded after the JSON passes validation and the university record is saved.
+              JPG, PNG, WEBP or GIF · maximum 5 MB per image.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Button type="button" variant="outline" size="sm" className="w-full justify-start" onClick={() => logoInput.current?.click()}>
+                <FileUp className="mr-2 h-4 w-4" /> {logoFile ? "Change logo" : "Choose logo"}
+              </Button>
+              <input ref={logoInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                if (file) {
+                  const error = validateImage(file);
+                  if (error) { toast.error(error); e.target.value = ""; return; }
+                }
+                setLogoFile(file);
+                setImageUploadError(null);
+              }} />
+              <p className="text-xs text-slate-600 truncate">{logoFile?.name || "University logo (optional)"}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Button type="button" variant="outline" size="sm" className="w-full justify-start" onClick={() => coverInput.current?.click()}>
+                <FileUp className="mr-2 h-4 w-4" /> {coverFile ? "Change cover image" : "Choose cover image"}
+              </Button>
+              <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                if (file) {
+                  const error = validateImage(file);
+                  if (error) { toast.error(error); e.target.value = ""; return; }
+                }
+                setCoverFile(file);
+                setImageUploadError(null);
+              }} />
+              <p className="text-xs text-slate-600 truncate">{coverFile?.name || "Profile cover (optional)"}</p>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Button type="button" variant="outline" size="sm" onClick={() => galleryInput.current?.click()}>
+              <FileUp className="mr-2 h-4 w-4" /> Choose gallery photos
+            </Button>
+            <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="hidden" onChange={(e) => {
+              const files = Array.from(e.target.files || []);
+              const invalid = files.map(validateImage).find(Boolean);
+              if (invalid) { toast.error(invalid); e.target.value = ""; return; }
+              if (files.length > 10) { toast.error("Choose up to 10 gallery photos at a time."); e.target.value = ""; return; }
+              setGalleryFiles(files);
+              setImageUploadError(null);
+            }} />
+            <p className="text-xs text-slate-600">{galleryFiles.length ? galleryFiles.map((f) => f.name).join(", ") : "Optional gallery photos (up to 10)"}</p>
+          </div>
+          {hasSelectedImages && (
+            <div className="flex justify-end">
+              <Button type="button" size="sm" variant="ghost" onClick={resetImages}>Clear selected images</Button>
+            </div>
+          )}
+          {imageUploadError && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <p>{imageUploadError}</p>
+              {retryUniversityId && (
+                <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => uploadSelectedImages(retryUniversityId)} disabled={uploadingImages}>
+                  {uploadingImages && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Retry image upload
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
 
         <Textarea
           value={text}
@@ -252,17 +394,17 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
 
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-          <Button variant="secondary" onClick={() => run(true)} disabled={!!busy || !!parsed.error}>
+          <Button variant="secondary" onClick={() => run(true)} disabled={!!busy || uploadingImages || !!parsed.error}>
             {busy === "check" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Check (dry run)
           </Button>
           <Button
             onClick={() => run(false)}
-            disabled={!!busy || !canImport}
+            disabled={!!busy || uploadingImages || !canImport}
             title={canImport ? undefined : "Run a successful check on this exact JSON first"}
           >
-            {busy === "import" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Import
+            {(busy === "import" || uploadingImages) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {uploadingImages ? "Uploading images…" : "Import"}
           </Button>
         </DialogFooter>
       </DialogContent>
