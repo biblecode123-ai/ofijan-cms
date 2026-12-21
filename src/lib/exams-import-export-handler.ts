@@ -11,6 +11,7 @@ import {
   normalizedText,
   placementProblems,
   recordId,
+  resolvePlacement,
   type DepartmentSnapshot,
 } from "@/lib/exam-import-checks";
 
@@ -594,6 +595,7 @@ export async function handleExamCreateNew(
         examItem,
         examTitle,
         departmentId: departmentId && !isNaN(departmentId) ? departmentId : null,
+        courseId: courseId && !isNaN(courseId) && courseId > 0 ? courseId : null,
         examPayload,
         atomicConfig: {
           ...cfg,
@@ -641,15 +643,32 @@ export async function handleExamCreateNew(
     for (const deptId of departmentIds) {
       const deptPlans = planned.filter((p) => p.departmentId === deptId);
 
-      if (deptPlans.some((p) => p.questions.some((q) => hasPlacement(q)))) {
+      if (deptPlans.some((p) => p.courseId || p.questions.some((q) => hasPlacement(q)))) {
         const curriculum = await loadCurriculumIndex(baseApi, headers, deptId);
         if (!curriculum) {
           errors.push(`Couldn't load the curriculum of department ${deptId} to check where the questions belong.`);
         } else {
           for (const plan of deptPlans) {
+            if (plan.courseId && !curriculum.courses.has(plan.courseId)) {
+              errors.push(`${plan.label}: course ${plan.courseId} is not in this department's curriculum.`);
+            }
             plan.questions.forEach((q, qIndex) => {
-              for (const problem of placementProblems(q, curriculum)) {
+              const problems = placementProblems(q, curriculum);
+              for (const problem of problems) {
                 errors.push(`${plan.label}, question ${qIndex + 1}: ${problem}.`);
+              }
+              if (problems.length > 0) return;
+              // Fill missing parents from the child (a topic knows its chapter and course).
+              Object.assign(q, resolvePlacement(q, curriculum));
+              // One exam, one course: mapped questions must match; unmapped ones get the course.
+              if (plan.courseId) {
+                if (!q.course_id) {
+                  q.course_id = plan.courseId;
+                } else if (q.course_id !== plan.courseId) {
+                  errors.push(
+                    `${plan.label}, question ${qIndex + 1}: mapped to course ${q.course_id}, but the exam is assigned to course ${plan.courseId}.`
+                  );
+                }
               }
             });
           }
@@ -677,6 +696,9 @@ export async function handleExamCreateNew(
     }
 
     for (const plan of planned) {
+      if (plan.departmentId === null && plan.courseId) {
+        warnings.push(`${plan.label}: has no department, so course ${plan.courseId} and its questions were not checked against a curriculum.`);
+      }
       if (plan.departmentId === null && plan.questions.some((q) => hasPlacement(q))) {
         warnings.push(`${plan.label}: has no department, so its curriculum places were not checked against a department.`);
       }
@@ -936,6 +958,8 @@ interface PlannedExam {
   examItem: any;
   examTitle: string;
   departmentId: number | null;
+  /** The course the exam is assigned to; every question must belong to it. */
+  courseId: number | null;
   examPayload: Record<string, any>;
   atomicConfig: Record<string, any>;
   questions: CleanQuestion[];
@@ -1171,9 +1195,57 @@ export async function handleExamPreviewUpdate(request: NextRequest): Promise<Nex
  * POST /admin/exams/validate-json or /exams/validate-json
  * Validates uploaded JSON before creating new exams, auditing question completeness and metadata.
  */
-export async function handleExamValidateJson(request: NextRequest): Promise<NextResponse> {
+/**
+ * Asks the backend's validate-json for its curriculum_audit (course → chapter
+ * → topic → subtopic check, department membership, one-exam-one-course).
+ * Returns null when the backend can't be reached or has no audit.
+ */
+async function fetchBackendCurriculumAudit(
+  backendUrl: string,
+  authHeader: string,
+  parsedJson: any,
+  departmentId: unknown,
+  courseId: unknown
+): Promise<any | null> {
   try {
-    const { parsed: parsedJson } = await parseUploadedPayload(request);
+    const baseApi = backendUrl.replace(/\/api\/?$/, "");
+    const exam = extractExamsList(parsedJson)[0] || {};
+    const questions = Array.isArray(exam?.questions)
+      ? exam.questions
+      : Array.isArray(parsedJson?.questions) ? parsedJson.questions : [];
+    const dept = Number(departmentId) > 0 ? Number(departmentId) : null;
+    const course = Number(courseId) > 0 ? Number(courseId) : null;
+    const res = await fetch(`${baseApi}/api/v1/admin/exams/validate-json`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Authorization: authHeader,
+      },
+      body: JSON.stringify({
+        exam: { ...exam, questions: undefined, department_id: dept, course_id: course },
+        questions,
+        department_id: dept,
+        course_id: course,
+      }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return data?.curriculum_audit ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function handleExamValidateJson(
+  request: NextRequest,
+  backendUrl?: string,
+  rawAuthHeader?: string | null
+): Promise<NextResponse> {
+  try {
+    const { parsed: parsedJson, config: formConfig } = await parseUploadedPayload(request);
     const examsToValidate = extractExamsList(parsedJson);
 
     if (examsToValidate.length === 0) {
@@ -1328,9 +1400,32 @@ export async function handleExamValidateJson(request: NextRequest): Promise<Next
       })),
     }));
 
+    // Curriculum mapping check, done by the backend (the source of truth for
+    // the curriculum). Uses the department/course picked in the form when
+    // given, else the file's own. Single-exam files only.
+    let curriculumAudit: any = null;
+    if (backendUrl && examsToValidate.length === 1) {
+      curriculumAudit = await fetchBackendCurriculumAudit(
+        backendUrl,
+        resolveAuthHeader(request, rawAuthHeader ?? null),
+        parsedJson,
+        formConfig.department_id ?? detectedDepartmentId,
+        formConfig.course_id ?? detectedCourseId
+      );
+      if (curriculumAudit) {
+        for (const msg of curriculumAudit.exam_errors || []) errors.push(String(msg));
+        for (const issue of curriculumAudit.issues || []) {
+          for (const msg of issue.errors || []) errors.push(`Question #${issue.number}: ${msg}`);
+        }
+      } else {
+        warnings.push("Couldn't run the curriculum mapping check on the server; it will run again when the exam is created.");
+      }
+    }
+
     const isValid = errors.length === 0;
 
     return NextResponse.json({
+      curriculum_audit: curriculumAudit,
       valid: isValid,
       ok: isValid,
       success: isValid,

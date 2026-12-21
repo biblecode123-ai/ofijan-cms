@@ -1504,7 +1504,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       fullPath === "/admin/exams/test" ||
       fullPath === "/exams/test")
   ) {
-    return handleExamValidateJson(request);
+    return handleExamValidateJson(request, backendUrl, authHeader);
   }
 
   if (

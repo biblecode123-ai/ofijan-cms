@@ -238,6 +238,24 @@ export function placementProblems(p: Placement, index: CurriculumIndex): string[
   return problems;
 }
 
+/**
+ * Fills the parents a placement leaves out, from the child up: a sub-topic
+ * gives its topic, a topic its chapter, a chapter its course. Never invents
+ * a child. Call only on placements with no placementProblems.
+ */
+export function resolvePlacement(p: Placement, index: CurriculumIndex): Placement {
+  const out: Placement = {
+    course_id: p.course_id || null,
+    chapter_id: p.chapter_id || null,
+    topic_id: p.topic_id || null,
+    sub_topic_id: p.sub_topic_id || null,
+  };
+  if (out.sub_topic_id && !out.topic_id) out.topic_id = index.subTopicTopic.get(out.sub_topic_id) ?? null;
+  if (out.topic_id && !out.chapter_id) out.chapter_id = index.topicChapter.get(out.topic_id) ?? null;
+  if (out.chapter_id && !out.course_id) out.course_id = index.chapterCourse.get(out.chapter_id) ?? null;
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Change detection
 // ---------------------------------------------------------------------------
