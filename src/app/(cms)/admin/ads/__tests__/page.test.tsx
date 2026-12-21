@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // Admin > Ads dashboard: loads /admin/ad-analytics/dashboard for the last 30
-// days (mocked), shows totals, pending approvals and tables, exports CSV and
-// shows a clear error with a retry.
+// days (mocked), shows the placement board, totals, pending approvals and
+// tables, downloads the CSV report and shows a clear error with a retry.
 
 import "@testing-library/jest-dom/vitest";
 
@@ -22,6 +22,9 @@ if (typeof (globalThis as any).ResizeObserver === "undefined") {
 const h = vi.hoisted(() => ({
   dashboard: vi.fn(),
   exportCsv: vi.fn(),
+  placements: vi.fn(),
+  campaigns: vi.fn(),
+  legacy: vi.fn(),
   data: {
     totals: {
       advertisers: 4,
@@ -48,6 +51,13 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/ads-system/api", () => ({
   analyticsApi: { dashboard: h.dashboard, exportCsv: h.exportCsv },
+  placementsApi: { list: h.placements },
+  campaignsApi: { list: h.campaigns },
+}));
+
+vi.mock("@/lib/api", async (orig) => ({
+  ...(await orig<typeof import("@/lib/api")>()),
+  adApi: { list: h.legacy },
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -55,6 +65,23 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 beforeEach(() => {
   h.dashboard.mockResolvedValue(h.data);
   h.exportCsv.mockResolvedValue(undefined);
+  h.placements.mockResolvedValue([
+    { id: 1, placement_key: "exit_exam_banner", placement_name: "Exit exam banner", aspect_ratio: "8:1", is_active: true, legacy_placement: null },
+    { id: 2, placement_key: "homepage_top", placement_name: "Homepage top", aspect_ratio: "8:1", is_active: true, legacy_placement: null },
+  ]);
+  h.campaigns.mockResolvedValue({
+    data: [
+      {
+        id: 11,
+        campaign_name: "Exit Exam Week",
+        campaign_status: "running",
+        advertiser: { id: 1, company_name: "Abyssinia Bank" },
+        placements: [{ placement_key: "exit_exam_banner", channel: "website" }],
+      },
+    ],
+    pagination: { current_page: 1, per_page: 100, total: 1, total_pages: 1 },
+  });
+  h.legacy.mockResolvedValue({ data: [] });
 });
 
 afterEach(() => {
@@ -72,18 +99,26 @@ describe("Ads dashboard", () => {
     const days = (new Date(range.to).getTime() - new Date(range.from).getTime()) / 86400000;
     expect(days).toBe(29);
 
-    expect(screen.getByText("CTR 2.00%")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /creatives\s*5/i })).toHaveAttribute("href", "/admin/ads/creatives");
+    expect(screen.getAllByText("2.00%").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /5\s*creatives to review/i })).toHaveAttribute("href", "/admin/ads/creatives");
     const pendingLinks = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(pendingLinks).toContain("/admin/ads/campaigns?status=pending_approval");
     expect(screen.getByRole("link", { name: "Exit Exam Week" })).toHaveAttribute("href", "/admin/ads/campaigns/11");
     expect(screen.getAllByRole("link", { name: "Abyssinia Bank" })[0]).toHaveAttribute("href", "/admin/ads/advertisers/1");
   });
 
+  it("draws the placement board with who is on air and what is open", async () => {
+    render(<AdsDashboardPage />);
+    const slot = await screen.findByRole("link", { name: /Exit exam banner: On air, Abyssinia Bank, Exit Exam Week/ });
+    expect(slot).toHaveAttribute("href", "/admin/ads/campaigns/11");
+    expect(screen.getByText("Open to sell")).toBeInTheDocument();
+    expect(screen.getByText(/On air in/)).toHaveTextContent("On air in 1 of 2 slots, 1 open to sell.");
+  });
+
   it("exports the campaigns CSV for the chosen range", async () => {
     render(<AdsDashboardPage />);
     await screen.findByText("10,500");
-    fireEvent.click(screen.getByRole("button", { name: /export csv/i }));
+    fireEvent.click(screen.getByRole("button", { name: /download report/i }));
     await waitFor(() => expect(h.exportCsv).toHaveBeenCalledWith(expect.objectContaining({ scope: "campaigns" })));
   });
 

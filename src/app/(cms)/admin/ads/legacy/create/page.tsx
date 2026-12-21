@@ -1,407 +1,462 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { adApi, authApi } from "@/lib/api";
+import { toast } from "sonner";
+import { ArrowLeft, Film, ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
-import { 
-  Plus, 
-  Loader2, 
-  ArrowLeft, 
-  Layout, 
-  Calendar, 
-  Info, 
-  Upload, 
-  X, 
-  CheckCircle2, 
-  Clock,
-  Video,
-  Image as ImageIcon,
-  ChevronRight,
-  Sparkles,
-  Settings2,
-  Rocket
-} from "lucide-react";
+import { adApi, ApiError } from "@/lib/api";
+import { bytesLabel, formatDate } from "@/lib/ads-system/format";
+import {
+  SIMPLE_FORMATS,
+  SIMPLE_PLACEMENTS,
+  emptySimpleAd,
+  simpleAdPayload,
+  validateSimpleAd,
+  type SimpleAdErrors,
+  type SimpleAdValues,
+  type SimplePlacement,
+} from "@/lib/ads-system/simple-ad";
 import { cn } from "@/lib/utils";
 
-export default function CreateAdPage() {
+interface Picked {
+  file: File;
+  url: string;
+  kind: "image" | "video";
+}
+
+const INK = "text-[#1C1934] dark:text-[#ECEBF4]";
+const SOFT = "text-[#5C5878] dark:text-[#A9A6BD]";
+const RULE = "border-[#DEDCE8] dark:border-[#2E2A44]";
+
+export default function CreateSimpleAdPage() {
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [values, setValues] = useState<SimpleAdValues>(() => emptySimpleAd());
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const [errors, setErrors] = useState<SimpleAdErrors>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  // Form state
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    ad_type: "banner",
-    placement: "sidebar",
-    start_date: new Date().toISOString().split('T')[0],
-    expiration_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    is_active: true,
-    is_slideshow: false,
-    slideshow_timer: 5000,
-  });
+  // Revoke preview URLs when the page closes.
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  useEffect(() => () => pickedRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
 
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<{url: string, type: string}[]>([]);
+  const set = <K extends keyof SimpleAdValues>(key: K, value: SimpleAdValues[K]) => {
+    setValues((v) => ({ ...v, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
 
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const userData = await authApi.getCurrentUser();
-        if (userData && userData.id) {
-          setCurrentUserId(Number(userData.id));
-        }
-      } catch (err) {
-        // Not fatal: the backend sets created_by from the login.
-        console.warn("Couldn't load the current user:", err);
-      }
-    };
-    fetchUser();
-  }, []);
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const files = Array.from(e.target.files);
-      setSelectedFiles(prev => [...prev, ...files]);
-      
-      const newPreviews = files.map(file => ({
-        url: URL.createObjectURL(file),
-        type: file.type.startsWith('video') ? 'video' : 'image'
-      }));
-      setPreviews(prev => [...prev, ...newPreviews]);
-      
-      if (selectedFiles.length + files.length > 1) {
-        setFormData(prev => ({ ...prev, is_slideshow: true }));
-      }
+  const addFiles = (list: FileList | File[] | null) => {
+    if (!list) return;
+    const files = Array.from(list).filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
+    if (!files.length) {
+      setErrors((e) => ({ ...e, media: "Only images and videos can be uploaded." }));
+      return;
     }
+    const next = files.map((file) => ({ file, url: URL.createObjectURL(file), kind: file.type.startsWith("video/") ? ("video" as const) : ("image" as const) }));
+    setPicked((prev) => {
+      const all = [...prev, ...next];
+      if (all.length > 1 && prev.length <= 1) setValues((v) => ({ ...v, is_slideshow: true }));
+      return all;
+    });
+    setErrors((e) => ({ ...e, media: undefined }));
   };
 
   const removeFile = (index: number) => {
-    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
-    URL.revokeObjectURL(previews[index].url);
-    setPreviews(prev => prev.filter((_, i) => i !== index));
-    
-    if (selectedFiles.length - 1 <= 1) {
-      setFormData(prev => ({ ...prev, is_slideshow: false }));
-    }
+    setPicked((prev) => {
+      URL.revokeObjectURL(prev[index].url);
+      const rest = prev.filter((_, i) => i !== index);
+      if (rest.length <= 1) setValues((v) => ({ ...v, is_slideshow: false }));
+      return rest;
+    });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.title.trim()) return toast.error("Title is required");
-
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const files = picked.map((p) => p.file);
+    const found = validateSimpleAd(values, files);
+    setErrors(found);
+    if (Object.keys(found).length) {
+      toast.error("Check the highlighted fields.");
+      document.getElementById(`ad-${Object.keys(found)[0]}`)?.focus();
+      return;
+    }
+    setSubmitting(true);
     try {
-      setIsSubmitting(true);
-      const payload = {
-        ...formData,
-        ...(currentUserId ? { created_by: currentUserId } : {}),
-        slideshow_timer: Math.min(30000, Math.max(1000, Number(formData.slideshow_timer) || 5000)),
-        media: selectedFiles,
-      };
-      await adApi.create(payload);
-      toast.success("Campaign launched!");
+      await adApi.create(simpleAdPayload(values, files));
+      toast.success(values.is_active ? "Ad published." : "Ad saved. It stays off until you switch it on.");
       router.push("/admin/ads/legacy");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create campaign");
+    } catch (err) {
+      if (err instanceof ApiError && err.errors) {
+        const server: SimpleAdErrors = {};
+        for (const [field, msgs] of Object.entries(err.errors)) {
+          const key = field.startsWith("media") ? "media" : field === "slideshow_timer" ? "slide_seconds" : field;
+          if (["title", "description", "start_date", "expiration_date", "media", "slide_seconds"].includes(key)) {
+            server[key as keyof SimpleAdErrors] = msgs[0];
+          }
+        }
+        setErrors(server);
+      }
+      toast.error(err instanceof Error && err.message ? err.message : "Couldn't save the ad.");
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
+
+  const placement = SIMPLE_PLACEMENTS.find((p) => p.value === values.placement)!;
+  const slideshowPossible = picked.length > 1;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      {/* Premium Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-census-ink/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
-        <div className="flex items-center gap-4">
-          <Button 
-            variant="ghost" 
-            size="icon"
-            onClick={() => router.push("/admin/ads/legacy")}
-            className="rounded-2xl hover:bg-white/60 dark:hover:bg-stone-700/60"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
-              <Rocket className="h-3 w-3" />
-              Promotion Hub
-              <ChevronRight className="h-3 w-3" />
-              Ad Campaigns
-            </div>
-            <h1 className="text-3xl font-bold tracking-tight text-census-ink">
-              New Campaign
-            </h1>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-            <Button
-                variant="outline"
-                onClick={() => router.push("/admin/ads/legacy")}
-                className="rounded-2xl border-stone-200 dark:border-stone-700"
-            >
-                Cancel
-            </Button>
-            <Button 
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-                className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg shadow-indigo-500/25 border-none px-8 font-bold"
-            >
-                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Rocket className="h-4 w-4 mr-2" />}
-                Launch Campaign
-            </Button>
-        </div>
-      </div>
+    <div className={cn("container max-w-7xl py-10", INK)}>
+      <Link href="/admin/ads/legacy" className={cn("inline-flex items-center gap-1.5 rounded-sm text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#594FB6]", SOFT)}>
+        <ArrowLeft className="h-4 w-4" aria-hidden />
+        Simple ads
+      </Link>
+      <header className="mt-3 max-w-2xl">
+        <h1 className="font-display text-[2.5rem] font-semibold leading-[1.05] tracking-[-0.02em]">New simple ad</h1>
+        <p className={cn("mt-2 text-[0.95rem] leading-relaxed", SOFT)}>
+          One banner that runs between two dates. For a sponsor with an agreement, approval and reports,{" "}
+          <Link href="/admin/ads/campaigns/create" className="font-medium text-[#594FB6] underline underline-offset-4 dark:text-[#B3ACF0]">
+            start a campaign
+          </Link>{" "}
+          instead.
+        </p>
+      </header>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-8">
-          <Card className="border-none shadow-2xl shadow-stone-200/50 dark:shadow-none bg-white/60 dark:bg-stone-800/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
-            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
-                    <Info className="h-6 w-6" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-census-ink dark:text-stone-100">Content Design</CardTitle>
-              </div>
-              <CardDescription className="text-[#78716C] dark:text-[#A8A29E]">Define the visual and textual assets for your campaign.</CardDescription>
-            </CardHeader>
-            <CardContent className="p-8 space-y-8">
-              <div className="grid gap-3">
-                <Label htmlFor="title" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Campaign Name</Label>
-                <Input
-                  id="title"
-                  placeholder="e.g. Summer Promo 2024"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="rounded-2xl h-14 bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 text-lg focus:ring-indigo-500 transition-all font-medium"
-                  required
-                />
-              </div>
+      <form onSubmit={submit} noValidate className="mt-10 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="min-w-0 space-y-10">
+          <Section title="What it says" id="sec-message">
+            <Row label="Title" htmlFor="ad-title" error={errors.title} hint="Shown on the banner and in the ads list.">
+              <Input id="ad-title" value={values.title} maxLength={255} onChange={(e) => set("title", e.target.value)} aria-invalid={!!errors.title} placeholder="Free GAT mock exam this Saturday" />
+            </Row>
+            <Row label="Description" htmlFor="ad-description" error={errors.description} hint="One or two sentences. Text-only ads show this in full.">
+              <Textarea id="ad-description" rows={3} value={values.description} onChange={(e) => set("description", e.target.value)} aria-invalid={!!errors.description} />
+            </Row>
+            <Row label="Format" htmlFor="ad-format">
+              <Segmented
+                id="ad-format"
+                name="ad_type"
+                value={values.ad_type}
+                options={SIMPLE_FORMATS}
+                onChange={(v) => set("ad_type", v)}
+              />
+            </Row>
+          </Section>
 
-              <div className="grid gap-3">
-                <Label htmlFor="description" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Brief Description</Label>
-                <Textarea
-                  id="description"
-                  placeholder="Primary objective or call to action..."
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  rows={3}
-                  className="rounded-2xl bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 focus:ring-indigo-500 resize-none transition-all"
-                  required
-                />
-              </div>
-
-              <div className="pt-4 border-t border-stone-200/70 dark:border-stone-700">
-                <Label className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1 block mb-4">Ad Assets</Label>
-                <div 
-                  className="border-2 border-dashed border-indigo-200 dark:border-indigo-900/50 rounded-[2.5rem] p-12 text-center hover:bg-indigo-50/50 dark:hover:bg-indigo-900/10 transition-all cursor-pointer group"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <input 
-                    type="file" 
-                    ref={fileInputRef} 
-                    className="hidden" 
-                    multiple 
-                    accept="image/*,video/*" 
-                    onChange={handleFileSelect} 
-                  />
-                  <div className="bg-indigo-100 dark:bg-indigo-900/30 w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform shadow-lg shadow-indigo-200/50">
-                    <Plus className="h-10 w-10 text-indigo-600 dark:text-indigo-400" />
-                  </div>
-                  <h3 className="text-xl font-bold text-census-ink dark:text-stone-200">Drop creative media</h3>
-                  <p className="text-sm text-[#78716C] mt-2">Maximum 10MB per file. High-res images or MP4.</p>
-                </div>
-
-                {previews.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 mt-8">
-                    {previews.map((preview, index) => (
-                      <div key={index} className="relative group aspect-video rounded-2xl overflow-hidden border-4 border-white dark:border-stone-700 shadow-xl bg-stone-200/60">
-                        {preview.type === 'video' ? (
-                          <div className="w-full h-full flex items-center justify-center bg-census-ink/90 backdrop-blur-sm">
-                            <Video className="h-8 w-8 text-indigo-400" />
-                          </div>
-                        ) : (
-                          <img src={preview.url} alt="Preview" className="w-full h-full object-cover" />
-                        )}
-                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <Button 
-                            type="button"
-                            variant="destructive"
-                            size="icon"
-                            className="h-10 w-10 rounded-2xl shadow-lg hover:scale-110 transition-transform"
-                            onClick={(e) => { e.stopPropagation(); removeFile(index); }}
-                          >
-                            <X className="h-5 w-5" />
-                          </Button>
-                        </div>
-                        <Badge className="absolute bottom-3 left-3 bg-indigo-600 text-white border-none text-[10px] font-bold rounded-lg px-2 py-0.5 shadow-lg">
-                          {preview.type.toUpperCase()}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
+          {values.ad_type !== "text" && (
+            <Section title="Images or video" id="sec-media" note="Several files rotate as a slideshow.">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  addFiles(e.dataTransfer.files);
+                }}
+                className={cn(
+                  "flex flex-col items-start gap-3 rounded-md border border-dashed px-5 py-5 transition-colors sm:flex-row sm:items-center sm:justify-between",
+                  dragging ? "border-[#594FB6] bg-[#EEECF8] dark:bg-[#252140]" : "border-[#B9B5D3] dark:border-[#4A4568]",
+                  errors.media && "border-red-400",
                 )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-none shadow-2xl shadow-stone-200/50 dark:shadow-none bg-white/60 dark:bg-stone-800/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
-            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
-                    <Sparkles className="h-6 w-6" />
+              >
+                <div>
+                  <p className="text-sm font-medium">Drop files here, or choose them.</p>
+                  <p className={cn("mt-0.5 text-xs", SOFT)}>
+                    Best at {placement.size} for the {placement.label.toLowerCase()}. Images up to 10 MB, videos up to 50 MB.
+                  </p>
                 </div>
-                <CardTitle className="text-2xl font-bold text-census-ink dark:text-stone-100">Animation Logic</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="p-8 space-y-8">
-               <div className="flex items-center justify-between p-6 rounded-3xl bg-indigo-50/30 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/30 transition-all hover:border-indigo-400/50">
-                <div className="space-y-1">
-                  <Label className="text-lg font-bold text-census-ink dark:text-stone-200">Enable Slideshow</Label>
-                  <p className="text-xs text-[#78716C]">Enable automatic rotation between multiple images/videos.</p>
-                </div>
-                <Switch 
-                  checked={formData.is_slideshow} 
-                  onCheckedChange={(checked) => setFormData({ ...formData, is_slideshow: checked })}
-                  disabled={selectedFiles.length <= 1}
-                />
-              </div>
-
-              {formData.is_slideshow && (
-                <div className="grid gap-4 animate-in slide-in-from-top-4 duration-500 bg-white/40 dark:bg-census-paper/40 p-6 rounded-3xl border border-stone-200/70 dark:border-stone-700 shadow-inner">
-                  <Label htmlFor="timer" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Transition Speed</Label>
-                  <div className="flex items-center gap-4">
-                    <div className="relative flex-1">
-                         <Input
-                          id="timer"
-                          type="number"
-                          step={1000}
-                          min={1000}
-                      max={30000}
-                          className="h-14 rounded-2xl bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 focus:ring-indigo-500 font-mono text-lg pl-12"
-                          value={formData.slideshow_timer}
-                          onChange={(e) => setFormData({ ...formData, slideshow_timer: Number(e.target.value) })}
-                        />
-                        <Clock className="absolute left-4 top-4.5 h-5 w-5 text-[#A8A29E]" />
-                    </div>
-                    <span className="text-sm font-bold text-indigo-500 whitespace-nowrap bg-indigo-50 dark:bg-indigo-900/30 px-4 py-2 rounded-xl">
-                        {(formData.slideshow_timer / 1000).toFixed(1)}s Delay
-                    </span>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="space-y-8">
-          <Card className="border-none shadow-2xl shadow-stone-200/50 dark:shadow-none bg-white/60 dark:bg-stone-800/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden sticky top-8">
-            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
-                    <Settings2 className="h-6 w-6" />
-                </div>
-                <CardTitle className="text-2xl font-bold text-census-ink dark:text-stone-100">Logistics</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="p-8 space-y-8">
-              <div className="grid gap-3">
-                <Label htmlFor="ad_type" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Engagement Format</Label>
-                <select
-                  id="ad_type"
-                  className="flex h-14 w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-white/50 dark:bg-stone-900/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
-                  value={formData.ad_type}
-                  onChange={(e) => setFormData({ ...formData, ad_type: e.target.value })}
-                >
-                  <option value="banner">Static Banner</option>
-                  <option value="popup">Modal Trigger</option>
-                  <option value="video">Auto-Play Video</option>
-                  <option value="text">Direct Link</option>
-                </select>
-              </div>
-
-              <div className="grid gap-3">
-                <Label htmlFor="placement" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Platform Position</Label>
-                <select
-                  id="placement"
-                   className="flex h-14 w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-white/50 dark:bg-stone-900/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
-                  value={formData.placement}
-                  onChange={(e) => setFormData({ ...formData, placement: e.target.value })}
-                >
-                  <option value="header">Global Header</option>
-                  <option value="sidebar">Active Sidebar</option>
-                  <option value="content">Contextual (News/Blog)</option>
-                  <option value="footer">Sticky Footer</option>
-                </select>
-              </div>
-
-              <div className="space-y-4 pt-4 border-t border-stone-200/70 dark:border-stone-700">
-                  <div className="grid gap-3">
-                    <Label htmlFor="start_date" className="text-xs font-extrabold text-[#78716C] uppercase tracking-widest ml-1">Activation Date</Label>
-                    <div className="relative">
-                      <Input
-                        id="start_date"
-                        type="date"
-                         className="rounded-2xl h-14 bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 pl-12 text-lg focus:ring-indigo-500"
-                        value={formData.start_date}
-                        onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                        required
-                      />
-                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-[#A8A29E]" />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3">
-                    <Label htmlFor="expiration_date" className="text-xs font-extrabold text-[#78716C] uppercase tracking-widest ml-1">Campaign End</Label>
-                    <div className="relative">
-                      <Input
-                        id="expiration_date"
-                        type="date"
-                         className="rounded-2xl h-14 bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 pl-12 text-lg focus:ring-indigo-500"
-                        value={formData.expiration_date}
-                        onChange={(e) => setFormData({ ...formData, expiration_date: e.target.value })}
-                        required
-                      />
-                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-[#A8A29E]" />
-                    </div>
-                  </div>
-              </div>
-
-               <div className="flex items-center justify-between p-6 rounded-3xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100/50 dark:border-emerald-900/30">
-                <div className="space-y-1">
-                  <Label className="text-lg font-bold text-emerald-700 dark:text-emerald-400">Live Status</Label>
-                   <p className="text-[10px] text-emerald-600/80 font-bold uppercase tracking-wider">Deploy instantly</p>
-                </div>
-                <Switch 
-                  checked={formData.is_active} 
-                  onCheckedChange={(checked) => setFormData({ ...formData, is_active: checked })}
-                />
-              </div>
-
-              <div className="pt-4">
-                <Button 
-                    type="button"
-                    className="w-full h-16 rounded-[2rem] bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-2xl shadow-indigo-500/30 border-none font-extrabold text-xl hover:scale-[1.02] transition-transform flex items-center justify-center gap-3"
-                    onClick={handleSubmit}
-                    disabled={isSubmitting}
-                >
-                    {isSubmitting ? <Loader2 className="h-6 w-6 animate-spin" /> : <Rocket className="h-6 w-6" />}
-                    Launch Campaign
+                <input ref={fileRef} id="ad-media" type="file" multiple accept="image/*,video/*" className="sr-only" onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = "";
+                }} />
+                <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} className="shrink-0">
+                  <ImagePlus className="mr-2 h-4 w-4" aria-hidden />
+                  Choose files
                 </Button>
               </div>
-            </CardContent>
-          </Card>
+              {errors.media && <p className="mt-2 text-xs text-red-600" role="alert">{errors.media}</p>}
+
+              {picked.length > 0 && (
+                <ul className="mt-4 divide-y divide-[#E6E4EE] dark:divide-[#2E2A44]" aria-label="Chosen files">
+                  {picked.map((p, i) => (
+                    <li key={p.url} className="flex items-center gap-3 py-2.5">
+                      <span className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-[#E4E2EC] dark:bg-[#2A2740]">
+                        {p.kind === "image" ? <img src={p.url} alt="" className="h-full w-full object-cover" /> : <Film className="h-4 w-4 text-[#5C5878]" aria-hidden />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm">{p.file.name}</span>
+                        <span className={cn("text-xs tabular-nums", SOFT)}>
+                          {picked.length > 1 ? `Slide ${i + 1}, ` : ""}
+                          {p.kind}, {bytesLabel(p.file.size)}
+                        </span>
+                      </span>
+                      <Button type="button" variant="ghost" size="icon" onClick={() => removeFile(i)} aria-label={`Remove ${p.file.name}`}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {slideshowPossible && (
+                <div className={cn("mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-5", RULE)}>
+                  <label className="flex items-center gap-3 text-sm">
+                    <Switch checked={values.is_slideshow} onCheckedChange={(on) => set("is_slideshow", on)} aria-label="Rotate the files as a slideshow" />
+                    Rotate as a slideshow
+                  </label>
+                  {values.is_slideshow && (
+                    <label htmlFor="ad-slide_seconds" className="flex items-center gap-2 text-sm">
+                      Each slide for
+                      <Input
+                        id="ad-slide_seconds"
+                        type="number"
+                        min={1}
+                        max={30}
+                        step={1}
+                        value={values.slide_seconds}
+                        onChange={(e) => set("slide_seconds", Number(e.target.value))}
+                        className="h-8 w-16 tabular-nums"
+                        aria-invalid={!!errors.slide_seconds}
+                      />
+                      seconds
+                    </label>
+                  )}
+                  {errors.slide_seconds && <p className="w-full text-xs text-red-600">{errors.slide_seconds}</p>}
+                </div>
+              )}
+            </Section>
+          )}
+
+          <Section title="Where it appears" id="sec-where">
+            <fieldset>
+              <legend className="sr-only">Placement</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {SIMPLE_PLACEMENTS.map((p) => (
+                  <PlacementOption key={p.value} option={p} checked={values.placement === p.value} onSelect={() => set("placement", p.value)} />
+                ))}
+              </div>
+            </fieldset>
+          </Section>
+
+          <Section title="When it runs" id="sec-when">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Row label="Starts" htmlFor="ad-start_date" error={errors.start_date}>
+                <Input id="ad-start_date" type="date" value={values.start_date} onChange={(e) => set("start_date", e.target.value)} aria-invalid={!!errors.start_date} />
+              </Row>
+              <Row label="Ends" htmlFor="ad-expiration_date" error={errors.expiration_date}>
+                <Input id="ad-expiration_date" type="date" min={values.start_date} value={values.expiration_date} onChange={(e) => set("expiration_date", e.target.value)} aria-invalid={!!errors.expiration_date} />
+              </Row>
+            </div>
+          </Section>
         </div>
+
+        {/* Live preview and the one place to save. */}
+        <aside className="lg:sticky lg:top-8 lg:self-start" aria-label="Preview and publish">
+          <h2 className="font-display text-base font-semibold">Preview</h2>
+          <p className={cn("mt-0.5 text-xs", SOFT)}>
+            {placement.label}, as a visitor sees it.
+          </p>
+          <PagePreview placement={values.placement} ratio={placement.ratio} values={values} picked={picked} />
+
+          <div className={cn("mt-6 border-t pt-5", RULE)}>
+            <label className="flex items-start justify-between gap-4">
+              <span>
+                <span className="block text-sm font-medium">Show it from the start date</span>
+                <span className={cn("block text-xs", SOFT)}>
+                  {values.is_active
+                    ? `Visitors see it ${formatDate(values.start_date, "d MMM")} to ${formatDate(values.expiration_date, "d MMM yyyy")}.`
+                    : "Saved but switched off. Nobody sees it until you switch it on."}
+                </span>
+              </span>
+              <Switch checked={values.is_active} onCheckedChange={(on) => set("is_active", on)} aria-label="Show it from the start date" />
+            </label>
+            <div className="mt-5 flex gap-2">
+              <Button type="submit" disabled={submitting} className="flex-1 bg-[#594FB6] text-white hover:bg-[#4A41A0]">
+                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                {values.is_active ? "Publish ad" : "Save ad"}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => router.push("/admin/ads/legacy")} disabled={submitting}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </aside>
       </form>
+    </div>
+  );
+}
+
+function Section({ title, id, note, children }: { title: string; id: string; note?: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className={cn("border-t pt-6", RULE)}>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4">
+        <h2 id={id} className="font-display text-lg font-semibold tracking-[-0.01em]">
+          {title}
+        </h2>
+        {note && <p className={cn("text-xs", SOFT)}>{note}</p>}
+      </div>
+      <div className="space-y-5">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, htmlFor, hint, error, children }: { label: string; htmlFor: string; hint?: string; error?: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={htmlFor} className="block text-sm font-medium">
+        {label}
+      </label>
+      {children}
+      {error ? (
+        <p className="text-xs text-red-600" role="alert">{error}</p>
+      ) : hint ? (
+        <p className={cn("text-xs", SOFT)}>{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function Segmented<T extends string>({ id, name, value, options, onChange }: { id: string; name: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div id={id} role="radiogroup" className="inline-flex flex-wrap rounded-md border border-[#D6D3E4] p-0.5 dark:border-[#3A3654]">
+      {options.map((o) => (
+        <label
+          key={o.value}
+          className={cn(
+            "cursor-pointer rounded-[5px] px-3.5 py-1.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-[#594FB6]",
+            value === o.value ? "bg-[#1C1934] text-white dark:bg-[#ECEBF4] dark:text-[#1C1934]" : "text-[#5C5878] hover:text-[#1C1934] dark:text-[#A9A6BD] dark:hover:text-white",
+          )}
+        >
+          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function PlacementOption({
+  option,
+  checked,
+  onSelect,
+}: {
+  option: (typeof SIMPLE_PLACEMENTS)[number];
+  checked: boolean;
+  onSelect: () => void;
+}) {
+  const strip = option.ratio >= 3;
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer gap-3 rounded-md border px-3.5 py-3 transition-colors focus-within:ring-2 focus-within:ring-[#594FB6]",
+        checked ? "border-[#594FB6] bg-[#F1EFFA] dark:bg-[#211D38]" : "border-[#DEDCE8] hover:border-[#B9B5D3] dark:border-[#2E2A44]",
+      )}
+    >
+      <input type="radio" name="placement" value={option.value} checked={checked} onChange={onSelect} className="sr-only" />
+      <span aria-hidden className="flex h-9 w-12 shrink-0 items-center justify-center">
+        <span
+          className={cn("block rounded-[2px]", checked ? "bg-[#594FB6]" : "bg-[#C8C5DB] dark:bg-[#4A4568]")}
+          style={strip ? { width: 44, height: 44 / option.ratio } : { height: 26, width: 26 * option.ratio }}
+        />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{option.label}</span>
+        <span className={cn("block text-xs", SOFT)}>{option.hint}</span>
+      </span>
+    </label>
+  );
+}
+
+/** A small page outline with the ad drawn where the chosen placement shows it. */
+function PagePreview({ placement, ratio, values, picked }: { placement: SimplePlacement; ratio: number; values: SimpleAdValues; picked: Picked[] }) {
+  const [slide, setSlide] = useState(0);
+  const count = picked.length;
+  const rotating = values.is_slideshow && count > 1;
+  useEffect(() => {
+    if (!rotating) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => setSlide((s) => s + 1), Math.max(1, values.slide_seconds || 5) * 1000);
+    return () => clearInterval(t);
+  }, [rotating, values.slide_seconds]);
+  const current = count ? picked[slide % count] : null;
+  const titleId = useId();
+
+  const ad = (
+    <div className="relative w-full overflow-hidden rounded-[3px] bg-[#594FB6] text-white shadow-[0_1px_0_rgba(28,25,52,.08)]" style={{ aspectRatio: String(ratio) }} aria-labelledby={titleId}>
+      {values.ad_type !== "text" && current ? (
+        current.kind === "image" ? (
+          <img src={current.url} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <video src={current.url} className="h-full w-full object-cover" muted playsInline />
+        )
+      ) : (
+        <div className={cn("flex h-full flex-col justify-center px-2.5", ratio >= 3 ? "py-0.5" : "py-3")}>
+          <p id={titleId} className="truncate font-display text-[11px] font-semibold leading-tight">
+            {values.title.trim() || "Your title"}
+          </p>
+          {ratio < 3 && <p className="mt-1 line-clamp-3 text-[10px] leading-snug text-white/80">{values.description.trim() || "Your description"}</p>}
+        </div>
+      )}
+      {rotating && (
+        <span className="absolute bottom-1 right-1.5 flex gap-0.5" aria-hidden>
+          {picked.map((p, i) => (
+            <span key={p.url} className={cn("h-1 rounded-full", i === slide % count ? "w-2.5 bg-white" : "w-1 bg-white/50")} />
+          ))}
+        </span>
+      )}
+    </div>
+  );
+
+  const lines = (n: number, cls = "") =>
+    Array.from({ length: n }, (_, i) => (
+      <span key={i} className={cn("block h-1.5 rounded-full bg-[#DEDCE8] dark:bg-[#34304A]", cls)} style={{ width: `${[92, 78, 85, 64, 88, 70][i % 6]}%` }} />
+    ));
+
+  return (
+    <div className="mt-3 overflow-hidden rounded-md border border-[#DEDCE8] bg-white dark:border-[#2E2A44] dark:bg-[#15132A]">
+      <div className="flex items-center justify-between border-b border-[#EDEBF3] px-3 py-2 dark:border-[#2E2A44]">
+        <span className="font-display text-[11px] font-semibold">Ofijan</span>
+        <span className="flex gap-2" aria-hidden>
+          <span className="h-1.5 w-6 rounded-full bg-[#E6E4EE] dark:bg-[#34304A]" />
+          <span className="h-1.5 w-6 rounded-full bg-[#E6E4EE] dark:bg-[#34304A]" />
+          <span className="h-1.5 w-6 rounded-full bg-[#E6E4EE] dark:bg-[#34304A]" />
+        </span>
+      </div>
+      <div className="relative h-[300px] px-3 pt-4">
+        {placement === "sidebar" ? (
+          <div className="grid grid-cols-[1fr_38%] gap-3">
+            <div className="space-y-2">{lines(9)}</div>
+            <div>{ad}</div>
+          </div>
+        ) : placement === "content" ? (
+          <>
+            <div className="space-y-2">{lines(12)}</div>
+            <div className="absolute inset-0 flex items-center justify-center bg-[#1C1934]/35 px-10">
+              <div className="w-full max-w-[220px]">{ad}</div>
+            </div>
+          </>
+        ) : placement === "footer" ? (
+          <>
+            <div className="space-y-2">{lines(12)}</div>
+            <div className="absolute inset-x-0 bottom-0 border-t border-[#DEDCE8] bg-white px-6 py-1.5 dark:border-[#2E2A44] dark:bg-[#15132A]">{ad}</div>
+          </>
+        ) : (
+          <>
+            <div className="space-y-2">{lines(7)}</div>
+            <div className="mt-4">{ad}</div>
+            <div className="absolute inset-x-0 bottom-0 h-14 bg-[#1C1934] dark:bg-black/40" aria-hidden />
+          </>
+        )}
+      </div>
     </div>
   );
 }
