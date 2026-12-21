@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, GraduationCap, Loader2, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, FileUp, GraduationCap, Loader2, Plus, Trash2 } from "lucide-react";
 import {
   DEGREE_LEVELS,
   STUDY_MODES,
@@ -56,6 +56,7 @@ export function UniversityProgramsDialog({ open, onOpenChange, university }: Pro
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const jsonInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open || !university) return;
@@ -109,6 +110,53 @@ export function UniversityProgramsDialog({ open, onOpenChange, university }: Pro
     const row = emptyRow(last?.college || "");
     setRows((rs) => [...rs, row]);
     setExpanded(row._key);
+  };
+
+  // JSON imports are staged in the editor; omitted programs are never deleted.
+  const downloadProgramTemplate = () => {
+    const template = { programs: [{ name: "Nursing", college: "College of Health Sciences", degree_level: "Bachelor", duration_years: 4, study_modes: ["Regular", "Extension"], campus: null, description: "Brief program overview.", admission_requirements: "Admission requirements.", is_active: true }] };
+    const blob = new Blob([JSON.stringify(template, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = (university?.slug || "university") + "-programs-template.json"; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importProgramFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]; event.target.value = "";
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { toast.error("JSON file must be 2 MB or smaller."); return; }
+    try {
+      const parsed = JSON.parse(await file.text());
+      const incoming = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.programs) ? parsed.programs : [parsed];
+      if (!incoming.length) throw new Error("The JSON file contains no programs.");
+      const errors: string[] = [];
+      const normalized = incoming.map((item: any, index: number) => {
+        const label = "Program #" + (index + 1);
+        if (!item || typeof item !== "object" || Array.isArray(item)) { errors.push(label + ": must be a JSON object."); return null; }
+        if (typeof item.name !== "string" || !item.name.trim()) errors.push(label + ": name is required.");
+        const degree = item.degree_level || "Bachelor";
+        if (!DEGREE_LEVELS.includes(degree)) errors.push(label + ": invalid degree_level. Allowed: " + DEGREE_LEVELS.join(", ") + ".");
+        const modes = item.study_modes === undefined ? ["Regular"] : item.study_modes;
+        if (!Array.isArray(modes) || modes.some((m: unknown) => typeof m !== "string" || !STUDY_MODES.includes(m as any))) errors.push(label + ": study_modes contains an unsupported value.");
+        const duration = item.duration_years === undefined || item.duration_years === null || item.duration_years === "" ? null : Number(item.duration_years);
+        if (duration !== null && (!Number.isFinite(duration) || duration <= 0 || duration > 12)) errors.push(label + ": duration_years must be greater than 0 and at most 12.");
+        if (item.campus && !campuses.some(c => c.toLowerCase() === String(item.campus).trim().toLowerCase())) errors.push(label + ": campus does not match a campus recorded for this university.");
+        for (const field of ["college", "description", "admission_requirements"]) if (item[field] != null && typeof item[field] !== "string") errors.push(label + ": " + field + " must be text.");
+        if (item.is_active !== undefined && typeof item.is_active !== "boolean") errors.push(label + ": is_active must be true or false.");
+        return { name: String(item.name || "").trim(), college: item.college?.trim?.() || null, degree_level: degree, study_modes: modes, duration_years: duration, campus: item.campus || null, description: item.description?.trim?.() || null, admission_requirements: item.admission_requirements?.trim?.() || null, is_active: item.is_active ?? true };
+      });
+      if (errors.length) { toast.error(errors.slice(0, 3).join(" ") + (errors.length > 3 ? " And " + (errors.length - 3) + " more error(s)." : "")); return; }
+      const staged = [...rows]; let added = 0; let updated = 0;
+      for (const program of normalized as any[]) {
+        const key = program.name.toLowerCase() + "::" + program.degree_level.toLowerCase();
+        const index = staged.findIndex(r => r.name.trim().toLowerCase() + "::" + r.degree_level.toLowerCase() === key);
+        if (index >= 0) { staged[index] = { ...staged[index], ...program }; updated++; }
+        else { staged.push({ ...emptyRow(), ...program, _key: newKey() }); added++; }
+      }
+      setRows(staged); setExpanded(null);
+      toast.success("JSON checked: " + added + " new, " + updated + " matched and updated. Review the list, then click Save programs.");
+    } catch (error: any) { toast.error(error instanceof SyntaxError ? "Invalid JSON. Please check the file syntax." : error?.message || "Could not import program JSON."); }
   };
 
   const save = async () => {
@@ -165,7 +213,21 @@ export function UniversityProgramsDialog({ open, onOpenChange, university }: Pro
             <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading programs…
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="mr-auto">
+                <p className="text-sm font-medium text-slate-800">Bulk program import</p>
+                <p className="text-xs text-slate-500">Upload a JSON file to add or update many programs.</p>
+              </div>
+              <input ref={jsonInput} type="file" accept=".json,application/json" className="hidden" onChange={importProgramFile} />
+              <Button type="button" size="sm" variant="outline" onClick={downloadProgramTemplate}>
+                <Download className="mr-2 h-4 w-4" /> JSON template
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => jsonInput.current?.click()}>
+                <FileUp className="mr-2 h-4 w-4" /> Upload JSON
+              </Button>
+            </div>
+            <p className="text-xs text-slate-500">Import is non-destructive: matching name + degree level updates that program; new programs are added; omitted programs remain unchanged. Nothing is saved until you click Save programs.</p>
             {rows.length === 0 && (
               <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
                 No programs yet. Add them one by one here, or paste many at once with Import JSON.
