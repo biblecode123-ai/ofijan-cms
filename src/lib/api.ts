@@ -761,9 +761,16 @@ export const examImportApi = {
       body: formData,
     });
   },
-  validateNew: (file: File) => {
+  /**
+   * Validate an exam JSON file. Pass department_id / course_id to check the
+   * questions' curriculum mapping against what the admin picked in the form
+   * (otherwise the file's own department/course are used).
+   */
+  validateNew: (file: File, context?: { department_id?: number | null; course_id?: number | null }) => {
     const formData = new FormData();
     formData.append('json_file', file);
+    if (context?.department_id) formData.append('department_id', String(context.department_id));
+    if (context?.course_id) formData.append('course_id', String(context.course_id));
     return fetchApi<any>('/admin/exams/validate-json', {
       method: 'POST',
       body: formData,

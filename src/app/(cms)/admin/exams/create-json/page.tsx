@@ -42,6 +42,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { CurriculumMappingPanel, type CurriculumAudit } from "@/components/admin/curriculum-mapping-panel";
 
 interface FormState {
   exam_title: string;
@@ -123,19 +124,70 @@ export default function CreateExamJsonPage() {
       })
       .catch((err) => console.warn("Failed to load departments:", err));
 
-    courseApi
-      .getAll({ per_page: 500 })
-      .then((res: any) => {
-        if (!mounted) return;
-        const list = Array.isArray(res) ? res : res?.data || [];
-        setCourses(list);
-      })
-      .catch((err) => console.warn("Failed to load courses:", err));
-
     return () => {
       mounted = false;
     };
   }, []);
+
+  // Courses come from the selected department's curriculum only.
+  const [coursesLoading, setCoursesLoading] = useState(false);
+  useEffect(() => {
+    if (!form.department_id) {
+      setCourses([]);
+      return;
+    }
+    let mounted = true;
+    setCoursesLoading(true);
+    courseApi
+      .getByDepartment(Number(form.department_id))
+      .then((res: any) => {
+        if (!mounted) return;
+        const list: Course[] = Array.isArray(res) ? res : res?.data || [];
+        setCourses(list);
+        // Drop a course that is not in this department's curriculum.
+        setForm((prev) =>
+          prev.course_id && !list.some((c: any) => String(c.id) === String(prev.course_id))
+            ? { ...prev, course_id: "" }
+            : prev
+        );
+      })
+      .catch((err) => {
+        console.warn("Failed to load department courses:", err);
+        if (mounted) setCourses([]);
+      })
+      .finally(() => mounted && setCoursesLoading(false));
+    return () => {
+      mounted = false;
+    };
+  }, [form.department_id]);
+
+  // Curriculum mapping check (from the last validate-json call)
+  const [checkingMapping, setCheckingMapping] = useState(false);
+  const [checkedContext, setCheckedContext] = useState<{ department_id: string; course_id: string } | null>(null);
+  const curriculumAudit: CurriculumAudit | null = validation?.curriculum_audit ?? null;
+  const mappingStale =
+    !!checkedContext &&
+    (checkedContext.department_id !== form.department_id || checkedContext.course_id !== form.course_id);
+
+  /** Re-run validate-json against the department/course chosen in the form. Returns the report. */
+  const recheckMapping = async (): Promise<any | null> => {
+    if (!file) return null;
+    setCheckingMapping(true);
+    try {
+      const res = await examImportApi.validateNew(file, {
+        department_id: form.department_id ? Number(form.department_id) : null,
+        course_id: form.course_id ? Number(form.course_id) : null,
+      });
+      setValidation(res);
+      setCheckedContext({ department_id: form.department_id, course_id: form.course_id });
+      return res;
+    } catch (err: any) {
+      toast.error(err.message || "Failed to check curriculum mapping.");
+      return null;
+    } finally {
+      setCheckingMapping(false);
+    }
+  };
 
   // Fetch exams for update mode
   useEffect(() => {
@@ -198,6 +250,10 @@ export default function CreateExamJsonPage() {
             : detected.instructions || prev.instructions,
         }));
 
+        setCheckedContext({
+          department_id: detected.department_id ? String(detected.department_id) : "",
+          course_id: detected.course_id ? String(detected.course_id) : "",
+        });
         setStep(2);
       } else {
         toast.error("JSON validation failed with errors. Review the issues below.");
@@ -238,6 +294,11 @@ export default function CreateExamJsonPage() {
     return departments.find((d) => String(d.id) === String(form.department_id)) || null;
   }, [form.department_id, departments]);
 
+  const selectedCourse = useMemo(() => {
+    if (!form.course_id) return null;
+    return (courses as any[]).find((c) => String(c.id) === String(form.course_id)) || null;
+  }, [form.course_id, courses]);
+
   // Question audit metrics
   const audit = validation?.question_audit || {
     total_questions: validation?.total_questions || 0,
@@ -249,7 +310,7 @@ export default function CreateExamJsonPage() {
   };
 
   // Validate step 2 configuration
-  const handleProceedToReview = () => {
+  const handleProceedToReview = async () => {
     const newErrors: Record<string, string> = {};
 
     if (!form.exam_title.trim()) {
@@ -272,10 +333,22 @@ export default function CreateExamJsonPage() {
       newErrors.password = "Real Exam categories strictly require an exam password.";
     }
 
+    if (form.course_id && !form.department_id) {
+      newErrors.course_id = "Select the department whose curriculum this course belongs to.";
+    }
+
     setErrors(newErrors);
 
     if (Object.keys(newErrors).length > 0) {
       toast.error("Please resolve the highlighted form errors before proceeding.");
+      return;
+    }
+
+    // Always confirm the curriculum mapping against the final department/course.
+    const report = await recheckMapping();
+    if (!report) return;
+    if (!report.valid) {
+      toast.error("Curriculum mapping check failed. Fix the listed questions or choose a different course.");
       return;
     }
 
@@ -334,6 +407,7 @@ export default function CreateExamJsonPage() {
     setFile(null);
     setValidation(null);
     setReport(null);
+    setCheckedContext(null);
     setStep(1);
     setErrors({});
     setForm({
@@ -541,6 +615,10 @@ export default function CreateExamJsonPage() {
                 </div>
               )}
 
+              {validation && !validation.valid && curriculumAudit && (
+                <CurriculumMappingPanel audit={curriculumAudit} />
+              )}
+
               {/* Per-exam validation results (multi-exam files) */}
               {validation?.exams && validation.exams.length > 0 && (
                 <div className="p-4 rounded-lg border bg-muted/40 space-y-2">
@@ -610,6 +688,13 @@ export default function CreateExamJsonPage() {
           {/* ================= STEP 2: CONFIGURE & AUDIT ================= */}
           {step === 2 && (
             <div className="space-y-6">
+              <CurriculumMappingPanel
+                audit={curriculumAudit}
+                stale={mappingStale}
+                checking={checkingMapping}
+                onRecheck={recheckMapping}
+              />
+
               {/* Question Health Audit Card */}
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
@@ -807,7 +892,7 @@ export default function CreateExamJsonPage() {
                     <select
                       id="department_id"
                       value={form.department_id}
-                      onChange={(e) => setForm({ ...form, department_id: e.target.value })}
+                      onChange={(e) => setForm({ ...form, department_id: e.target.value, course_id: "" })}
                       className="w-full h-10 px-3 py-2 text-sm rounded-md border border-input bg-white dark:bg-slate-900"
                     >
                       <option value="">-- No Department Specific (All) --</option>
@@ -827,24 +912,36 @@ export default function CreateExamJsonPage() {
                   {/* Course (curriculum) */}
                   <div className="space-y-1.5">
                     <Label htmlFor="course_id" className="text-sm font-medium">
-                      Course (Optional)
+                      Assign Exam to Course (Optional)
                     </Label>
                     <select
                       id="course_id"
                       value={form.course_id}
                       onChange={(e) => setForm({ ...form, course_id: e.target.value })}
-                      className="w-full h-10 px-3 py-2 text-sm rounded-md border border-input bg-white dark:bg-slate-900"
+                      disabled={!form.department_id || coursesLoading}
+                      className="w-full h-10 px-3 py-2 text-sm rounded-md border border-input bg-white dark:bg-slate-900 disabled:opacity-60"
                     >
-                      <option value="">-- No Course --</option>
+                      <option value="">
+                        {!form.department_id
+                          ? "-- Select a department first --"
+                          : coursesLoading
+                            ? "Loading curriculum courses..."
+                            : "-- Not tied to one course --"}
+                      </option>
                       {courses.map((c: any) => (
                         <option key={c.id} value={c.id}>
-                          {c.name || c.title || `Course #${c.id}`}
+                          {c.code ? `${c.code} · ` : ""}{c.name || c.title || `Course #${c.id}`}
                         </option>
                       ))}
                     </select>
-                    <p className="text-xs text-muted-foreground">
-                      Sets the exam course_id from the form (also detected from JSON).
-                    </p>
+                    {errors.course_id ? (
+                      <p className="text-xs text-red-500">{errors.course_id}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        From the department&apos;s curriculum. Every question must belong to this course; unmapped
+                        questions get this course.
+                      </p>
+                    )}
                   </div>
 
                   {/* Duration in Minutes */}
@@ -1019,9 +1116,18 @@ export default function CreateExamJsonPage() {
                 <Button
                   type="button"
                   onClick={handleProceedToReview}
+                  disabled={checkingMapping}
                   className="gap-2"
                 >
-                  Review Before Committing <ArrowRight className="h-4 w-4" />
+                  {checkingMapping ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Checking curriculum...
+                    </>
+                  ) : (
+                    <>
+                      Review Before Committing <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
@@ -1088,6 +1194,33 @@ export default function CreateExamJsonPage() {
                       {selectedDepartment?.name || "All / None"}
                     </span>
                   </div>
+
+                  {/* Course */}
+                  <div className="px-4 py-3 grid grid-cols-12 gap-2 items-center">
+                    <span className="col-span-4 font-medium text-slate-700 dark:text-slate-300">Assigned Course:</span>
+                    <span className="col-span-4 text-muted-foreground">
+                      {validation?.detected_metadata?.course_id
+                        ? `ID: ${validation.detected_metadata.course_id}`
+                        : <span className="italic">None</span>}
+                    </span>
+                    <span className="col-span-4 font-medium">
+                      {selectedCourse ? selectedCourse.name : "Not tied to one course"}
+                    </span>
+                  </div>
+
+                  {/* Curriculum mapping */}
+                  {curriculumAudit && (
+                    <div className="px-4 py-3 grid grid-cols-12 gap-2 items-center">
+                      <span className="col-span-4 font-medium text-slate-700 dark:text-slate-300">Curriculum Mapping:</span>
+                      <span className="col-span-4 text-muted-foreground">
+                        {curriculumAudit.summary.mapped} mapped · {curriculumAudit.summary.with_topic} to a topic
+                      </span>
+                      <span className="col-span-4 font-medium">
+                        {curriculumAudit.summary.inherited > 0 && `${curriculumAudit.summary.inherited} get the exam course · `}
+                        {curriculumAudit.summary.unmapped} unmapped
+                      </span>
+                    </div>
+                  )}
 
                   {/* Duration */}
                   <div className="px-4 py-3 grid grid-cols-12 gap-2 items-center">
