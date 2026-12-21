@@ -156,7 +156,6 @@ export function UniversityJsonImportDialog({ open, onOpenChange, onImported, uni
     setResult(null);
     setCheckedText(null);
     setImageUploadError(null);
-    setImageUploadError(null);
   };
 
   const download = () => {
