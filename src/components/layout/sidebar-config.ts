@@ -205,7 +205,20 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Marketing",
         items: [
-          { title: "Ads", href: "/admin/ads", icon: Megaphone },
+          {
+            title: "Ads",
+            href: "/admin/ads",
+            icon: Megaphone,
+            children: [
+              { title: "Dashboard", href: "/admin/ads", icon: LayoutDashboard },
+              { title: "Campaigns", href: "/admin/ads/campaigns", icon: Target },
+              { title: "Advertisers", href: "/admin/ads/advertisers", icon: Building2 },
+              { title: "Agreements", href: "/admin/ads/agreements", icon: FileText },
+              { title: "Creative review", href: "/admin/ads/creatives", icon: ClipboardCheck },
+              { title: "Placements", href: "/admin/ads/placements", icon: Layers },
+              { title: "Legacy ads", href: "/admin/ads/legacy", icon: History },
+            ],
+          },
         ],
       },
     ],
