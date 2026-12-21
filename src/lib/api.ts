@@ -3727,131 +3727,125 @@ export interface Ad {
   updated_at?: string;
 }
 
-export const adApi = {
-  getAll: async () => { try { return await fetchApi<Ad[]>("/ads"); } catch { return []; } },
-  getById: async (id: number) => { try { return await fetchApi<Ad>(`/ads/${id}`); } catch { return null as any; } },
-  create: async (data: any) => {
-    const formData = new FormData();
-    Object.keys(data).forEach((key) => {
-      if (key === "media") {
-        if (Array.isArray(data.media)) {
-          data.media.forEach((file: File) => {
-            formData.append("media[]", file);
-          });
-        }
-      } else if (data[key] !== undefined && data[key] !== null) {
-        formData.append(key, typeof data[key] === "boolean" ? (data[key] ? "1" : "0") : data[key]);
-      }
-    });
+export interface AdListParams {
+  page?: number;
+  per_page?: number;
+  search?: string;
+  placement?: string;
+  ad_type?: string;
+  status?: "active" | "inactive" | "expired" | "";
+}
 
-    const token = typeof window !== 'undefined' ? localStorage.getItem("token") : null;
-    const response = await fetch(`${API_URL}/ads`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+export interface AdListResult {
+  data: Ad[];
+  pagination: { current_page: number; per_page: number; total: number; total_pages: number };
+}
+
+export interface AdStatistics {
+  total_ads: number;
+  active_ads: number;
+  expired_ads: number;
+  ads_by_type?: { ad_type: string; count: number }[];
+  ads_by_placement?: { placement: string; count: number }[];
+}
+
+/** Query string for GET /ads. Empty filters are left out. */
+export function buildAdListQuery(params: AdListParams = {}): string {
+  const q = new URLSearchParams();
+  q.set("page", String(Math.max(1, Math.floor(params.page || 1))));
+  q.set("per_page", String(params.per_page || 10));
+  const search = (params.search || "").trim();
+  if (search) q.set("search", search.slice(0, 100));
+  if (params.placement) q.set("placement", params.placement);
+  if (params.ad_type) q.set("ad_type", params.ad_type);
+  if (params.status) q.set("status", params.status);
+  return q.toString();
+}
+
+/**
+ * Multipart body for a legacy ad. Booleans go as 1/0 (Laravel's boolean rule
+ * rejects the strings "true"/"false"), media files as media[] and removed
+ * media ids as media_to_delete[]. The backend sets created_by from the login;
+ * a created_by sent by older callers is harmless.
+ */
+export function buildAdFormData(data: Record<string, any>, method?: "PUT"): FormData {
+  const formData = new FormData();
+  if (method) formData.append("_method", method);
+  Object.keys(data).forEach((key) => {
+    const value = data[key];
+    if (key === "media") {
+      if (Array.isArray(value)) value.forEach((file: File) => formData.append("media[]", file));
+      return;
+    }
+    if (key === "media_to_delete") {
+      if (Array.isArray(value)) value.forEach((id: number) => formData.append("media_to_delete[]", String(id)));
+      return;
+    }
+    if (value === undefined || value === null) return;
+    if (typeof value === "boolean") formData.append(key, value ? "1" : "0");
+    else formData.append(key, String(value));
+  });
+  return formData;
+}
+
+function toAdListResult(raw: any, perPage: number): AdListResult {
+  const list: Ad[] = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+  const p = raw?.meta?.pagination;
+  if (p) {
+    return {
+      data: list,
+      pagination: {
+        current_page: Number(p.current_page) || 1,
+        per_page: Number(p.per_page) || perPage,
+        total: Number(p.total) || 0,
+        total_pages: Math.max(1, Number(p.total_pages ?? p.last_page) || 1),
       },
-      body: formData,
-      credentials: "include",
-    });
+    };
+  }
+  const flat = raw?.meta?.current_page !== undefined ? raw.meta : raw?.current_page !== undefined ? raw : null;
+  if (flat) {
+    return {
+      data: list,
+      pagination: {
+        current_page: Number(flat.current_page) || 1,
+        per_page: Number(flat.per_page) || perPage,
+        total: Number(flat.total) || list.length,
+        total_pages: Math.max(1, Number(flat.last_page ?? flat.total_pages) || 1),
+      },
+    };
+  }
+  return { data: list, pagination: { current_page: 1, per_page: list.length || perPage, total: list.length, total_pages: 1 } };
+}
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Failed to create advertisement");
-    }
-    const result = await response.json();
-    return result.data || result;
-  },
-  update: async (id: number, data: any) => {
-    // Check if we have media files or media to delete - use FormData if so
-    const hasMedia = data.media && data.media.length > 0;
-    const hasMediaToDelete = data.media_to_delete && data.media_to_delete.length > 0;
-
+export const adApi = {
+  /** One page of legacy ads with the backend's pagination meta. */
+  list: async (params: AdListParams = {}): Promise<AdListResult> =>
+    toAdListResult(await fetchApi<any>(`/ads?${buildAdListQuery(params)}`), params.per_page || 10),
+  /** @deprecated use list(); kept for older callers. Returns the first page only. */
+  getAll: async () => (await adApi.list({ per_page: 100 })).data,
+  getById: (id: number) => fetchApi<Ad>(`/ads/${id}`),
+  create: (data: Record<string, any>) =>
+    fetchApi<Ad>("/ads", { method: "POST", body: buildAdFormData(data) }),
+  /**
+   * With new media or removed media the update goes as multipart: POST with
+   * _method=PUT (PHP only parses multipart bodies on POST). Otherwise JSON PUT.
+   */
+  update: (id: number, data: Record<string, any>) => {
+    const hasMedia = Array.isArray(data.media) && data.media.length > 0;
+    const hasMediaToDelete = Array.isArray(data.media_to_delete) && data.media_to_delete.length > 0;
     if (hasMedia || hasMediaToDelete) {
-      const formData = new FormData();
-
-      // Add all regular fields
-      Object.keys(data).forEach((key) => {
-        if (key === "media") {
-          if (Array.isArray(data.media)) {
-            data.media.forEach((file: File) => {
-              formData.append("media[]", file);
-            });
-          }
-        } else if (key === "media_to_delete") {
-          if (Array.isArray(data.media_to_delete)) {
-            data.media_to_delete.forEach((mediaId: number) => {
-              formData.append("media_to_delete[]", mediaId.toString());
-            });
-          }
-        } else if (data[key] !== undefined && data[key] !== null) {
-          formData.append(key, data[key]);
-        }
-      });
-
-      const token = typeof window !== 'undefined' ? localStorage.getItem("token") : null;
-      const response = await fetch(`${API_URL}/ads/${id}`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: formData,
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.message || "Failed to update advertisement");
-      }
-      const result = await response.json();
-      return result.data || result;
+      return fetchApi<Ad>(`/ads/${id}`, { method: "POST", body: buildAdFormData(data, "PUT") });
     }
-
-    // Otherwise use regular JSON update
-    return fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(data) });
+    const { media: _m, media_to_delete: _d, ...json } = data;
+    return fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(json) });
   },
-  delete: async (id: number) => { try { await fetchApi<void>(`/ads/${id}`, { method: "DELETE" }); } catch { /* noop */ } },
-  toggleActive: async (id: number) => { try { return await fetchApi<Ad>(`/ads/${id}/toggle`, { method: "POST" }); } catch { return null as any; } },
-  // The backend has no /ads/statistics route (it returns 404), so compute the
-  // summary from the ads list instead.
-  getStatistics: async () => {
-    try {
-      const res = await fetchApi<any>("/ads");
-      const list: Ad[] = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
-      const now = Date.now();
-      const placements = new Set<string>();
-      let active = 0;
-      let expired = 0;
-      for (const ad of list) {
-        if (ad.placement) placements.add(ad.placement);
-        if (!ad.is_active) continue;
-        const start = new Date(ad.start_date).getTime();
-        const end = new Date(ad.expiration_date).getTime();
-        if (!Number.isNaN(end) && end < now) expired += 1;
-        else if ((Number.isNaN(start) || start <= now) && (Number.isNaN(end) || end >= now)) active += 1;
-      }
-      return {
-        total_ads: list.length,
-        active_ads: active,
-        expired_ads: expired,
-        ads_by_placement: Array.from(placements).map((placement) => ({ placement })),
-      };
-    } catch {
-      return null;
-    }
-  },
-
-  // Additional utility methods
-  deleteMedia: async (adId: number, mediaId: number) => {
-    try { return await fetchApi<any>(`/ads/${adId}/media/${mediaId}`, { method: "DELETE" }); } catch { return null; }
-  },
-
-  // Get active ads for public display
-  getActive: async () => { try { return await fetchApi<Ad[]>("/ads/active"); } catch { return []; } },
-
+  delete: (id: number) => fetchApi<void>(`/ads/${id}`, { method: "DELETE" }),
+  toggleActive: (id: number) => fetchApi<Ad>(`/ads/${id}/toggle-active`, { method: "POST" }),
+  getStatistics: () => fetchApi<AdStatistics>("/ads/statistics"),
+  deleteMedia: (adId: number, mediaId: number) =>
+    fetchApi<any>(`/ads/${adId}/media/${mediaId}`, { method: "DELETE" }),
   // Get ads by placement
-  getByPlacement: async (placement: string) => { try { return await fetchApi<Ad[]>(`/ads/placement/${placement}`); } catch { return []; } },
+  getByPlacement: async (placement: string) => { try { return await fetchApi<Ad[]>(`/ads/active/${placement}`); } catch { return []; } },
 };
 
 
