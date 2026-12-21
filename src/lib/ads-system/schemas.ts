@@ -453,3 +453,26 @@ export function presetCategoryRules(
   }
   return next;
 }
+
+// ---------- Placement edit ----------
+export interface PlacementEditValues {
+  placement_name: string;
+  description: string;
+  priority: string;
+  maximum_creatives: string;
+  frequency_cap_daily: string;
+  cooldown_seconds: string;
+}
+
+const wholeOrEmpty = (v: string) => v.trim() === "" || /^\d+$/.test(v.trim());
+
+export function validatePlacementEdit(v: PlacementEditValues): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!v.placement_name.trim()) e.placement_name = "Name is required.";
+  if (!/^\d+$/.test(v.priority.trim()) || Number(v.priority) > 100) e.priority = "Priority is a whole number from 0 to 100.";
+  if (!wholeOrEmpty(v.maximum_creatives)) e.maximum_creatives = "Use a whole number.";
+  if (!wholeOrEmpty(v.frequency_cap_daily)) e.frequency_cap_daily = "Use a whole number.";
+  if (!wholeOrEmpty(v.cooldown_seconds)) e.cooldown_seconds = "Use a whole number of seconds.";
+  return e;
+}
+
