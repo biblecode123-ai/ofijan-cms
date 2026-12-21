@@ -122,4 +122,78 @@ describe("curriculum requests through the proxy", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(res.status).toBe(200);
   });
+
+  describe("department import errors are never hidden by the in-memory store", () => {
+    const deptImport = () =>
+      new NextRequest("http://localhost:3000/api/v1/curriculum/import/department/6?strategy=create_only", {
+        method: "POST",
+        headers: { authorization: "Bearer 12|abcdefghijklmnop", "content-type": "application/json" },
+        body: JSON.stringify({ type: "ofijan_curriculum", schema_version: "1.0", curriculum: [] }),
+      });
+    const call = () => POST(deptImport(), params(["v1", "curriculum", "import", "department", "6"]));
+
+    it("passes a Laravel 500 back with its message", async () => {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(500, { success: false, message: "The import failed and nothing was saved: Array to string conversion" })
+      );
+      const res = await call();
+      const body = await res.json();
+
+      expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/api/curriculum/import/department/6?strategy=create_only`);
+      expect(res.status).toBe(500);
+      expect(body.success).toBe(false);
+      expect(body.message).toContain("Array to string conversion");
+    });
+
+    it("passes a Laravel 404 back instead of importing into memory", async () => {
+      fetchMock.mockResolvedValueOnce(jsonResponse(404, { success: false, message: "Department not found." }));
+      const res = await call();
+
+      expect(res.status).toBe(404);
+      expect((await res.json()).message).toBe("Department not found.");
+    });
+
+    it("turns an HTML error page into a clear JSON error", async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        statusText: "Internal Server Error",
+        headers: new Headers({ "content-type": "text/html" }),
+        text: async () => "<html><body>Fatal error: Maximum execution time exceeded</body></html>",
+      });
+      const res = await call();
+      const body = await res.json();
+
+      expect(res.status).toBe(500);
+      expect(body.success).toBe(false);
+      expect(body.message).toContain("error page");
+    });
+
+    it("says the server is slow instead of faking success on a timeout", async () => {
+      fetchMock.mockRejectedValueOnce(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
+      const res = await call();
+      const body = await res.json();
+
+      expect(res.status).toBe(504);
+      expect(body.success).toBe(false);
+      expect(body.message).toContain("took too long");
+    });
+
+    it("says the server can't be reached on a network error", async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+      const res = await call();
+
+      expect(res.status).toBe(502);
+      expect((await res.json()).success).toBe(false);
+    });
+
+    it("passes a successful import result through unchanged", async () => {
+      const result = { success: true, strategy: "create", created: { courses: 0, chapters: 132, topics: 596, subtopics: 1742 } };
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, result));
+      const res = await call();
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(result);
+    });
+  });
 });

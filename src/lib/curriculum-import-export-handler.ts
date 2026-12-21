@@ -383,6 +383,14 @@ export async function forwardCurriculumToBackend(
     body: bodyText,
   });
 
+  // Writes (imports, validation, create/update/delete) must never be answered
+  // by the in-memory store. Before this, a Laravel error or a slow answer on a
+  // department import was hidden: the store "imported" the file in memory,
+  // the CMS showed success, and nothing reached the database. Writes now get
+  // Laravel's own answer, or a clear error when Laravel can't be reached.
+  const isWrite = method !== "GET" && method !== "HEAD";
+  const isImport = normalizedPath.includes("/import");
+
   let res: Response;
   try {
     res = await fetch(url, {
@@ -391,25 +399,61 @@ export async function forwardCurriculumToBackend(
       body: bodyText || undefined,
       cache: "no-store",
       // Department imports can be large; give them time.
-      signal: AbortSignal.timeout(method === "GET" ? 30_000 : 120_000),
+      signal: AbortSignal.timeout(isWrite ? (isImport ? 290_000 : 120_000) : 30_000),
     });
   } catch (e: any) {
-    // Backend unreachable — fall back to local curriculum store
+    if (isWrite) {
+      const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+      const message = timedOut
+        ? isImport
+          ? "The curriculum server took too long to answer. The import may still finish there: reload this page in a minute and check the department before importing again."
+          : "The curriculum server took too long to answer. Reload the page to check whether the change was saved."
+        : "The curriculum server could not be reached, so nothing was saved. Try again in a moment.";
+      return curriculumWriteError(timedOut ? 504 : 502, message);
+    }
+    // Reads only: backend unreachable — fall back to local curriculum store
     return handleLocalCurriculumFallback(clonedRequest, normalizedPath);
   }
 
-  if (res.status === 404 || res.status >= 500) {
-    // Backend doesn't have this curriculum endpoint yet or threw server error — fall back to local curriculum store
+  if (!isWrite && (res.status === 404 || res.status >= 500)) {
+    // Reads only: backend doesn't have this endpoint yet or threw a server error — fall back to local curriculum store
     return handleLocalCurriculumFallback(clonedRequest, normalizedPath);
   }
 
   if (res.status === 204) return new NextResponse(null, { status: 204 });
 
   const text = await res.text();
-  if (!text) return new NextResponse(null, { status: res.status });
+  if (!text) {
+    if (isWrite && !res.ok) {
+      return curriculumWriteError(res.status, `The curriculum server answered with an error (HTTP ${res.status}) and no details.`);
+    }
+    return new NextResponse(null, { status: res.status });
+  }
   try {
     return NextResponse.json(JSON.parse(text), { status: res.status });
   } catch {
+    if (isWrite) {
+      // An HTML error page (PHP fatal error, time limit, firewall) instead of JSON.
+      return curriculumWriteError(
+        res.ok ? 502 : res.status,
+        `The curriculum server answered with an error page (HTTP ${res.status}) instead of a result. Check the backend log for details.`
+      );
+    }
     return handleLocalCurriculumFallback(clonedRequest, normalizedPath);
   }
+}
+
+function curriculumWriteError(status: number, message: string): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      valid: false,
+      message,
+      totals: { courses: 0, chapters: 0, topics: 0, subtopics: 0 },
+      errors: [{ path: "$", message }],
+      warnings: [],
+      duplicates: [],
+    },
+    { status }
+  );
 }
