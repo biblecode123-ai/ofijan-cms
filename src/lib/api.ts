@@ -3844,8 +3844,6 @@ export const adApi = {
   getStatistics: () => fetchApi<AdStatistics>("/ads/statistics"),
   deleteMedia: (adId: number, mediaId: number) =>
     fetchApi<any>(`/ads/${adId}/media/${mediaId}`, { method: "DELETE" }),
-  // Get active ads for public display
-  getActive: async () => { try { return await fetchApi<Ad[]>("/ads/active"); } catch { return []; } },
   // Get ads by placement
   getByPlacement: async (placement: string) => { try { return await fetchApi<Ad[]>(`/ads/active/${placement}`); } catch { return []; } },
 };
