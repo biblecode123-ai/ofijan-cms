@@ -5,7 +5,7 @@ class AdminTokenStore {
 
   public setToken(token: string) {
     if (!token) return;
-    const cleanToken = token.replace(/^Bearer\\s+/i, "").trim();
+    const cleanToken = token.replace(/^Bearer\s+/i, "").trim();
     if (cleanToken.length < 10) return;
     this.inMemoryToken = cleanToken;
   }
