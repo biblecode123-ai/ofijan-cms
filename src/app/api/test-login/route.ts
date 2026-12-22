@@ -1,36 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
 
+function testLoginEnabled(): boolean {
+  return process.env.NODE_ENV === "development" && process.env.ENABLE_TEST_LOGIN === "true";
+}
+
 export async function POST(request: NextRequest) {
+  // This mock endpoint must never be exposed by production or preview builds.
+  if (!testLoginEnabled()) {
+    return NextResponse.json({ success: false, message: "Not found" }, { status: 404 });
+  }
+
   try {
     const body = await request.json();
-    console.log('[Test Login] Received:', body);
-    
-    // Simple test response
+    const email = typeof body?.email === "string" ? body.email : "local-test@example.invalid";
+
     return NextResponse.json({
       success: true,
-      message: "Test login successful",
+      message: "Local test login successful",
       data: {
         user: {
-          id: 'test-1',
-          name: 'Test User',
-          email: body.email,
-          role: 'admin',
+          id: "local-test-user",
+          name: "Local Test User",
+          email,
+          role: "admin",
           is_active: true,
           must_change_password: false,
-          email_verified_at: '2024-01-01T00:00:00Z'
+          email_verified_at: null,
         },
-        token: 'test-token-12345'
-      }
+        token: "local-development-only-token",
+      },
     });
-  } catch (error: any) {
-    console.error('[Test Login] Error:', error);
+  } catch {
     return NextResponse.json(
-      { error: "Test login failed", message: error.message },
-      { status: 500 }
+      { error: "Test login failed", message: "Invalid JSON request body" },
+      { status: 400 },
     );
   }
 }
 
 export async function GET() {
-  return NextResponse.json({ message: "Test login endpoint working" });
+  if (!testLoginEnabled()) {
+    return NextResponse.json({ success: false, message: "Not found" }, { status: 404 });
+  }
+
+  return NextResponse.json({ message: "Local test login endpoint working" });
 }
