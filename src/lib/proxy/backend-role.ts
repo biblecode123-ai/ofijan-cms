@@ -21,7 +21,7 @@ export async function resolveBackendRole(
 
   try {
     const response = await fetcher(
-      `${backendBaseUrl.replace(/\\/+$/, "")}/api/v1/user`,
+      `${backendBaseUrl.replace(/\/+$/, "")}/api/v1/user`,
       {
         method: "GET",
         headers: {
