@@ -7,20 +7,6 @@ const LARAVEL_API_URL = (
   "https://ofijan.barakaagroplc.com"
 ).replace(/\/api\/?$/, "");
 
-// Mock data for points settings
-const mockSettings = {
-  referral_points_per_signup: 100,
-  referral_points_per_premium_conversion: 500,
-  learning_points_per_minute: 1,
-  session_points_cap: 100,
-  daily_points_cap: 500,
-  social_media_share_points: 25,
-  social_media_follow_points: 10,
-  max_referrals_per_user: 50,
-  points_expiry_days: 365,
-  premium_unlock_threshold: 10000
-};
-
 async function proxyToBackend(
   endpoint: string,
   method: string,
@@ -45,50 +31,50 @@ async function proxyToBackend(
   return { status: res.status, data };
 }
 
+function forwardResult(status: number, data: any) {
+  if (status >= 200 && status < 300) {
+    return NextResponse.json(
+      { success: true, data: data.data ?? data },
+      { status }
+    );
+  }
+  return NextResponse.json(
+    {
+      success: false,
+      message:
+        data?.message ||
+        data?.error ||
+        `Backend request failed (${status})`,
+    },
+    { status }
+  );
+}
+
 export async function GET(request: NextRequest) {
   try {
     const auth = request.headers.get("authorization");
-    const { status, data } = await proxyToBackend(
-      "/referrals/settings",
-      "GET",
-      auth
-    );
-    
-    if (status >= 200 && status < 300) {
-      return NextResponse.json(
-        { success: true, data: data.data ?? data },
-        { status }
-      );
-    }
+    const { status, data } = await proxyToBackend("/referrals/settings", "GET", auth);
+    return forwardResult(status, data);
   } catch (error: any) {
-    console.log("Backend unreachable, using mock data");
+    console.error("[referrals/settings] Backend unreachable:", error?.message);
+    return NextResponse.json(
+      { success: false, message: "Could not reach the settings service." },
+      { status: 502 }
+    );
   }
-
-  return NextResponse.json({ success: true, data: mockSettings }, { status: 200 });
 }
 
 export async function PUT(request: NextRequest) {
   try {
     const auth = request.headers.get("authorization");
     const body = await request.text();
-    const { status, data } = await proxyToBackend(
-      "/referrals/settings",
-      "PUT",
-      auth,
-      body
-    );
-    
-    if (status >= 200 && status < 300) {
-      return NextResponse.json(
-        { success: true, data: data.data ?? data },
-        { status }
-      );
-    }
+    const { status, data } = await proxyToBackend("/referrals/settings", "PUT", auth, body);
+    return forwardResult(status, data);
   } catch (error: any) {
-    console.log("Backend unreachable, updating mock data");
+    console.error("[referrals/settings] Backend unreachable:", error?.message);
+    return NextResponse.json(
+      { success: false, message: "Could not reach the settings service." },
+      { status: 502 }
+    );
   }
-
-  const bodyData = await request.json();
-  const updatedSettings = { ...mockSettings, ...bodyData };
-  return NextResponse.json({ success: true, data: updatedSettings }, { status: 200 });
 }
