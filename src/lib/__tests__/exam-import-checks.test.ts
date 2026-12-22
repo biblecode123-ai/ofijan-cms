@@ -109,6 +109,10 @@ describe("exam import checks", () => {
       "Computer Science Exit Examination",
       { name: "Exit Exam", slug: "exit-exam" },
     )).toEqual([]);
+    expect(findExamCategoryMismatchWarnings(
+      "Gatekeeper Practice Exam",
+      { name: "Exit Exam", slug: "exit-exam" },
+    )).toEqual([]);
   });
 
   it("lists exams and questions that are not in the department", () => {
