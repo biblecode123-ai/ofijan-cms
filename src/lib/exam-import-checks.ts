@@ -20,6 +20,43 @@ export function recordId(record: any): number | null {
   return toPositiveId(record.id ?? record.database_id);
 }
 
+export interface ExamCategoryReference {
+  name?: string | null;
+  category_name?: string | null;
+  slug?: string | null;
+}
+
+export interface ExamDepartmentReference {
+  name?: string | null;
+}
+
+/**
+ * Detect a known high-risk taxonomy mismatch before JSON import. NGAT/GAT
+ * material must not silently be imported into the Exit Exam category.
+ * This is a warning/validation rule only; it never rewrites category IDs.
+ */
+export function findExamCategoryMismatchWarnings(
+  examTitle: string,
+  category: ExamCategoryReference | null | undefined,
+  department?: ExamDepartmentReference | null,
+): string[] {
+  const categoryText = [
+    category?.name,
+    category?.category_name,
+    category?.slug,
+  ].filter(Boolean).join(" ").toLowerCase();
+  const isExitExamCategory = categoryText.includes("exit");
+  if (!isExitExamCategory) return [];
+
+  const contentText = `${examTitle || ""} ${department?.name || ""}`.toLowerCase();
+  const looksLikeGat = /\\bngat\\b|\\bgat\\b|graduate\\s+admission\\s+test/i.test(contentText);
+  if (!looksLikeGat) return [];
+
+  return [
+    "This exam appears to be NGAT/GAT content, but the selected category is Exit Exam. Select the GAT category before importing so students see it in the correct preparation area.",
+  ];
+}
+
 function listOf(value: any): any[] {
   return Array.isArray(value) ? value : [];
 }
