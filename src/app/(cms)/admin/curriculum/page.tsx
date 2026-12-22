@@ -350,6 +350,48 @@ export default function CurriculumPage() {
     }
   };
 
+  const [exportingCourseId, setExportingCourseId] = useState<number | null>(null);
+
+  const handleExportCourse = async (course: any) => {
+    if (!course?.id || exportingCourseId === course.id) return;
+    try {
+      setExportingCourseId(course.id);
+      const data = await curriculumApi.exportCourse(course.id);
+
+      if (!data || typeof data !== "object") {
+        throw new Error("Invalid response format received from export endpoint.");
+      }
+
+      if (data.success === false || data.error) {
+        throw new Error(data.message || data.error || "Course export failed.");
+      }
+
+      if (data.type !== "ofijan_curriculum") {
+        throw new Error("Unexpected export document type.");
+      }
+
+      const cleanName = (course.name || "course")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const filename = `ofijan-curriculum-${cleanName}-${course.id}-${dateStr}.json`;
+
+      exportData(data, filename);
+
+      const chapters = data.totals?.chapters || 0;
+      if (chapters === 0) {
+        toast.info(`Course "${course.name}" has no chapters (exported empty file)`);
+      } else {
+        toast.success(`Course "${course.name}" exported (${chapters} chapters)`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Export failed");
+    } finally {
+      setExportingCourseId(null);
+    }
+  };
+
   const [importDept, setImportDept] = useState<any | null>(null);
   const [importCourse, setImportCourse] = useState<any | null>(null);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
@@ -1095,6 +1137,21 @@ export default function CurriculumPage() {
                 >
                   <Upload className="mr-1 h-3.5 w-3.5" />
                   Import
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  title={`Export full JSON for ${item.name}`}
+                  disabled={exportingCourseId === item.id}
+                  className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-white px-2 text-xs font-medium text-[#4B4A56] hover:border-[#594fb6] hover:bg-[#F4F2FC] hover:text-[#594fb6]"
+                  onClick={() => handleExportCourse(item)}
+                >
+                  {exportingCourseId === item.id ? (
+                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                  )}
+                  {exportingCourseId === item.id ? "Exporting..." : "Export"}
                 </Button>
                 <Button
                   variant="outline"
