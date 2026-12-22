@@ -1544,8 +1544,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         user?.role_slug ??
         (typeof user?.role === "string" ? user.role : user?.role?.slug);
       userRole = typeof roleValue === "string" ? roleValue.toLowerCase() : null;
-      // Only verified JWT admins are persisted here. Sanctum admins are
-      // resolved and stored by the local Telegram admin gate above.
+      // Never persist unverified request tokens. Backend-proxied requests
+      // are authenticated by Laravel on every request.
     }
 
     // Only check permissions if we have user info (JWT_SECRET is set)
