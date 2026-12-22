@@ -49,7 +49,7 @@ export function findExamCategoryMismatchWarnings(
   if (!isExitExamCategory) return [];
 
   const contentText = `${examTitle || ""} ${department?.name || ""}`.toLowerCase();
-  const looksLikeGat = /\\bngat\\b|\\bgat\\b|graduate\\s+admission\\s+test/i.test(contentText);
+  const looksLikeGat = /\bngat\b|\bgat\b|graduate\s+admission\s+test/i.test(contentText);
   if (!looksLikeGat) return [];
 
   return [
