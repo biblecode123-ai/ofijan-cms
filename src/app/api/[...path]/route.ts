@@ -35,6 +35,7 @@ import {
 } from "@/lib/question-quality";
 import { handleQuestionReviewRequest } from "@/lib/question-review-store";
 import { handleQuestionMappingRequest } from "@/lib/question-mapping-handler";
+import { resolveBackendRole } from "@/lib/proxy/backend-role";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
 // The resolver ignores localhost URLs when running on Vercel to prevent 502 errors.
@@ -628,6 +629,75 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Frontend sends /api/v1/* but many route checks (PUBLIC_ROUTES, EMPTY_DATA_ROUTES,
   // hasPermission) use non-prefixed keys for historical reasons.
   const normalizedPath = normalizeProxyPath(fullPath);
+
+  // These Telegram handlers execute inside the CMS process rather than being
+  // forwarded to Laravel. Authenticate and authorize them here before any
+  // local handler can read bot credentials, send messages, or mutate stores.
+  const isLocalTelegramAdminPath =
+    normalizedPath === "/admin/telegram" || normalizedPath.startsWith("/admin/telegram/");
+  if (isLocalTelegramAdminPath) {
+    const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
+    const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token");
+    const suppliedToken = authHeader || customToken;
+
+    if (!suppliedToken) {
+      return NextResponse.json(
+        { error: "Authentication required", message: "An authenticated admin session is required." },
+        { status: 401 },
+      );
+    }
+
+    const validation = validateToken(suppliedToken);
+    if (!validation.valid) {
+      return NextResponse.json(
+        { error: "Authentication required", message: "The supplied token is invalid." },
+        { status: 401 },
+      );
+    }
+
+    const jwtRoleValue =
+      validation.user?.role_slug ??
+      (typeof validation.user?.role === "string"
+        ? validation.user.role
+        : validation.user?.role?.slug);
+    let role = typeof jwtRoleValue === "string" ? jwtRoleValue.trim().toLowerCase() : "";
+
+    if (!role) {
+      const backendRole = await resolveBackendRole(suppliedToken, LARAVEL_API_URL);
+      if (backendRole.status === "unauthenticated") {
+        return NextResponse.json(
+          { error: "Authentication required", message: "The supplied token is not valid for the backend." },
+          { status: 401 },
+        );
+      }
+      if (backendRole.status === "unavailable") {
+        return NextResponse.json(
+          { error: "Authorization service unavailable", message: "Admin authorization could not be verified. Try again." },
+          { status: 503 },
+        );
+      }
+      if (backendRole.status === "forbidden") {
+        return NextResponse.json(
+          { error: "Access denied", message: "Administrator access is required." },
+          { status: 403 },
+        );
+      }
+      role = backendRole.role;
+    }
+
+    const normalizedRole =
+      ["superadmin", "super_admin", "administrator"].includes(role) ? "admin" : role;
+    if (normalizedRole !== "admin") {
+      return NextResponse.json(
+        { error: "Access denied", message: "Administrator access is required." },
+        { status: 403 },
+      );
+    }
+
+    // Only a verified administrator token may be persisted for scheduled
+    // server-side Telegram operations.
+    adminTokenStore.setToken(suppliedToken);
+  }
 
   // The LIVE feature was removed because the backend has no live routes.
   // (Standalone quizzes are real again: /admin/standalone-quizzes is proxied.)
@@ -1470,11 +1540,12 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     if (token) {
       const tokenValidation = validateToken(token);
       user = tokenValidation.user;
-      userRole = user?.role?.toLowerCase();
-      // Store token safely if needed for backend calls
-      if (token) {
-        adminTokenStore.setToken(token);
-      }
+      const roleValue =
+        user?.role_slug ??
+        (typeof user?.role === "string" ? user.role : user?.role?.slug);
+      userRole = typeof roleValue === "string" ? roleValue.toLowerCase() : null;
+      // Only verified JWT admins are persisted here. Sanctum admins are
+      // resolved and stored by the local Telegram admin gate above.
     }
 
     // Only check permissions if we have user info (JWT_SECRET is set)
