@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { buildCourseImportDocument, buildCourseImportTemplate } from "@/lib/curriculum-course-import";
+import { buildCourseImportDocument } from "@/lib/curriculum-course-import";
 import {
   Building2,
   BookOpen,
@@ -436,13 +436,31 @@ export default function CurriculumPage() {
     return id != null ? Number(id) : undefined;
   };
 
-  const handleDownloadCourseTemplate = (course: any) => {
-    const cleanName = (course?.name || "course")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    exportData(buildCourseImportTemplate(course), `ofijan-course-chapters-template-${cleanName}-${course?.id || "course"}.json`);
-    toast.success(`Downloaded chapters template for ${course?.name || "Course"}`);
+  const handleDownloadCourseTemplate = async (course: any) => {
+    try {
+      if (!course?.id) {
+        throw new Error("This course has no id, so it cannot be exported.");
+      }
+      const data: any = await curriculumApi.exportCourse(course.id);
+      if (!data || typeof data !== "object") {
+        throw new Error("Invalid response format received from export endpoint.");
+      }
+      if (data.success === false || data.error) {
+        throw new Error(data.message || data.error || "Course export failed.");
+      }
+      if (data.type !== "ofijan_curriculum") {
+        throw new Error("Unexpected export document type.");
+      }
+      const cleanName = (course?.name || "course")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      exportData(data, `ofijan-course-chapters-template-${cleanName}-${course?.id || "course"}.json`);
+      const chapters = Number(data.totals?.chapters ?? data.curriculum?.[0]?.chapters?.length ?? 0);
+      toast.success(`Downloaded chapters for ${course?.name || "Course"} (${chapters} chapters)`);
+    } catch (err: any) {
+      toast.error(err?.message || "Download failed");
+    }
   };
 
   const handleImportFileChange = async (file: File) => {
@@ -502,8 +520,31 @@ export default function CurriculumPage() {
           const skippedCounts = res.skipped ?? {};
           const sum = (counts: Record<string, number>) =>
             (counts.courses || 0) + (counts.chapters || 0) + (counts.topics || 0) + (counts.subtopics || 0);
+          const levelRows = [
+            { key: "courses", label: "Course" },
+            { key: "chapters", label: "Chapter" },
+            { key: "topics", label: "Topic" },
+            { key: "subtopics", label: "Sub-topic" },
+          ];
+          const countAt = (counts: Record<string, number>, key: string) => Number(counts?.[key] || 0);
           toast.success(
-            `Imported into ${targetName}: ${sum(createdCounts)} created, ${sum(updatedCounts)} updated, ${sum(skippedCounts)} existing kept`
+            `Imported into ${targetName}: ${sum(createdCounts)} created, ${sum(updatedCounts)} updated, ${sum(skippedCounts)} existing kept`,
+            {
+              duration: 12000,
+              description: (
+                <div className="mt-1 space-y-0.5 text-xs">
+                  {levelRows.map(({ key, label }) => (
+                    <div key={key} className="flex flex-wrap gap-x-2">
+                      <span className="font-semibold">{label}:</span>
+                      <span>
+                        created {countAt(createdCounts, key)} · updated {countAt(updatedCounts, key)} · skipped{" "}
+                        {countAt(skippedCounts, key)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ),
+            }
           );
           if (importCourse) {
             fetchItems(level, currentParentId, 1);
@@ -514,7 +555,10 @@ export default function CurriculumPage() {
           setImportFile(null);
           setImportDoc(null);
           setImportReport(null);
-          setImportCourse(null);
+          // Keep importCourse while the dialog plays its close animation.
+          // Clearing it here made the still-mounted dialog fall back to the
+          // Department title and text ("Import Curriculum — Department"), which
+          // looked like a Department import dialog opening by itself.
         }
       } else {
         throw new Error(res?.message || "Import failed");
@@ -844,9 +888,22 @@ export default function CurriculumPage() {
         case "course":
           await courseApi.delete(item.id);
           break;
-        case "chapter":
+        case "chapter": {
+          // The backend deletes only the chapter row, which leaves its topics
+          // and sub-topics active. Remove them first so nothing stays live.
+          const topicsRes: any = await topicApi.getByChapter(item.id);
+          const chapterTopics: any[] = Array.isArray(topicsRes) ? topicsRes : topicsRes?.data || [];
+          for (const topic of chapterTopics) {
+            const subsRes: any = await subtopicApi.getByTopic(topic.id);
+            const topicSubs: any[] = Array.isArray(subsRes) ? subsRes : subsRes?.data || [];
+            for (const sub of topicSubs) {
+              await subtopicApi.delete(sub.id);
+            }
+            await topicApi.delete(topic.id);
+          }
           await chapterApi.delete(item.id);
           break;
+        }
         case "topic":
           await topicApi.delete(item.id);
           break;
