@@ -43,6 +43,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { CurriculumMappingPanel, type CurriculumAudit } from "@/components/admin/curriculum-mapping-panel";
+import { findExamCategoryMismatchWarnings } from "@/lib/exam-import-checks";
 
 interface FormState {
   exam_title: string;
@@ -294,6 +295,11 @@ export default function CreateExamJsonPage() {
     return departments.find((d) => String(d.id) === String(form.department_id)) || null;
   }, [form.department_id, departments]);
 
+  const categoryMismatchWarnings = useMemo(
+    () => findExamCategoryMismatchWarnings(form.exam_title, selectedCategory, selectedDepartment),
+    [form.exam_title, selectedCategory, selectedDepartment],
+  );
+
   const selectedCourse = useMemo(() => {
     if (!form.course_id) return null;
     return (courses as any[]).find((c) => String(c.id) === String(form.course_id)) || null;
@@ -335,6 +341,10 @@ export default function CreateExamJsonPage() {
 
     if (form.course_id && !form.department_id) {
       newErrors.course_id = "Select the department whose curriculum this course belongs to.";
+    }
+
+    if (categoryMismatchWarnings.length > 0) {
+      newErrors.category_id = categoryMismatchWarnings[0];
     }
 
     setErrors(newErrors);
@@ -882,6 +892,12 @@ export default function CreateExamJsonPage() {
                     ) : (
                       <p className="text-xs text-muted-foreground">Select from existing exam categories in DB.</p>
                     )}
+                    {categoryMismatchWarnings.map((warning) => (
+                      <div key={warning} className="mt-2 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <p className="text-xs font-medium leading-5">{warning}</p>
+                      </div>
+                    ))}
                   </div>
 
                   {/* Department (Filtered by Category) */}

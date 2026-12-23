@@ -4,6 +4,7 @@ import {
   buildCurriculumIndex,
   diffQuestion,
   findOwnershipProblems,
+  findExamCategoryMismatchWarnings,
   placementProblems,
   recordId,
   type DepartmentSnapshot,
@@ -82,6 +83,36 @@ describe("exam import checks", () => {
     expect(placementProblems({ chapter_id: 1, topic_id: 3 }, index)).toEqual(["topic 3 does not belong to chapter 1"]);
     expect(placementProblems({ course_id: 2, chapter_id: 1 }, index)).toEqual(["chapter 1 does not belong to course 2"]);
     expect(placementProblems({ topic_id: 2, sub_topic_id: 1 }, index)).toEqual(["sub-topic 1 does not belong to topic 2"]);
+  });
+
+  it("warns when NGAT/GAT content is assigned to the Exit Exam category", () => {
+    const exitCategory = { name: "Exit Exam", slug: "exit-exam" };
+    expect(findExamCategoryMismatchWarnings(
+      "Ethiopian National Graduate Admission Test (NGAT) - 2015",
+      exitCategory,
+    )).toHaveLength(1);
+
+    expect(findExamCategoryMismatchWarnings(
+      "Graduate Admission Practice",
+      exitCategory,
+      { name: "_GAT Graduate Admission Test" },
+    )).toHaveLength(1);
+  });
+
+  it("does not warn when GAT content uses the GAT category or ordinary exit content uses Exit Exam", () => {
+    expect(findExamCategoryMismatchWarnings(
+      "GAT EXAM",
+      { name: "GAT", slug: "gat" },
+    )).toEqual([]);
+
+    expect(findExamCategoryMismatchWarnings(
+      "Computer Science Exit Examination",
+      { name: "Exit Exam", slug: "exit-exam" },
+    )).toEqual([]);
+    expect(findExamCategoryMismatchWarnings(
+      "Gatekeeper Practice Exam",
+      { name: "Exit Exam", slug: "exit-exam" },
+    )).toEqual([]);
   });
 
   it("lists exams and questions that are not in the department", () => {
