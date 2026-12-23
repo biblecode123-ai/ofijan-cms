@@ -904,9 +904,17 @@ export default function CurriculumPage() {
           await chapterApi.delete(item.id);
           break;
         }
-        case "topic":
+        case "topic": {
+          // The backend deletes only the topic row, so remove its sub-topics
+          // first, the same way the chapter delete does.
+          const subsRes: any = await subtopicApi.getByTopic(item.id);
+          const topicSubs: any[] = Array.isArray(subsRes) ? subsRes : subsRes?.data || [];
+          for (const sub of topicSubs) {
+            await subtopicApi.delete(sub.id);
+          }
           await topicApi.delete(item.id);
           break;
+        }
         case "subtopic":
           await subtopicApi.delete(item.id);
           break;
