@@ -660,15 +660,34 @@ export async function handleExamCreateNew(
               if (problems.length > 0) return;
               // Fill missing parents from the child (a topic knows its chapter and course).
               Object.assign(q, resolvePlacement(q, curriculum));
-              // One exam, one course: mapped questions must match; unmapped ones get the course.
-              if (plan.courseId) {
-                if (!q.course_id) {
-                  q.course_id = plan.courseId;
-                } else if (q.course_id !== plan.courseId) {
-                  errors.push(
-                    `${plan.label}, question ${qIndex + 1}: mapped to course ${q.course_id}, but the exam is assigned to course ${plan.courseId}.`
-                  );
-                }
+            });
+
+            // An exam file often has no course on the exam itself (old exports).
+            // If every mapped question sits in one course, tie the exam to it.
+            if (!plan.courseId) {
+              const mappedCourses = new Set(
+                plan.questions.map((q) => q.course_id).filter((c): c is number => Boolean(c))
+              );
+              if (mappedCourses.size === 1) {
+                plan.courseId = Array.from(mappedCourses)[0];
+                plan.examPayload.course_id = plan.courseId;
+                plan.atomicConfig.course_id = plan.courseId;
+              } else if (mappedCourses.size > 1) {
+                warnings.push(
+                  `${plan.label}: its questions are mapped to ${mappedCourses.size} different courses, so the exam is not tied to one course.`
+                );
+              }
+            }
+
+            // One exam, one course: mapped questions must match; unmapped ones get the course.
+            plan.questions.forEach((q, qIndex) => {
+              if (!plan.courseId) return;
+              if (!q.course_id) {
+                q.course_id = plan.courseId;
+              } else if (q.course_id !== plan.courseId) {
+                errors.push(
+                  `${plan.label}, question ${qIndex + 1}: mapped to course ${q.course_id}, but the exam is assigned to course ${plan.courseId}.`
+                );
               }
             });
           }
@@ -1387,6 +1406,81 @@ export async function handleExamValidateJson(
       });
     });
 
+    // The backend curriculum audit reads one exam only. For a multi-exam file,
+    // check every exam here, before anything is created.
+    let multiCurriculumChecked = false;
+    if (multiExam && backendUrl) {
+      const authHeader = resolveAuthHeader(request, rawAuthHeader ?? null);
+      const baseApi = backendUrl.replace(/\/api\/?$/, "");
+      const headers: HeadersInit = {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        ...(authHeader ? { Authorization: authHeader } : {}),
+      };
+      const indexes = new Map<number, Awaited<ReturnType<typeof loadCurriculumIndex>>>();
+
+      for (let examIndex = 0; examIndex < examsToValidate.length; examIndex++) {
+        const exam = examsToValidate[examIndex];
+        const summary = examSummaries[examIndex];
+        const label = `Exam #${examIndex + 1}${summary?.title ? ` (${summary.title})` : ""}`;
+        const questions = normalizeQuestions(examQuestionRecords(exam));
+        const deptId = Number(exam?.department_id) > 0 ? Number(exam.department_id) : null;
+        const examCourse = Number(exam?.course_id) > 0 ? Number(exam.course_id) : null;
+        const addError = (msg: string) => {
+          errors.push(`${label}: ${msg}`);
+          summary?.errors.push(`${label}: ${msg}`);
+          if (summary) summary.valid = false;
+        };
+
+        if (!deptId) {
+          if (examCourse || questions.some((q) => hasPlacement(q))) {
+            const msg = "has curriculum ids but no department_id, so its places cannot be checked.";
+            errors.push(`${label}: ${msg}`);
+            summary?.errors.push(`${label}: ${msg}`);
+            if (summary) summary.valid = false;
+          }
+          continue;
+        }
+
+        multiCurriculumChecked = true;
+        if (!indexes.has(deptId)) {
+          indexes.set(deptId, await loadCurriculumIndex(baseApi, headers, deptId));
+        }
+        const curriculum = indexes.get(deptId);
+        if (!curriculum) {
+          addError(`could not load the curriculum of department ${deptId}, so its places were not checked.`);
+          continue;
+        }
+
+        if (examCourse && !curriculum.courses.has(examCourse)) {
+          addError(`course ${examCourse} is not in this department's curriculum.`);
+        }
+
+        questions.forEach((q, qIndex) => {
+          const problems = placementProblems(q, curriculum);
+          for (const problem of problems) {
+            addError(`question ${qIndex + 1}: ${problem}.`);
+          }
+          if (problems.length === 0) Object.assign(q, resolvePlacement(q, curriculum));
+        });
+
+        // With no exam course, use the one course every mapped question shares.
+        let courseId = examCourse;
+        if (!courseId) {
+          const mappedCourses = new Set(questions.map((q) => q.course_id).filter((c): c is number => Boolean(c)));
+          if (mappedCourses.size === 1) courseId = Array.from(mappedCourses)[0];
+        }
+        if (summary) summary.course_id = courseId;
+        if (courseId) {
+          questions.forEach((q, qIndex) => {
+            if (q.course_id && q.course_id !== courseId) {
+              addError(`question ${qIndex + 1}: mapped to course ${q.course_id}, but the exam is assigned to course ${courseId}.`);
+            }
+          });
+        }
+      }
+    }
+
     const questionsPreview = firstExamQuestions.slice(0, 5).map((q, idx) => ({
       index: idx + 1,
       question_text: q.question_text,
@@ -1444,6 +1538,7 @@ export async function handleExamValidateJson(
       },
       questions_preview: questionsPreview,
       total_exams: examsToValidate.length,
+      curriculum_checked: multiCurriculumChecked || Boolean(curriculumAudit),
       total_questions: totalQuestions,
       total_marks: totalMarks,
       exams: examSummaries,
@@ -1731,8 +1826,9 @@ export async function handleDepartmentExamApply(
 
     // Curriculum places must belong to this department before anything is written.
     const needsCurriculum = examsList.some((e) => normalizeQuestions(examQuestionRecords(e)).some((q) => hasPlacement(q)));
+    let curriculum: Awaited<ReturnType<typeof loadCurriculumIndex>> = null;
     if (needsCurriculum) {
-      const curriculum = await loadCurriculumIndex(baseApi, headers, targetDeptId);
+      curriculum = await loadCurriculumIndex(baseApi, headers, targetDeptId);
       if (!curriculum) {
         return NextResponse.json(
           { ok: false, error: `Couldn't load the curriculum of department ${targetDeptId} to check the questions' places, so nothing was changed.` },
@@ -1740,9 +1836,10 @@ export async function handleDepartmentExamApply(
         );
       }
       const problems: string[] = [];
+      const curriculumIndex = curriculum;
       examsList.forEach((exam, examIndex) => {
         normalizeQuestions(examQuestionRecords(exam)).forEach((q, qIndex) => {
-          for (const problem of placementProblems(q, curriculum)) {
+          for (const problem of placementProblems(q, curriculumIndex)) {
             problems.push(`Exam ${examIndex + 1}, question ${qIndex + 1}: ${problem}.`);
           }
         });
@@ -1808,6 +1905,8 @@ export async function handleDepartmentExamApply(
 
       for (let qIndex = 0; qIndex < questions.length; qIndex++) {
         const q = questions[qIndex];
+        // Fill the parents a file leaves out, so all four curriculum ids are saved.
+        if (curriculum) Object.assign(q, resolvePlacement(q, curriculum));
         const stored = q.id ? snapshot.questions.get(q.id) : undefined;
         if (!stored) {
           skippedQuestions++;
