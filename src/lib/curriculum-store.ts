@@ -315,13 +315,45 @@ export function normalizeCurriculumEntries(payload: any): any[] {
     return payload.curriculum.map((item: any) => normalizeEntry(item));
   }
   if (Array.isArray(payload.courses)) {
-    return payload.courses.map((item: any) => normalizeEntry(item));
+    const deptId = payload.department_id || payload.department?.id || 1;
+    return payload.courses.map((course: any) => ({
+      course: { ...course, department_id: deptId },
+      chapters: course.chapters || []
+    }));
   }
-  if (Array.isArray(payload.course_list)) {
-    return payload.course_list.map((item: any) => normalizeEntry(item));
+  if (Array.isArray(payload.chapters)) {
+    const courseId = Number(payload.course_id || payload.course?.id || 1);
+    const courseObj = payload.course || { id: courseId, name: `Course #${courseId}` };
+    return [{
+      course: courseObj,
+      chapters: payload.chapters
+    }];
   }
-  if (Array.isArray(payload.data)) {
-    return payload.data.map((item: any) => normalizeEntry(item));
+  if (Array.isArray(payload.topics)) {
+    const chapterId = Number(payload.chapter_id || payload.chapter?.id || 1);
+    const chapterObj = payload.chapter || { id: chapterId, name: `Chapter #${chapterId}` };
+    return [{
+      course: { id: 1, name: "Target Course" },
+      chapters: [{
+        ...chapterObj,
+        topics: payload.topics
+      }]
+    }];
+  }
+  if (Array.isArray(payload.subtopics)) {
+    const topicId = Number(payload.topic_id || payload.topic?.id || 1);
+    const topicObj = payload.topic || { id: topicId, topic_name: `Topic #${topicId}` };
+    return [{
+      course: { id: 1, name: "Target Course" },
+      chapters: [{
+        id: 1,
+        name: "Target Chapter",
+        topics: [{
+          ...topicObj,
+          subtopics: payload.subtopics
+        }]
+      }]
+    }];
   }
   if (payload.course || payload.name || payload.code || payload.title) {
     return [normalizeEntry(payload)];
@@ -370,10 +402,15 @@ const curriculumStoreCore = {
   },
 
   createCourse(data: any) {
+    const requestedId = data.id !== undefined ? Number(data.id) : undefined;
+    const id = requestedId !== undefined ? requestedId : ++nextCourseId;
+    if (requestedId !== undefined && requestedId >= nextCourseId) {
+      nextCourseId = requestedId + 1;
+    }
     const newCourse: CourseModel = {
-      id: ++nextCourseId,
+      id,
       department_id: Number(data.department_id || data.department_ids?.[0] || 1),
-      code: data.code || `CRS${nextCourseId}`,
+      code: data.code || `CRS${id}`,
       name: data.name || "Untitled Course",
       description: data.description || "",
       credit_hours: data.credit_hours !== undefined ? Number(data.credit_hours) : 3,
@@ -438,8 +475,13 @@ const curriculumStoreCore = {
   createChapter(data: any) {
     const rawName = data.name || "Untitled Chapter";
     const cleanedName = cleanCurriculumName(rawName);
+    const requestedId = data.id !== undefined ? Number(data.id) : undefined;
+    const id = requestedId !== undefined ? requestedId : ++nextChapterId;
+    if (requestedId !== undefined && requestedId >= nextChapterId) {
+      nextChapterId = requestedId + 1;
+    }
     const newChapter: ChapterModel = {
-      id: ++nextChapterId,
+      id,
       course_id: Number(data.course_id),
       name: cleanedName,
       order_index: data.order_index !== undefined ? Number(data.order_index) : 1,
@@ -494,8 +536,13 @@ const curriculumStoreCore = {
   createTopic(data: any) {
     const rawName = data.topic_name || data.name || "Untitled Topic";
     const cleanedName = cleanCurriculumName(rawName);
+    const requestedId = data.id !== undefined ? Number(data.id) : undefined;
+    const id = requestedId !== undefined ? requestedId : ++nextTopicId;
+    if (requestedId !== undefined && requestedId >= nextTopicId) {
+      nextTopicId = requestedId + 1;
+    }
     const newTopic: TopicModel = {
-      id: ++nextTopicId,
+      id,
       chapter_id: Number(data.chapter_id),
       topic_name: cleanedName,
       order_index: data.order_index !== undefined ? Number(data.order_index) : 1,
@@ -549,8 +596,13 @@ const curriculumStoreCore = {
   createSubtopic(data: any) {
     const rawTitle = data.title || data.name || "Untitled Subtopic";
     const cleanedTitle = cleanCurriculumName(rawTitle);
+    const requestedId = data.id !== undefined ? Number(data.id) : undefined;
+    const id = requestedId !== undefined ? requestedId : ++nextSubtopicId;
+    if (requestedId !== undefined && requestedId >= nextSubtopicId) {
+      nextSubtopicId = requestedId + 1;
+    }
     const newSub: SubtopicModel = {
-      id: ++nextSubtopicId,
+      id,
       topic_id: Number(data.topic_id),
       title: cleanedTitle,
       order_index: data.order_index !== undefined ? Number(data.order_index) : 1,
@@ -765,11 +817,14 @@ const curriculumStoreCore = {
 
         const cleanCourseName = cleanCurriculumName(cData.name);
         const courseKey = curriculumMatchKey(cData.name);
-        const existingCourse = courses.find(
-          (c) =>
-            Number(c.department_id) === deptId &&
-            (sameCurriculumCode(c.code, cData.code) || curriculumMatchKey(c.name) === courseKey)
-        );
+        const explicitCourseId = payload.course_id ? Number(payload.course_id) : (cData.id ? Number(cData.id) : undefined);
+        const existingCourse = explicitCourseId
+          ? courses.find(c => Number(c.id) === explicitCourseId)
+          : courses.find(
+              (c) =>
+                Number(c.department_id) === deptId &&
+                (sameCurriculumCode(c.code, cData.code) || curriculumMatchKey(c.name) === courseKey)
+            );
 
         let courseId: number;
 
@@ -798,9 +853,12 @@ const curriculumStoreCore = {
           if (!chData?.name) continue;
           const cleanChapName = cleanCurriculumName(chData.name);
           const chapterKey = curriculumMatchKey(chData.name);
-          const existingChap = chapters.find(
-            (ch) => Number(ch.course_id) === Number(courseId) && curriculumMatchKey(ch.name) === chapterKey
-          );
+          const explicitChapId = chData.id ? Number(chData.id) : (payload.chapter_id ? Number(payload.chapter_id) : undefined);
+          const existingChap = explicitChapId
+            ? chapters.find(ch => Number(ch.id) === explicitChapId)
+            : chapters.find(
+                (ch) => Number(ch.course_id) === Number(courseId) && curriculumMatchKey(ch.name) === chapterKey
+              );
 
           let chapId: number;
           if (existingChap) {
@@ -824,9 +882,12 @@ const curriculumStoreCore = {
             if (!tpRawName) continue;
             const cleanTpName = cleanCurriculumName(tpRawName);
             const topicKey = curriculumMatchKey(tpRawName);
-            const existingTop = topics.find(
-              (tp) => Number(tp.chapter_id) === Number(chapId) && curriculumMatchKey(tp.topic_name) === topicKey
-            );
+            const explicitTopId = tpData.id ? Number(tpData.id) : (payload.topic_id ? Number(payload.topic_id) : undefined);
+            const existingTop = explicitTopId
+              ? topics.find(tp => Number(tp.id) === explicitTopId)
+              : topics.find(
+                  (tp) => Number(tp.chapter_id) === Number(chapId) && curriculumMatchKey(tp.topic_name) === topicKey
+                );
 
             let topId: number;
             if (existingTop) {

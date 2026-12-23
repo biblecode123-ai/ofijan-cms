@@ -1,0 +1,27 @@
+{
+  "type": "ofijan_curriculum",
+  "schema_version": "1.0",
+  "scope": "course",
+  "course_id": 5502,
+  "course": {
+    "id": 5502,
+    "code": "MGMT-103",
+    "name": "International Marketing"
+  },
+  "chapters": [
+    {
+      "name": "Introduction to International Marketing",
+      "title": "Introduction to International Marketing",
+      "description": "Introduction to the fundamentals and global scope of international marketing.",
+      "order_index": 1,
+      "is_active": true
+    },
+    {
+      "name": "International Marketing Environment",
+      "title": "International Marketing Environment",
+      "description": "Understanding economic, cultural, and political environments in global markets.",
+      "order_index": 2,
+      "is_active": true
+    }
+  ]
+}

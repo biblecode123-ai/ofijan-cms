@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { promoterApi } from "@/lib/api";
+import { adminPromoterApi } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,7 +55,7 @@ export default function PromoterSettingsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data: any = await promoterApi.getSettings();
+      const data: any = await adminPromoterApi.getSettings();
       if (!data || typeof data !== "object" || Object.keys(data).length === 0) {
         throw new Error("The server returned no promoter settings.");
       }
@@ -108,7 +108,7 @@ export default function PromoterSettingsPage() {
     if (!settings) return;
     setSaving(true);
     try {
-      await promoterApi.updateSettings(settings);
+      await adminPromoterApi.updateSettings(settings);
       setSavedSettings(settings);
       toast.success("Promoter settings saved successfully");
     } catch (err) {

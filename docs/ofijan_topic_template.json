@@ -1,0 +1,24 @@
+{
+  "type": "ofijan_curriculum",
+  "schema_version": "1.0",
+  "scope": "chapter",
+  "chapter_id": 2046,
+  "chapter": {
+    "id": 2046,
+    "name": "Introduction to International Marketing"
+  },
+  "topics": [
+    {
+      "topic_name": "Meaning and Scope of International Marketing",
+      "name": "Meaning and Scope of International Marketing",
+      "description": "An overview of international marketing concepts and global reach.",
+      "order_index": 1
+    },
+    {
+      "topic_name": "Importance of International Marketing",
+      "name": "Importance of International Marketing",
+      "description": "The strategic importance of international marketing in global business expansion.",
+      "order_index": 2
+    }
+  ]
+}

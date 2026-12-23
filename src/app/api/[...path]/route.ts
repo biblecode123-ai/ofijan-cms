@@ -682,7 +682,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           { status: 403 },
         );
       }
-      role = backendRole.role;
+      role = backendRole.status === "ok" ? backendRole.role : "";
     }
 
     const normalizedRole =
