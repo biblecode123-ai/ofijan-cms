@@ -234,20 +234,9 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
       )}
 
       <div className="flex items-start gap-2">
-        <Textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              add();
-            }
-          }}
-          rows={2}
-          placeholder="Write an instruction, for example: Answer questions 1 to 5 using the passage."
-          aria-label="New instruction"
-          className="flex-1 bg-white"
-        />
+        <div className="min-w-0 flex-1">
+          <RichContentEditor value={draft} onChange={setDraft} minHeight={100} placeholder="Write an instruction. Use Image URL to add an illustration." />
+        </div>
         <Button type="button" onClick={add} disabled={!draft.trim() || busyId === "new"} className="bg-[#594fb6] hover:bg-[#4a41a0]">
           {busyId === "new" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
           <span className="ml-1">Add</span>
@@ -276,7 +265,7 @@ export function PendingInstructionList({ items, onChange }: { items: string[]; o
           {items.map((text, idx) => (
             <li key={`${idx}-${text.slice(0, 12)}`} className="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-white p-2.5">
               <span className="mt-0.5 w-5 flex-shrink-0 text-right text-xs font-semibold text-slate-400">{idx + 1}.</span>
-              <MathText as="div" className="flex-1 whitespace-pre-wrap text-sm text-slate-800">{text}</MathText>
+              <RichMathContent className="flex-1 text-sm text-slate-800">{text}</RichMathContent>
               <Button
                 type="button"
                 variant="ghost"
@@ -292,14 +281,9 @@ export function PendingInstructionList({ items, onChange }: { items: string[]; o
         </ol>
       )}
       <div className="flex items-start gap-2">
-        <Textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          rows={2}
-          placeholder="Write an instruction for this question"
-          aria-label="New instruction"
-          className="flex-1 bg-white"
-        />
+        <div className="min-w-0 flex-1">
+          <RichContentEditor value={draft} onChange={setDraft} minHeight={100} placeholder="Write an instruction for this question. Use Image URL to add an illustration." />
+        </div>
         <Button type="button" variant="outline" onClick={add} disabled={!draft.trim()}>
           <Plus className="mr-1 h-4 w-4" /> Add
         </Button>
