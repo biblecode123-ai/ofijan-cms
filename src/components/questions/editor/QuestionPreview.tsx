@@ -31,6 +31,8 @@ export function QuestionPreview({
 }) {
   const [showAnswers, setShowAnswers] = useState(true);
   const image = resolveQuestionImageUrl(draft.image);
+  const chart = chartDraftToSpec(draft.chart);
+  const table = tableDraftToSpec(draft.table);
   const matchingChoices = draft.matchingChoices.filter((c) => c.text.trim());
   const matchingItems = draft.matchingItems.filter((i) => i.text.trim());
   const stem =
@@ -78,6 +80,9 @@ export function QuestionPreview({
           <img key={index} src={url} alt={`Supporting image ${index + 1}`} className="max-h-56 w-auto rounded-lg border border-slate-200 object-contain" />
         ) : null;
       })}
+
+      {chart && <QuizChart chart={chart} />}
+      {table && <QuizTable table={table} />}
 
       <QuizChart chart={chartDraftToSpec(draft.chart)} className="rounded-lg border border-slate-200 bg-white p-3" />
       <QuizTable table={tableDraftToSpec(draft.table)} className="rounded-lg border border-slate-200 bg-white p-3" />

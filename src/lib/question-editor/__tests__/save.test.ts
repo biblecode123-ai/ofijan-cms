@@ -55,6 +55,7 @@ describe("saveQuestionDraft", () => {
   it("deletes a newly created passage when question creation fails", async () => {
     const a = apis({
       createQuestion: vi.fn(async () => { throw new Error("question save failed"); }),
+      deletePassage: vi.fn(async () => undefined),
     });
     const d = mcDraft();
     d.passageMode = "new";

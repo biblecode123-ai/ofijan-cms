@@ -98,18 +98,34 @@ describe("loading a saved question", () => {
     expect(d.passageId).toBe(12);
   });
 
-  it("loads multiple supporting images and the group association", () => {
+  it("preserves a saved question-group association", () => {
+    const d = draftFromQuestion({ question_type: "essay", group_id: 27 });
+    expect(d.groupId).toBe(27);
+    expect(buildQuestionPayloads(d, ctx())[0].group_id).toBe(27);
+  });
+
+  it("loads multiple supporting image paths from a saved question", () => {
     const d = draftFromQuestion({
       question_type: "essay",
-      group_id: 27,
       images: [
         { image_url: "questions/1/diagram.png", url: "https://cdn.example/diagram.png" },
         { image_url: "questions/1/map.jpg" },
       ],
     });
-    expect(d.groupId).toBe(27);
     expect(d.images).toEqual(["questions/1/diagram.png", "questions/1/map.jpg"]);
-    expect(buildQuestionPayloads(d, ctx())[0].group_id).toBe(27);
+  });
+
+  it("loads structured chart and table data from a saved standard question", () => {
+    const d = draftFromQuestion({
+      question_type: "essay",
+      visualization_data: {
+        chart: { type: "bar", title: "Rainfall", labels: ["Jan", "Feb"], series: [{ name: "mm", values: [12, 18] }] },
+        table: { caption: "Monthly rainfall", headers: ["Month", "mm"], rows: [["Jan", "12"], ["Feb", "18"]] },
+      },
+    });
+    expect(d.chart).toMatchObject({ type: "bar", title: "Rainfall", labels: ["Jan", "Feb"] });
+    expect(d.chart?.series[0].values).toEqual(["12", "18"]);
+    expect(d.table).toMatchObject({ caption: "Monthly rainfall", headers: ["Month", "mm"] });
   });
 });
 
@@ -275,6 +291,38 @@ describe("payloads", () => {
     const d = mc(["3", "4"], 0);
     d.bloomLevel = "apply";
     expect(buildQuestionPayloads(d, ctx())[0].bloom_level).toBe("apply");
+  });
+
+  it("sends new image gallery files and keeps saved image paths on edit", () => {
+    const d = mc(["3", "4"], 0);
+    d.images = ["questions/1/old.png", "data:image/png;base64,NEWIMAGE"];
+    const [payload] = buildQuestionPayloads(d, ctx({ isEdit: true }));
+    expect(payload.images_data).toEqual(["data:image/png;base64,NEWIMAGE"]);
+    expect(payload.images_keep).toEqual(["questions/1/old.png"]);
+    expect(payload.replace_images).toBe(true);
+  });
+
+  it("sends chart and table specs in the standard question visualization contract", () => {
+    const d = mc(["3", "4"], 0);
+    d.chart = {
+      type: "line",
+      title: "Growth",
+      x_label: "Year",
+      y_label: "Value",
+      labels: ["2025", "2026"],
+      series: [{ name: "Students", values: ["10", "15"] }],
+    };
+    d.table = {
+      caption: "Results",
+      headers: ["Year", "Students"],
+      rows: [["2025", "10"], ["2026", "15"]],
+    };
+    const [payload] = buildQuestionPayloads(d, ctx());
+    expect(payload.visualization_type).toBe("chart_table");
+    expect(payload.visualization_data).toMatchObject({
+      chart: { type: "line", labels: ["2025", "2026"], series: [{ name: "Students", values: [10, 15] }] },
+      table: { caption: "Results", headers: ["Year", "Students"], rows: [["2025", "10"], ["2026", "15"]] },
+    });
   });
 });
 
