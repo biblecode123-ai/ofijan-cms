@@ -11,11 +11,22 @@ export function RichMathContent({
   children: string | null | undefined;
   className?: string;
 }) {
-  const html = useMemo(() => DOMPurify.sanitize(renderMathInHtml(String(children ?? "")), {
+  const html = useMemo(() => {
+    const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || "https://2019api.ofijan.com").replace(/\\/api\\/?$/, "");
+    const converted = renderMathInHtml(String(children ?? "")).replace(
+      /(<img\\b[^>]*\\bsrc=["'])([^"']+)(["'])/gi,
+      (_match, prefix: string, src: string, suffix: string) => {
+        if (/^(?:https?:|data:|blob:|\\/\\/)/i.test(src)) return `${prefix}${src}${suffix}`;
+        const path = src.startsWith("/") ? src : src.startsWith("storage/") ? `/${src}` : `/storage/${src}`;
+        return `${prefix}${backendOrigin}${path}${suffix}`;
+      },
+    );
+    return DOMPurify.sanitize(converted, {
     USE_PROFILES: { html: true },
     ADD_TAGS: ["figure", "figcaption"],
     ADD_ATTR: ["colspan", "rowspan", "target", "rel", "width", "height"],
-  }), [children]);
+    });
+  }, [children]);
 
   return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 }
