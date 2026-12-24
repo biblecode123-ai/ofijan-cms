@@ -12,11 +12,11 @@ export function RichMathContent({
   className?: string;
 }) {
   const html = useMemo(() => {
-    const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || "https://2019api.ofijan.com").replace(/\\/api\\/?$/, "");
+    const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || "https://2019api.ofijan.com").replace(/\/api\/?$/, "");
     const converted = renderMathInHtml(String(children ?? "")).replace(
-      /(<img\\b[^>]*\\bsrc=["'])([^"']+)(["'])/gi,
+      /(<img\b[^>]*\bsrc=["'])([^"']+)(["'])/gi,
       (_match, prefix: string, src: string, suffix: string) => {
-        if (/^(?:https?:|data:|blob:|\\/\\/)/i.test(src)) return `${prefix}${src}${suffix}`;
+        if (/^(?:https?:|data:|blob:|\/\/)/i.test(src)) return `${prefix}${src}${suffix}`;
         const path = src.startsWith("/") ? src : src.startsWith("storage/") ? `/${src}` : `/storage/${src}`;
         return `${prefix}${backendOrigin}${path}${suffix}`;
       },
