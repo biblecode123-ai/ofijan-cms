@@ -266,6 +266,15 @@ describe("payloads", () => {
     expect(buildQuestionPayloads(d, ctx({ isEdit: true }))[0].question_image).toBe("data:image/jpeg;base64,AAA");
   });
 
+  it("sends new gallery images and keeps saved image paths on edit", () => {
+    const d = mc(["3", "4"], 0);
+    d.images = ["questions/1/old.png", "data:image/png;base64,NEWIMAGE"];
+    const [payload] = buildQuestionPayloads(d, ctx({ isEdit: true }));
+    expect(payload.images_data).toEqual(["data:image/png;base64,NEWIMAGE"]);
+    expect(payload.images_keep).toEqual(["questions/1/old.png"]);
+    expect(payload.replace_images).toBe(true);
+  });
+
   it("does not resend created_by when editing", () => {
     expect("created_by" in buildQuestionPayloads(mc(["3", "4"], 0), ctx({ isEdit: true }))[0]).toBe(false);
   });

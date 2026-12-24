@@ -59,6 +59,7 @@ import { InstructionList, PendingInstructionList, contextTypeFor } from "./edito
 import { QuestionPreview } from "./editor/QuestionPreview";
 import { ShuffleRulePanel } from "./editor/ShuffleRulePanel";
 import { ImageField } from "./editor/ImageField";
+import { ImageGalleryField } from "./editor/ImageGalleryField";
 import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
 import { TableEditor } from "@/components/standalone-quiz/TableEditor";
 import type { ChartDraft, TableDraft } from "@/lib/standalone-quiz-api";
@@ -191,6 +192,7 @@ export default function QuestionEditor({
   const [passagesLoading, setPassagesLoading] = useState(false);
   const [pendingInstructions, setPendingInstructions] = useState<string[]>([]);
   const [savedInstructions, setSavedInstructions] = useState<string[]>([]);
+  const [instructionRevision, setInstructionRevision] = useState(0);
   const [instructionTab, setInstructionTab] = useState<"question" | "passage" | "exam">("question");
   const [saving, setSaving] = useState<null | "return" | "another">(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -201,6 +203,40 @@ export default function QuestionEditor({
   const questionFieldRef = useRef<HTMLDivElement>(null);
 
   const patch = useCallback((next: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...next })), []);
+  const refreshSavedInstructions = useCallback(() => setInstructionRevision((revision) => revision + 1), []);
+
+  // Resolve the saved instruction scopes for the exact student preview.
+  // QuestionResource may already return merged instructions; this supplements
+  // them when the editor changes the selected passage or loads a group context.
+  useEffect(() => {
+    let cancelled = false;
+    const loadSavedInstructionScopes = async () => {
+      const requests: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
+      const examType = contextTypeFor("exam");
+      const groupType = contextTypeFor("group");
+      const passageType = contextTypeFor("passage");
+      const questionType = contextTypeFor("question");
+      if (examId && examType) requests.push(instructionApi.getAll(examType, examId).catch(() => []));
+      if (draft.groupId && groupType) requests.push(instructionApi.getAll(groupType, draft.groupId).catch(() => []));
+      if (draft.passageMode === "existing" && draft.passageId && passageType) {
+        requests.push(instructionApi.getAll(passageType, draft.passageId).catch(() => []));
+      }
+      if (isEdit && questionId && questionType) requests.push(instructionApi.getAll(questionType, questionId).catch(() => []));
+      const results = await Promise.all(requests);
+      if (cancelled) return;
+      const content = results.flatMap((result: any) => {
+        const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+        return list
+          .filter((item: any) => item && item.is_active !== false && typeof item.content === "string")
+          .sort((a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0))
+          .map((item: any) => item.content.trim())
+          .filter(Boolean);
+      });
+      setSavedInstructions([...new Set(content)]);
+    };
+    loadSavedInstructionScopes();
+    return () => { cancelled = true; };
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
 
   // Keep the author preview aligned with the saved student-facing instruction
   // scopes, not only the unsaved instructions typed in this editor.
@@ -951,14 +987,14 @@ export default function QuestionEditor({
               </TabsList>
               <TabsContent value="question">
                 {isEdit ? (
-                  <InstructionList scope="question" contextId={questionId} />
+                  <InstructionList scope="question" contextId={questionId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <PendingInstructionList items={pendingInstructions} onChange={setPendingInstructions} />
                 )}
               </TabsContent>
               <TabsContent value="passage">
                 {draft.passageMode === "existing" && draft.passageId ? (
-                  <InstructionList scope="passage" contextId={draft.passageId} />
+                  <InstructionList scope="passage" contextId={draft.passageId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <p className="text-sm text-slate-500">
                     {draft.passageMode === "new"
@@ -968,7 +1004,7 @@ export default function QuestionEditor({
                 )}
               </TabsContent>
               <TabsContent value="exam">
-                <InstructionList scope="exam" contextId={examId} />
+                <InstructionList scope="exam" contextId={examId} onChanged={refreshSavedInstructions} />
               </TabsContent>
             </Tabs>
           </Section>

@@ -80,6 +80,8 @@ export interface QuestionDraft {
   difficulty: Difficulty | "";
   /** The image as the editor holds it: a data: URL (new), a stored path or URL (saved), or null. */
   image: string | null;
+  images: string[];
+  groupId: number | null;
   /** Structured visual data shared with the standalone-quiz chart/table renderers. */
   chart: ChartDraft | null;
   table: TableDraft | null;
@@ -141,6 +143,8 @@ export function createEmptyDraft(type: QuestionType = "multiple_choice", points 
     bloomLevel: "",
     difficulty: "",
     image: null,
+    images: [],
+    groupId: null,
     chart: null,
     table: null,
     passageMode: "none",
@@ -200,6 +204,8 @@ export interface SavedQuestionLike {
   bloom_level?: string | null;
   difficulty?: string | null;
   question_image?: string | null;
+  images?: Array<{ image_url?: string | null; url?: string | null }>;
+  group_id?: number | null;
   visualization_data?: { chart?: any; table?: any } | null;
   passage_id?: number | null;
 }
@@ -229,6 +235,8 @@ export function draftFromQuestion(q: SavedQuestionLike): QuestionDraft {
     ? ((q.difficulty || "").toLowerCase() as Difficulty)
     : "";
   draft.image = q.question_image || null;
+  draft.images = Array.isArray(q.images) ? q.images.map((image) => image.image_url || image.url || "").filter(Boolean) : [];
+  draft.groupId = q.group_id ?? null;
   const visual = q.visualization_data || {};
   if (visual.chart && Array.isArray(visual.chart.labels) && Array.isArray(visual.chart.series)) {
     draft.chart = {
@@ -512,6 +520,14 @@ function base(draft: QuestionDraft, ctx: PayloadContext): QuestionPayload {
   } : null;
   payload.visualization_type = chart && table ? "chart_table" : chart ? "chart" : table ? "table" : null;
   payload.visualization_data = chart || table ? { ...(chart ? { chart } : {}), ...(table ? { table } : {}) } : null;
+
+  const imagesData = draft.images.filter((image) => image.startsWith("data:image/"));
+  const imagesKeep = draft.images.filter((image) => !image.startsWith("data:"));
+  if (imagesData.length > 0 || ctx.isEdit) {
+    payload.images_data = imagesData;
+    payload.images_keep = imagesKeep;
+    payload.replace_images = true;
+  }
   return payload;
 }
 
