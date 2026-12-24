@@ -410,6 +410,7 @@ export default function QuestionEditor({
             updateQuestion: (id, p) => questionApi.update(id, p as any),
             teacherAddQuestions: (id, body) => teacherApi.addQuestionsToExam(id, body as any),
             createPassage: (data) => passageApi.create(data),
+      deletePassage: (id) => passageApi.delete(id),
           },
         );
       } catch (err) {
