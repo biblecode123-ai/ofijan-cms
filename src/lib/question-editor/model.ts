@@ -81,6 +81,7 @@ export interface QuestionDraft {
   /** The image as the editor holds it: a data: URL (new), a stored path or URL (saved), or null. */
   image: string | null;
   images: string[];
+  groupId: number | null;
   chart: ChartDraft | null;
   table: TableDraft | null;
   passageMode: PassageMode;
@@ -142,6 +143,7 @@ export function createEmptyDraft(type: QuestionType = "multiple_choice", points 
     difficulty: "",
     image: null,
     images: [],
+    groupId: null,
     chart: null,
     table: null,
     passageMode: "none",
@@ -231,6 +233,7 @@ export function draftFromQuestion(q: SavedQuestionLike): QuestionDraft {
     ? ((q.difficulty || "").toLowerCase() as Difficulty)
     : "";
   draft.image = q.question_image || null;
+  draft.groupId = q.group_id ?? null;
   draft.images = Array.isArray(q.images)
     ? q.images.map((image) => image.image_url || image.url || "").filter(Boolean)
     : [];
@@ -476,6 +479,7 @@ function base(draft: QuestionDraft, ctx: PayloadContext): QuestionPayload {
   if (ctx.courseId) payload.course_id = ctx.courseId;
   if (ctx.chapterId) payload.chapter_id = ctx.chapterId;
   if (ctx.topicId) payload.topic_id = ctx.topicId;
+  if (draft.groupId) payload.group_id = draft.groupId;
 
   const chart = chartDraftToSpec(draft.chart);
   const table = tableDraftToSpec(draft.table);
