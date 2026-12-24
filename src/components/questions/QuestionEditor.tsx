@@ -59,6 +59,9 @@ import { InstructionList, PendingInstructionList, contextTypeFor } from "./edito
 import { QuestionPreview } from "./editor/QuestionPreview";
 import { ShuffleRulePanel } from "./editor/ShuffleRulePanel";
 import { ImageField } from "./editor/ImageField";
+import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
+import { TableEditor } from "@/components/standalone-quiz/TableEditor";
+import { emptyChart, emptyTable } from "@/lib/standalone-quiz-api";
 
 import {
   BLOOM_LEVELS,
@@ -764,6 +767,34 @@ export default function QuestionEditor({
               )}
               <FieldError messages={issuesFor("text")} />
               <ImageField value={draft.image} onChange={(image) => patch({ image })} />
+            </div>
+          </Section>
+
+          <Section id="qe-visuals" title="Charts and tables" description="Add a structured chart or data table that appears with this question in student practice and exams.">
+            <div className="space-y-4">
+              {draft.chart ? (
+                <ChartEditor
+                  value={draft.chart}
+                  onChange={(chart) => patch({ chart })}
+                  onRemove={() => patch({ chart: null })}
+                  idPrefix="question-chart"
+                />
+              ) : (
+                <Button type="button" variant="outline" onClick={() => patch({ chart: emptyChart() })}>
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add chart
+                </Button>
+              )}
+              {draft.table ? (
+                <TableEditor
+                  value={draft.table}
+                  onChange={(table) => patch({ table })}
+                  onRemove={() => patch({ table: null })}
+                />
+              ) : (
+                <Button type="button" variant="outline" onClick={() => patch({ table: emptyTable() })}>
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add table
+                </Button>
+              )}
             </div>
           </Section>
 
