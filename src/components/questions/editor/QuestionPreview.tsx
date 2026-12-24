@@ -26,7 +26,7 @@ export function QuestionPreview({
   instructions = [],
 }: {
   draft: QuestionDraft;
-  passage?: { title?: string | null; content: string; instructions?: string[] | null } | null;
+  passage?: { title?: string | null; content: string; instructions?: Array<string | { content?: string }> | null } | null;
   instructions?: string[];
 }) {
   const [showAnswers, setShowAnswers] = useState(true);
@@ -52,7 +52,9 @@ export function QuestionPreview({
           {passage.title && <p className="mb-1 font-semibold text-slate-800">{passage.title}</p>}
           <RichMathContent className="leading-relaxed text-slate-700">{passage.content}</RichMathContent>
           {passage.instructions?.map((instruction, index) => (
-            <RichMathContent key={index} className="mt-2 text-xs text-blue-900">{instruction}</RichMathContent>
+            <RichMathContent key={index} className="mt-2 text-xs text-blue-900">
+              {typeof instruction === "string" ? instruction : instruction.content || ""}
+            </RichMathContent>
           ))}
         </div>
       )}
