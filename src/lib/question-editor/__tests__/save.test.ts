@@ -94,6 +94,18 @@ describe("saveQuestionDraft", () => {
     });
   });
 
+  it("sends multiple image gallery fields through the teacher follow-up", async () => {
+    const a = apis();
+    const d = mcDraft();
+    d.images = ["data:image/png;base64,AAAA"];
+    await saveQuestionDraft({ draft: d, original: null, role: "teacher", examId: 9, questionId: null }, a);
+    expect(a.updateQuestion).toHaveBeenCalledWith(100, expect.objectContaining({
+      images_data: ["data:image/png;base64,AAAA"],
+      images_keep: [],
+      replace_images: true,
+    }));
+  });
+
   it("skips the teacher follow-up when nothing was dropped", async () => {
     const a = apis();
     await saveQuestionDraft({ draft: mcDraft(), original: null, role: "teacher", examId: 9, questionId: null }, a);
