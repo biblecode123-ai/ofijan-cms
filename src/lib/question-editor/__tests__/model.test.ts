@@ -98,6 +98,12 @@ describe("loading a saved question", () => {
     expect(d.passageId).toBe(12);
   });
 
+  it("preserves a saved question-group association", () => {
+    const d = draftFromQuestion({ question_type: "essay", group_id: 27 });
+    expect(d.groupId).toBe(27);
+    expect(buildQuestionPayloads(d, ctx())[0].group_id).toBe(27);
+  });
+
   it("loads multiple supporting image paths from a saved question", () => {
     const d = draftFromQuestion({
       question_type: "essay",
