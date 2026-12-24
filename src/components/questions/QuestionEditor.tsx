@@ -59,6 +59,9 @@ import { InstructionList, PendingInstructionList, contextTypeFor } from "./edito
 import { QuestionPreview } from "./editor/QuestionPreview";
 import { ShuffleRulePanel } from "./editor/ShuffleRulePanel";
 import { ImageField } from "./editor/ImageField";
+import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
+import { TableEditor } from "@/components/standalone-quiz/TableEditor";
+import type { ChartDraft, TableDraft } from "@/lib/standalone-quiz-api";
 
 import {
   BLOOM_LEVELS,
@@ -187,6 +190,7 @@ export default function QuestionEditor({
   const [passages, setPassages] = useState<Passage[]>([]);
   const [passagesLoading, setPassagesLoading] = useState(false);
   const [pendingInstructions, setPendingInstructions] = useState<string[]>([]);
+  const [savedInstructions, setSavedInstructions] = useState<string[]>([]);
   const [instructionTab, setInstructionTab] = useState<"question" | "passage" | "exam">("question");
   const [saving, setSaving] = useState<null | "return" | "another">(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -273,6 +277,12 @@ export default function QuestionEditor({
         }
         if (cancelled) return;
         const loaded = draftFromQuestion({ ...q, options });
+        const existingMerged = Array.isArray(q?.merged_instructions)
+          ? q.merged_instructions
+          : Array.isArray(q?.instructions) ? q.instructions : [];
+        setSavedInstructions(existingMerged
+          .map((item: any) => typeof item === "string" ? item : String(item?.content || ""))
+          .filter((content: string) => content.trim().length > 0));
         const isMatching = loaded.type === "matching";
         const lostPairs = isMatching && options.length === 0 && !(Array.isArray(q?.matching_pairs) && q.matching_pairs.length > 0);
         setAnswersLocked(lostPairs);
@@ -316,6 +326,10 @@ export default function QuestionEditor({
     if (draft.passageMode === "new" && draft.newPassageContent.trim()) return { title: draft.newPassageTitle, content: draft.newPassageContent };
     return null;
   }, [draft.passageMode, draft.passageId, draft.newPassageTitle, draft.newPassageContent, passages]);
+  const previewInstructions = useMemo(
+    () => [...savedInstructions, ...pendingInstructions].filter((content) => content.trim().length > 0),
+    [savedInstructions, pendingInstructions],
+  );
   const perItemMatching = draft.type === "matching" && draft.matchingFormat === "per_item";
   const listPath = examQuestionsPath(area, examId);
 
@@ -380,6 +394,7 @@ export default function QuestionEditor({
             updateQuestion: (id, p) => questionApi.update(id, p as any),
             teacherAddQuestions: (id, body) => teacherApi.addQuestionsToExam(id, body as any),
             createPassage: (data) => passageApi.create(data),
+            deletePassage: (id) => passageApi.delete(id),
           },
         );
       } catch (err) {
@@ -695,7 +710,7 @@ export default function QuestionEditor({
           <CardTitle className="text-sm font-semibold text-slate-800">Student view</CardTitle>
         </CardHeader>
         <CardContent className={cn(!inModal && "max-h-[60vh] overflow-y-auto")}>
-          <QuestionPreview draft={draft} passage={selectedPassage} instructions={pendingInstructions} />
+          <QuestionPreview draft={draft} passage={selectedPassage} instructions={previewInstructions} />
         </CardContent>
       </Card>
     </div>
@@ -745,14 +760,11 @@ export default function QuestionEditor({
           >
             <div ref={questionFieldRef} className="space-y-3">
               {!perItemMatching && (
-                <MathTextarea
-                  id="qe-question-text"
+                <RichContentEditor
                   value={draft.text}
                   onChange={(text) => patch({ text })}
-                  rows={draft.type === "matching" ? 2 : 5}
+                  minHeight={draft.type === "matching" ? 100 : 150}
                   allowBlank={draft.type === "blank"}
-                  invalid={hasIssue("text")}
-                  ariaLabel="Question text"
                   placeholder={
                     draft.type === "matching"
                       ? "Optional. For example: Match each country with its capital."
@@ -764,6 +776,41 @@ export default function QuestionEditor({
               )}
               <FieldError messages={issuesFor("text")} />
               <ImageField value={draft.image} onChange={(image) => patch({ image })} />
+            </div>
+          </Section>
+
+          <Section id="qe-visualization" title="Charts and tables">
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">Add structured data visualizations. They are stored with the question and rendered in the student exam.</p>
+              {draft.chart ? (
+                <ChartEditor
+                  value={draft.chart}
+                  onChange={(chart: ChartDraft) => patch({ chart })}
+                  onRemove={() => patch({ chart: null })}
+                  idPrefix="exam-question-chart"
+                />
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ chart: {
+                  type: "bar", title: "", x_label: "", y_label: "",
+                  labels: ["Category 1", "Category 2"],
+                  series: [{ name: "Series 1", values: ["0", "0"] }],
+                } })}>
+                  Add chart
+                </Button>
+              )}
+              {draft.table ? (
+                <TableEditor
+                  value={draft.table}
+                  onChange={(table: TableDraft) => patch({ table })}
+                  onRemove={() => patch({ table: null })}
+                />
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ table: {
+                  caption: "", headers: ["Column 1", "Column 2"], rows: [["", ""]],
+                } })}>
+                  Add table
+                </Button>
+              )}
             </div>
           </Section>
 

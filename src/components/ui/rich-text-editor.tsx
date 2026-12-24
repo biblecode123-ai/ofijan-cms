@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import Image from "@tiptap/extension-image";
 import { Button } from "@/components/ui/button";
 import {
   Bold,
@@ -24,6 +25,7 @@ import {
   Eraser,
   Undo2,
   Redo2,
+  ImagePlus,
 } from "lucide-react";
 
 interface RichTextEditorProps {
@@ -65,6 +67,7 @@ export function RichTextEditor({
           HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" },
         },
       }),
+      Image.configure({ allowBase64: false, inline: false }),
     ],
     content: value || "",
     editable: !disabled,
@@ -113,6 +116,12 @@ export function RichTextEditor({
       </div>
     );
   }
+
+  const setImage = () => {
+    const url = window.prompt("Image URL (https://…)")?.trim();
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    editor.chain().focus().setImage({ src: url, alt: "Illustration" }).run();
+  };
 
   const setLink = () => {
     const previous = editor.getAttributes("link").href as string | undefined;
@@ -214,6 +223,7 @@ export function RichTextEditor({
         <span className="mx-0.5 h-4 w-px bg-[#D9DBD2]" aria-hidden="true" />
 
         {tool("Add link", <Link2 className="h-4 w-4" />, editor.isActive("link"), setLink)}
+        {tool("Insert image URL", <ImagePlus className="h-4 w-4" />, editor.isActive("image"), setImage)}
         {tool("Remove link", <Unlink className="h-4 w-4" />, false, () =>
           editor.chain().focus().extendMarkRange("link").unsetLink().run(), !editor.isActive("link")
         )}

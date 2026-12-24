@@ -2,9 +2,13 @@
 
 import React, { useState } from "react";
 import MathText from "@/components/ui/math-text";
+import { RichMathContent } from "@/components/ui/rich-math-content";
 import { cn } from "@/lib/utils";
 import { optionLetter, type QuestionDraft } from "@/lib/question-editor/model";
 import { resolveQuestionImageUrl } from "@/lib/question-editor/image";
+import { QuizChart } from "@/components/standalone-quiz/QuizChart";
+import { QuizTable } from "@/components/standalone-quiz/QuizTable";
+import { chartDraftToSpec, tableDraftToSpec } from "@/lib/standalone-quiz-api";
 
 /** Split question text on blank markers (three or more underscores). */
 function withBlanks(text: string): Array<{ blank: boolean; text: string }> {
@@ -22,7 +26,7 @@ export function QuestionPreview({
   instructions = [],
 }: {
   draft: QuestionDraft;
-  passage?: { title?: string | null; content: string } | null;
+  passage?: { title?: string | null; content: string; instructions?: Array<string | { content?: string }> | null } | null;
   instructions?: string[];
 }) {
   const [showAnswers, setShowAnswers] = useState(true);
@@ -46,14 +50,19 @@ export function QuestionPreview({
       {passage && passage.content?.trim() && (
         <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3">
           {passage.title && <p className="mb-1 font-semibold text-slate-800">{passage.title}</p>}
-          <MathText as="div" className="whitespace-pre-wrap leading-relaxed text-slate-700">{passage.content}</MathText>
+          <RichMathContent className="leading-relaxed text-slate-700">{passage.content}</RichMathContent>
+          {passage.instructions?.map((instruction, index) => (
+            <RichMathContent key={index} className="mt-2 text-xs text-blue-900">
+              {typeof instruction === "string" ? instruction : instruction.content || ""}
+            </RichMathContent>
+          ))}
         </div>
       )}
 
       {instructions.length > 0 && (
         <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs text-blue-900">
           {instructions.map((t, i) => (
-            <MathText key={i} as="p" className="whitespace-pre-wrap">{t}</MathText>
+            <RichMathContent key={i} className="whitespace-pre-wrap">{t}</RichMathContent>
           ))}
         </div>
       )}
@@ -62,6 +71,9 @@ export function QuestionPreview({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt="Question" className="max-h-56 w-auto rounded-lg border border-slate-200 object-contain" />
       )}
+
+      <QuizChart chart={chartDraftToSpec(draft.chart)} className="rounded-lg border border-slate-200 bg-white p-3" />
+      <QuizTable table={tableDraftToSpec(draft.table)} className="rounded-lg border border-slate-200 bg-white p-3" />
 
       {stem.trim() ? (
         <div className="whitespace-pre-wrap font-medium leading-relaxed text-slate-900">
@@ -72,10 +84,10 @@ export function QuestionPreview({
                     {showAnswers ? draft.blankAnswer || " " : " "}
                   </span>
                 ) : (
-                  <MathText key={i}>{p.text}</MathText>
+                  <RichMathContent key={i}>{p.text}</RichMathContent>
                 ),
               )
-            : <MathText>{stem}</MathText>}
+            : <RichMathContent>{stem}</RichMathContent>}
         </div>
       ) : (
         !image && <p className="italic text-slate-400">The question text will appear here.</p>
@@ -94,7 +106,7 @@ export function QuestionPreview({
                 )}
               >
                 <span className="font-semibold text-slate-500">{optionLetter(i)}.</span>
-                <MathText as="div" className="flex-1">{o.text}</MathText>
+                <RichMathContent className="flex-1">{o.text}</RichMathContent>
               </li>
             ))}
         </ul>
@@ -150,7 +162,7 @@ export function QuestionPreview({
       {showAnswers && draft.explanation.trim() && (
         <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <span className="font-semibold">Explanation: </span>
-          <MathText>{draft.explanation}</MathText>
+          <RichMathContent>{draft.explanation}</RichMathContent>
         </div>
       )}
       <p className="text-[11px] text-slate-400">
