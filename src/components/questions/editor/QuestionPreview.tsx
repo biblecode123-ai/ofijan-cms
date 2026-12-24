@@ -5,6 +5,9 @@ import MathText from "@/components/ui/math-text";
 import { cn } from "@/lib/utils";
 import { optionLetter, type QuestionDraft } from "@/lib/question-editor/model";
 import { resolveQuestionImageUrl } from "@/lib/question-editor/image";
+import { QuizChart } from "@/components/standalone-quiz/QuizChart";
+import { QuizTable } from "@/components/standalone-quiz/QuizTable";
+import { chartDraftToSpec, tableDraftToSpec } from "@/lib/standalone-quiz-api";
 
 /** Split question text on blank markers (three or more underscores). */
 function withBlanks(text: string): Array<{ blank: boolean; text: string }> {
@@ -62,6 +65,9 @@ export function QuestionPreview({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt="Question" className="max-h-56 w-auto rounded-lg border border-slate-200 object-contain" />
       )}
+
+      <QuizChart chart={chartDraftToSpec(draft.chart)} className="rounded-lg border border-slate-200 bg-white p-3" />
+      <QuizTable table={tableDraftToSpec(draft.table)} className="rounded-lg border border-slate-200 bg-white p-3" />
 
       {stem.trim() ? (
         <div className="whitespace-pre-wrap font-medium leading-relaxed text-slate-900">
