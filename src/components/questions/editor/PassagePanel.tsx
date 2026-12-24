@@ -4,7 +4,6 @@ import React, { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import MathText from "@/components/ui/math-text";
 import { RichMathContent } from "@/components/ui/rich-math-content";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
