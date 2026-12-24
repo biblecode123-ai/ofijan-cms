@@ -51,6 +51,18 @@ describe("saveQuestionDraft", () => {
     expect(result.createdPassageId).toBe(55);
   });
 
+  it("deletes a newly created passage when question creation fails", async () => {
+    const a = apis({
+      createQuestion: vi.fn(async () => { throw new Error("question save failed"); }),
+      deletePassage: vi.fn(async () => undefined),
+    });
+    const d = mcDraft();
+    d.passageMode = "new";
+    d.newPassageContent = "Reading passage";
+    await expect(saveQuestionDraft({ draft: d, original: null, role: "admin", examId: 9, questionId: null }, a)).rejects.toThrow("question save failed");
+    expect(a.deletePassage).toHaveBeenCalledWith(55);
+  });
+
   it("stops before saving the question when the passage isn't confirmed", async () => {
     const a = apis({ createPassage: vi.fn(async () => ({})) });
     const d = mcDraft();
