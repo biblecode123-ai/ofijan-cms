@@ -84,10 +84,10 @@ export function QuestionPreview({
                     {showAnswers ? draft.blankAnswer || " " : " "}
                   </span>
                 ) : (
-                  <MathText key={i}>{p.text}</MathText>
+                  <RichMathContent key={i}>{p.text}</RichMathContent>
                 ),
               )
-            : <MathText>{stem}</MathText>}
+            : <RichMathContent>{stem}</RichMathContent>}
         </div>
       ) : (
         !image && <p className="italic text-slate-400">The question text will appear here.</p>
