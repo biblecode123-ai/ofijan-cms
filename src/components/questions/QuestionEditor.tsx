@@ -207,7 +207,7 @@ export default function QuestionEditor({
   useEffect(() => {
     let cancelled = false;
     const loadPreviewInstructions = async () => {
-      const scopes: Array<Promise<any>> = [];
+      const scopes: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
       if (examId) scopes.push(instructionApi.getAll("exam", examId).catch(() => []));
       if (draft.passageMode === "existing" && draft.passageId) {
         scopes.push(instructionApi.getAll("passage", draft.passageId).catch(() => []));
