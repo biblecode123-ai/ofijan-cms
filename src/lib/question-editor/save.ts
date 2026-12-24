@@ -18,6 +18,7 @@ export interface SaveApis {
   updateQuestion: (id: number, payload: QuestionPayload) => Promise<unknown>;
   teacherAddQuestions: (examId: number, body: { questions: QuestionPayload[] }) => Promise<unknown>;
   createPassage: (data: { title?: string; content: string }) => Promise<unknown>;
+  deletePassage?: (id: number) => Promise<unknown>;
 }
 
 export interface SaveRequest {
@@ -110,15 +111,35 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
       delete payload.options;
       delete payload.matching_pairs;
     }
-    await apis.updateQuestion(req.questionId, payload);
+    try {
+      await apis.updateQuestion(req.questionId, payload);
+    } catch (error) {
+      if (createdPassageId && apis.deletePassage) {
+        try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
+      }
+      throw error;
+    }
     return { ids: [req.questionId], passageId, createdPassageId };
   }
 
   // 3. Create as a teacher: the exam endpoint, then the fields it ignores.
   if (req.role === "teacher") {
-    const response = await apis.teacherAddQuestions(req.examId, { questions: payloads });
+    let response: unknown;
+    try {
+      response = await apis.teacherAddQuestions(req.examId, { questions: payloads });
+    } catch (error) {
+      if (createdPassageId && apis.deletePassage) {
+        try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
+      }
+      throw error;
+    }
     const ids = idsFromResponse(response);
-    if (ids.length === 0) throw new Error("The server didn't confirm the question was saved. Check the exam's question list before trying again.");
+    if (ids.length === 0) {
+      if (createdPassageId && apis.deletePassage) {
+        try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
+      }
+      throw new Error("The server didn't confirm the question was saved. Check the exam's question list before trying again.");
+    }
     const failed: number[] = [];
     for (let i = 0; i < ids.length; i++) {
       const source = payloads[i] || payloads[0];
@@ -152,7 +173,12 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
       if (!id) throw new Error("The server didn't confirm the question was saved.");
       ids.push(id);
     } catch (err: any) {
-      if (ids.length === 0) throw err;
+      if (ids.length === 0) {
+        if (createdPassageId && apis.deletePassage) {
+          try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
+        }
+        throw err;
+      }
       throw new PartialSaveError(
         `${ids.length} of ${payloads.length} matching items were saved. Item ${i + 1} failed: ${err?.message || "unknown error"}`,
         ids,
