@@ -43,7 +43,7 @@ export function RichContentEditor({
         "aria-label": placeholder,
       },
     },
-    onUpdate: ({ editor: active }) => onChange(active.getHTML()),
+    onUpdate: ({ editor: active }) => onChange(active.isEmpty ? "" : active.getHTML()),
   });
 
   useEffect(() => {
