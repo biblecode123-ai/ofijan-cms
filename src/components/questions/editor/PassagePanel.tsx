@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import MathText from "@/components/ui/math-text";
+import { RichMathContent } from "@/components/ui/rich-math-content";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2, Pencil, RefreshCw, Search, X } from "lucide-react";
@@ -178,7 +179,12 @@ export function PassagePanel({
                 </div>
               </div>
               <div className="max-h-72 overflow-y-auto rounded-lg bg-white p-3 text-sm leading-relaxed text-slate-800">
-                <MathText as="div" className="whitespace-pre-wrap">{selected.content}</MathText>
+                <RichMathContent className="leading-relaxed">{selected.content}</RichMathContent>
+                {(selected as any).instructions?.map((instruction: any, index: number) => (
+                  <RichMathContent key={instruction.id || index} className="mt-2 text-xs text-blue-900">
+                    {typeof instruction === "string" ? instruction : instruction.content || ""}
+                  </RichMathContent>
+                ))}
               </div>
             </div>
           )}
