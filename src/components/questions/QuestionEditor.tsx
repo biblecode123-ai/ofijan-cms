@@ -190,6 +190,7 @@ export default function QuestionEditor({
   const [passages, setPassages] = useState<Passage[]>([]);
   const [passagesLoading, setPassagesLoading] = useState(false);
   const [pendingInstructions, setPendingInstructions] = useState<string[]>([]);
+  const [savedPreviewInstructions, setSavedPreviewInstructions] = useState<string[]>([]);
   const [instructionTab, setInstructionTab] = useState<"question" | "passage" | "exam">("question");
   const [saving, setSaving] = useState<null | "return" | "another">(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -200,6 +201,32 @@ export default function QuestionEditor({
   const questionFieldRef = useRef<HTMLDivElement>(null);
 
   const patch = useCallback((next: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...next })), []);
+
+  // Keep the author preview aligned with the saved student-facing instruction
+  // scopes, not only the unsaved instructions typed in this editor.
+  useEffect(() => {
+    let cancelled = false;
+    const loadPreviewInstructions = async () => {
+      const scopes: Array<Promise<any>> = [];
+      if (examId) scopes.push(instructionApi.getAll("exam", examId).catch(() => []));
+      if (draft.passageMode === "existing" && draft.passageId) {
+        scopes.push(instructionApi.getAll("passage", draft.passageId).catch(() => []));
+      }
+      if (isEdit && questionId) scopes.push(instructionApi.getAll("question", questionId).catch(() => []));
+      const results = await Promise.all(scopes);
+      if (cancelled) return;
+      const entries = results.flatMap((result: any) => {
+        const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+        return list
+          .filter((item: any) => item && item.is_active !== false && typeof item.content === "string" && item.content.trim())
+          .sort((a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0))
+          .map((item: any) => item.content.trim());
+      });
+      setSavedPreviewInstructions([...new Set(entries)]);
+    };
+    loadPreviewInstructions();
+    return () => { cancelled = true; };
+  }, [examId, isEdit, questionId, draft.passageMode, draft.passageId]);
 
   // ---------------------------------------------------------------- loading
 
@@ -698,7 +725,7 @@ export default function QuestionEditor({
           <CardTitle className="text-sm font-semibold text-slate-800">Student view</CardTitle>
         </CardHeader>
         <CardContent className={cn(!inModal && "max-h-[60vh] overflow-y-auto")}>
-          <QuestionPreview draft={draft} passage={selectedPassage} instructions={pendingInstructions} />
+          <QuestionPreview draft={draft} passage={selectedPassage} instructions={[...savedPreviewInstructions, ...pendingInstructions]} />
         </CardContent>
       </Card>
     </div>
