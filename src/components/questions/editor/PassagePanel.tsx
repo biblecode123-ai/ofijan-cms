@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RichMathContent } from "@/components/ui/rich-math-content";
+import { RichContentEditor } from "@/components/ui/rich-content-editor";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2, Pencil, RefreshCw, Search, X } from "lucide-react";
@@ -200,7 +201,7 @@ export function PassagePanel({
               </div>
               <div className="space-y-1">
                 <Label htmlFor="edit-passage-content" className="text-xs">Passage text</Label>
-                <MathTextarea id="edit-passage-content" value={editContent} onChange={setEditContent} rows={10} invalid={!editContent.trim()} />
+                <RichContentEditor value={editContent} onChange={setEditContent} minHeight={220} placeholder="Write the passage. Use Image URL to insert an illustration." />
               </div>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={savingEdit}>
