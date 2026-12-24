@@ -12,6 +12,7 @@ function apis(overrides: Partial<Record<keyof SaveApis, ReturnType<typeof vi.fn>
       questions: body.questions.map(() => ({ id: next++ })),
     })),
     createPassage: vi.fn(async () => ({ id: 55 })),
+    deletePassage: vi.fn(async () => undefined),
   };
   return { ...base, ...overrides } as typeof base;
 }
@@ -49,6 +50,17 @@ describe("saveQuestionDraft", () => {
     expect(a.createPassage).toHaveBeenCalledWith({ title: "Rivers", content: "The Abay flows north." });
     expect((a.createQuestion.mock.calls as any)[0][0].passage_id).toBe(55);
     expect(result.createdPassageId).toBe(55);
+  });
+
+  it("deletes a newly created passage when question creation fails", async () => {
+    const a = apis({
+      createQuestion: vi.fn(async () => { throw new Error("question save failed"); }),
+    });
+    const d = mcDraft();
+    d.passageMode = "new";
+    d.newPassageContent = "Reading passage";
+    await expect(saveQuestionDraft({ draft: d, original: null, role: "admin", examId: 9, questionId: null }, a)).rejects.toThrow("question save failed");
+    expect(a.deletePassage).toHaveBeenCalledWith(55);
   });
 
   it("stops before saving the question when the passage isn't confirmed", async () => {
