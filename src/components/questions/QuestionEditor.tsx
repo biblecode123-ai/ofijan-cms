@@ -210,6 +210,7 @@ export default function QuestionEditor({
     const loadPreviewInstructions = async () => {
       const scopes: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
       if (examId) scopes.push(instructionApi.getAll("exam", examId).catch(() => []));
+      if (draft.groupId) scopes.push(instructionApi.getAll("group", draft.groupId).catch(() => []));
       if (draft.passageMode === "existing" && draft.passageId) {
         scopes.push(instructionApi.getAll("passage", draft.passageId).catch(() => []));
       }
@@ -227,7 +228,7 @@ export default function QuestionEditor({
     };
     loadPreviewInstructions();
     return () => { cancelled = true; };
-  }, [examId, isEdit, questionId, draft.passageMode, draft.passageId]);
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId]);
 
   // ---------------------------------------------------------------- loading
 
