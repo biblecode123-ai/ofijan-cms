@@ -192,6 +192,7 @@ export default function QuestionEditor({
   const [passagesLoading, setPassagesLoading] = useState(false);
   const [pendingInstructions, setPendingInstructions] = useState<string[]>([]);
   const [savedInstructions, setSavedInstructions] = useState<string[]>([]);
+  const [instructionRevision, setInstructionRevision] = useState(0);
   const [instructionTab, setInstructionTab] = useState<"question" | "passage" | "exam">("question");
   const [saving, setSaving] = useState<null | "return" | "another">(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -202,6 +203,7 @@ export default function QuestionEditor({
   const questionFieldRef = useRef<HTMLDivElement>(null);
 
   const patch = useCallback((next: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...next })), []);
+  const refreshSavedInstructions = useCallback(() => setInstructionRevision((revision) => revision + 1), []);
 
   // Resolve the saved instruction scopes for the exact student preview.
   // QuestionResource may already return merged instructions; this supplements
@@ -234,7 +236,7 @@ export default function QuestionEditor({
     };
     loadSavedInstructionScopes();
     return () => { cancelled = true; };
-  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId]);
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
 
   // ---------------------------------------------------------------- loading
 
@@ -926,14 +928,14 @@ export default function QuestionEditor({
               </TabsList>
               <TabsContent value="question">
                 {isEdit ? (
-                  <InstructionList scope="question" contextId={questionId} />
+                  <InstructionList scope="question" contextId={questionId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <PendingInstructionList items={pendingInstructions} onChange={setPendingInstructions} />
                 )}
               </TabsContent>
               <TabsContent value="passage">
                 {draft.passageMode === "existing" && draft.passageId ? (
-                  <InstructionList scope="passage" contextId={draft.passageId} />
+                  <InstructionList scope="passage" contextId={draft.passageId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <p className="text-sm text-slate-500">
                     {draft.passageMode === "new"
@@ -943,7 +945,7 @@ export default function QuestionEditor({
                 )}
               </TabsContent>
               <TabsContent value="exam">
-                <InstructionList scope="exam" contextId={examId} />
+                <InstructionList scope="exam" contextId={examId} onChanged={refreshSavedInstructions} />
               </TabsContent>
             </Tabs>
           </Section>
