@@ -203,6 +203,39 @@ export default function QuestionEditor({
 
   const patch = useCallback((next: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...next })), []);
 
+  // Resolve the saved instruction scopes for the exact student preview.
+  // QuestionResource may already return merged instructions; this supplements
+  // them when the editor changes the selected passage or loads a group context.
+  useEffect(() => {
+    let cancelled = false;
+    const loadSavedInstructionScopes = async () => {
+      const requests: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
+      const examType = contextTypeFor("exam");
+      const groupType = contextTypeFor("group");
+      const passageType = contextTypeFor("passage");
+      const questionType = contextTypeFor("question");
+      if (examId && examType) requests.push(instructionApi.getAll(examType, examId).catch(() => []));
+      if (draft.groupId && groupType) requests.push(instructionApi.getAll(groupType, draft.groupId).catch(() => []));
+      if (draft.passageMode === "existing" && draft.passageId && passageType) {
+        requests.push(instructionApi.getAll(passageType, draft.passageId).catch(() => []));
+      }
+      if (isEdit && questionId && questionType) requests.push(instructionApi.getAll(questionType, questionId).catch(() => []));
+      const results = await Promise.all(requests);
+      if (cancelled) return;
+      const content = results.flatMap((result: any) => {
+        const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+        return list
+          .filter((item: any) => item && item.is_active !== false && typeof item.content === "string")
+          .sort((a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0))
+          .map((item: any) => item.content.trim())
+          .filter(Boolean);
+      });
+      setSavedInstructions((current) => [...new Set([...current, ...content])]);
+    };
+    loadSavedInstructionScopes();
+    return () => { cancelled = true; };
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId]);
+
   // ---------------------------------------------------------------- loading
 
   const loadPassages = useCallback(async () => {
