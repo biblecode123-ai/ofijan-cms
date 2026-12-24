@@ -97,6 +97,20 @@ describe("loading a saved question", () => {
     expect(d.passageMode).toBe("existing");
     expect(d.passageId).toBe(12);
   });
+
+  it("loads multiple supporting images and the group association", () => {
+    const d = draftFromQuestion({
+      question_type: "essay",
+      group_id: 27,
+      images: [
+        { image_url: "questions/1/diagram.png", url: "https://cdn.example/diagram.png" },
+        { image_url: "questions/1/map.jpg" },
+      ],
+    });
+    expect(d.groupId).toBe(27);
+    expect(d.images).toEqual(["questions/1/diagram.png", "questions/1/map.jpg"]);
+    expect(buildQuestionPayloads(d, ctx())[0].group_id).toBe(27);
+  });
 });
 
 describe("changing the question type", () => {
@@ -234,6 +248,15 @@ describe("payloads", () => {
     expect("question_image" in buildQuestionPayloads(d, ctx({ isEdit: true, originalImage: "questions/a.jpg" }))[0]).toBe(false);
     d.image = "data:image/jpeg;base64,AAA";
     expect(buildQuestionPayloads(d, ctx({ isEdit: true }))[0].question_image).toBe("data:image/jpeg;base64,AAA");
+  });
+
+  it("sends new gallery images and keeps saved image paths on edit", () => {
+    const d = mc(["3", "4"], 0);
+    d.images = ["questions/1/old.png", "data:image/png;base64,NEWIMAGE"];
+    const [payload] = buildQuestionPayloads(d, ctx({ isEdit: true }));
+    expect(payload.images_data).toEqual(["data:image/png;base64,NEWIMAGE"]);
+    expect(payload.images_keep).toEqual(["questions/1/old.png"]);
+    expect(payload.replace_images).toBe(true);
   });
 
   it("does not resend created_by when editing", () => {
