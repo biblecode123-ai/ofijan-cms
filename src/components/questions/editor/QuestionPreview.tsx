@@ -67,6 +67,13 @@ export function QuestionPreview({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt="Question" className="max-h-56 w-auto rounded-lg border border-slate-200 object-contain" />
       )}
+      {draft.images.map((source, index) => {
+        const url = resolveQuestionImageUrl(source);
+        return url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={index} src={url} alt={`Supporting image ${index + 1}`} className="max-h-56 w-auto rounded-lg border border-slate-200 object-contain" />
+        ) : null;
+      })}
 
       {chart && <QuizChart chart={chart} />}
       {table && <QuizTable table={table} />}
