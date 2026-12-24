@@ -9,7 +9,6 @@ import { RichContentEditor } from "@/components/ui/rich-content-editor";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2, Pencil, RefreshCw, Search, X } from "lucide-react";
-import { MathTextarea } from "./MathTextarea";
 import { passageApi, type Passage } from "@/lib/api";
 import type { PassageMode } from "@/lib/question-editor/model";
 
@@ -232,13 +231,11 @@ export function PassagePanel({
             <Label htmlFor="new-passage-content" className="text-xs">
               Passage text <span className="text-red-500">*</span>
             </Label>
-            <MathTextarea
-              id="new-passage-content"
+            <RichContentEditor
               value={newContent}
-              onChange={(v) => onChange({ newPassageContent: v })}
-              rows={8}
-              placeholder="Paste or write the reading passage students will see above the question."
-              invalid={invalid}
+              onChange={(content) => onChange({ newPassageContent: content })}
+              minHeight={220}
+              placeholder="Write the reading passage students will see above the question. Use Image URL to insert an illustration."
             />
           </div>
           <p className="text-xs text-slate-500">The passage is saved together with this question. Later questions you add here will use it too.</p>
