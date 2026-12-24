@@ -190,6 +190,7 @@ export default function QuestionEditor({
   const [passages, setPassages] = useState<Passage[]>([]);
   const [passagesLoading, setPassagesLoading] = useState(false);
   const [pendingInstructions, setPendingInstructions] = useState<string[]>([]);
+  const [savedInstructions, setSavedInstructions] = useState<string[]>([]);
   const [instructionTab, setInstructionTab] = useState<"question" | "passage" | "exam">("question");
   const [saving, setSaving] = useState<null | "return" | "another">(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -276,6 +277,10 @@ export default function QuestionEditor({
         }
         if (cancelled) return;
         const loaded = draftFromQuestion({ ...q, options });
+        const existingMerged = Array.isArray(q?.merged_instructions) ? q.merged_instructions : [];
+        setSavedInstructions(existingMerged
+          .map((item: any) => typeof item === "string" ? item : String(item?.content || ""))
+          .filter((content: string) => content.trim().length > 0));
         const isMatching = loaded.type === "matching";
         const lostPairs = isMatching && options.length === 0 && !(Array.isArray(q?.matching_pairs) && q.matching_pairs.length > 0);
         setAnswersLocked(lostPairs);
@@ -319,6 +324,10 @@ export default function QuestionEditor({
     if (draft.passageMode === "new" && draft.newPassageContent.trim()) return { title: draft.newPassageTitle, content: draft.newPassageContent };
     return null;
   }, [draft.passageMode, draft.passageId, draft.newPassageTitle, draft.newPassageContent, passages]);
+  const previewInstructions = useMemo(
+    () => [...savedInstructions, ...pendingInstructions].filter((content) => content.trim().length > 0),
+    [savedInstructions, pendingInstructions],
+  );
   const perItemMatching = draft.type === "matching" && draft.matchingFormat === "per_item";
   const listPath = examQuestionsPath(area, examId);
 
@@ -698,7 +707,7 @@ export default function QuestionEditor({
           <CardTitle className="text-sm font-semibold text-slate-800">Student view</CardTitle>
         </CardHeader>
         <CardContent className={cn(!inModal && "max-h-[60vh] overflow-y-auto")}>
-          <QuestionPreview draft={draft} passage={selectedPassage} instructions={pendingInstructions} />
+          <QuestionPreview draft={draft} passage={selectedPassage} instructions={previewInstructions} />
         </CardContent>
       </Card>
     </div>
