@@ -758,14 +758,11 @@ export default function QuestionEditor({
           >
             <div ref={questionFieldRef} className="space-y-3">
               {!perItemMatching && (
-                <MathTextarea
-                  id="qe-question-text"
+                <RichContentEditor
                   value={draft.text}
                   onChange={(text) => patch({ text })}
-                  rows={draft.type === "matching" ? 2 : 5}
+                  minHeight={draft.type === "matching" ? 100 : 150}
                   allowBlank={draft.type === "blank"}
-                  invalid={hasIssue("text")}
-                  ariaLabel="Question text"
                   placeholder={
                     draft.type === "matching"
                       ? "Optional. For example: Match each country with its capital."
