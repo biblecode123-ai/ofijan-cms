@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import MathText from "@/components/ui/math-text";
+import { RichMathContent } from "@/components/ui/rich-math-content";
 import { cn } from "@/lib/utils";
 import { optionLetter, type QuestionDraft } from "@/lib/question-editor/model";
 import { resolveQuestionImageUrl } from "@/lib/question-editor/image";
@@ -25,7 +26,7 @@ export function QuestionPreview({
   instructions = [],
 }: {
   draft: QuestionDraft;
-  passage?: { title?: string | null; content: string } | null;
+  passage?: { title?: string | null; content: string; instructions?: string[] | null } | null;
   instructions?: string[];
 }) {
   const [showAnswers, setShowAnswers] = useState(true);
@@ -49,14 +50,17 @@ export function QuestionPreview({
       {passage && passage.content?.trim() && (
         <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3">
           {passage.title && <p className="mb-1 font-semibold text-slate-800">{passage.title}</p>}
-          <MathText as="div" className="whitespace-pre-wrap leading-relaxed text-slate-700">{passage.content}</MathText>
+          <RichMathContent className="leading-relaxed text-slate-700">{passage.content}</RichMathContent>
+          {passage.instructions?.map((instruction, index) => (
+            <RichMathContent key={index} className="mt-2 text-xs text-blue-900">{instruction}</RichMathContent>
+          ))}
         </div>
       )}
 
       {instructions.length > 0 && (
         <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs text-blue-900">
           {instructions.map((t, i) => (
-            <MathText key={i} as="p" className="whitespace-pre-wrap">{t}</MathText>
+            <RichMathContent key={i} className="whitespace-pre-wrap">{t}</RichMathContent>
           ))}
         </div>
       )}
