@@ -59,6 +59,7 @@ import { InstructionList, PendingInstructionList, contextTypeFor } from "./edito
 import { QuestionPreview } from "./editor/QuestionPreview";
 import { ShuffleRulePanel } from "./editor/ShuffleRulePanel";
 import { ImageField } from "./editor/ImageField";
+import { ImageGalleryField } from "./editor/ImageGalleryField";
 import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
 import { TableEditor } from "@/components/standalone-quiz/TableEditor";
 import type { ChartDraft, TableDraft } from "@/lib/standalone-quiz-api";
@@ -776,6 +777,7 @@ export default function QuestionEditor({
               )}
               <FieldError messages={issuesFor("text")} />
               <ImageField value={draft.image} onChange={(image) => patch({ image })} />
+              <ImageGalleryField value={draft.images} onChange={(images) => patch({ images })} />
             </div>
           </Section>
 
