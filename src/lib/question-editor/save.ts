@@ -61,7 +61,7 @@ export class PartialSaveError extends Error {
 }
 
 /** Fields the teacher endpoint drops, which are then set with a normal update. */
-const TEACHER_FOLLOW_UP_FIELDS = ["question_image", "bloom_level", "difficulty", "course_id", "chapter_id", "matching_pairs"];
+const TEACHER_FOLLOW_UP_FIELDS = ["question_image", "visualization_type", "visualization_data", "bloom_level", "difficulty", "course_id", "chapter_id", "matching_pairs"];
 
 function idsFromResponse(response: unknown): number[] {
   const r: any = response;
