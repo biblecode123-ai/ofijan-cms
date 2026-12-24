@@ -277,7 +277,9 @@ export default function QuestionEditor({
         }
         if (cancelled) return;
         const loaded = draftFromQuestion({ ...q, options });
-        const existingMerged = Array.isArray(q?.merged_instructions) ? q.merged_instructions : [];
+        const existingMerged = Array.isArray(q?.merged_instructions)
+          ? q.merged_instructions
+          : Array.isArray(q?.instructions) ? q.instructions : [];
         setSavedInstructions(existingMerged
           .map((item: any) => typeof item === "string" ? item : String(item?.content || ""))
           .filter((content: string) => content.trim().length > 0));
