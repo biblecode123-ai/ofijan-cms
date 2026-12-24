@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
-import Link from "@tiptap/extension-link";
 
 interface RichContentEditorProps {
   value: string;
@@ -31,9 +30,10 @@ export function RichContentEditor({
     immediatelyRender: false,
     editable: !disabled,
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        link: { openOnClick: false, autolink: true },
+      }),
       Image.configure({ allowBase64: false, inline: false }),
-      Link.configure({ openOnClick: false, autolink: true, linkOnPaste: true }),
     ],
     content: value || "",
     editorProps: {
