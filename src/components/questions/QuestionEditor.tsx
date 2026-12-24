@@ -202,6 +202,37 @@ export default function QuestionEditor({
 
   const patch = useCallback((next: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...next })), []);
 
+  // Keep the author preview aligned with the saved student-facing instruction
+  // scopes, not only the unsaved instructions typed in this editor.
+  useEffect(() => {
+    let cancelled = false;
+    const loadPreviewInstructions = async () => {
+      const scopes: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
+      const examContextType = contextTypeFor("exam");
+      const groupContextType = contextTypeFor("group");
+      const passageContextType = contextTypeFor("passage");
+      const questionContextType = contextTypeFor("question");
+      if (examId && examContextType) scopes.push(instructionApi.getAll(examContextType, examId).catch(() => []));
+      if (draft.groupId && groupContextType) scopes.push(instructionApi.getAll(groupContextType, draft.groupId).catch(() => []));
+      if (draft.passageMode === "existing" && draft.passageId && passageContextType) {
+        scopes.push(instructionApi.getAll(passageContextType, draft.passageId).catch(() => []));
+      }
+      if (isEdit && questionId && questionContextType) scopes.push(instructionApi.getAll(questionContextType, questionId).catch(() => []));
+      const results = await Promise.all(scopes);
+      if (cancelled) return;
+      const entries = results.flatMap((result: any) => {
+        const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+        return list
+          .filter((item: any) => item && item.is_active !== false && typeof item.content === "string" && item.content.trim())
+          .sort((a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0))
+          .map((item: any) => item.content.trim());
+      });
+      setSavedPreviewInstructions([...new Set(entries)]);
+    };
+    loadPreviewInstructions();
+    return () => { cancelled = true; };
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId]);
+
   // ---------------------------------------------------------------- loading
 
   const loadPassages = useCallback(async () => {
@@ -776,6 +807,35 @@ export default function QuestionEditor({
               )}
               <FieldError messages={issuesFor("text")} />
               <ImageField value={draft.image} onChange={(image) => patch({ image })} />
+              <ImageGalleryField value={draft.images} onChange={(images) => patch({ images })} />
+            </div>
+          </Section>
+
+          <Section id="qe-visuals" title="Charts and tables" description="Add a structured chart or data table that appears with this question in student practice and exams.">
+            <div className="space-y-4">
+              {draft.chart ? (
+                <ChartEditor
+                  value={draft.chart}
+                  onChange={(chart) => patch({ chart })}
+                  onRemove={() => patch({ chart: null })}
+                  idPrefix="question-chart"
+                />
+              ) : (
+                <Button type="button" variant="outline" onClick={() => patch({ chart: emptyChart() })}>
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add chart
+                </Button>
+              )}
+              {draft.table ? (
+                <TableEditor
+                  value={draft.table}
+                  onChange={(table) => patch({ table })}
+                  onRemove={() => patch({ table: null })}
+                />
+              ) : (
+                <Button type="button" variant="outline" onClick={() => patch({ table: emptyTable() })}>
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add table
+                </Button>
+              )}
             </div>
           </Section>
 

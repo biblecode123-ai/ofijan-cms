@@ -465,6 +465,25 @@ function base(draft: QuestionDraft, ctx: PayloadContext): QuestionPayload {
   if (ctx.courseId) payload.course_id = ctx.courseId;
   if (ctx.chapterId) payload.chapter_id = ctx.chapterId;
   if (ctx.topicId) payload.topic_id = ctx.topicId;
+  if (draft.groupId) payload.group_id = draft.groupId;
+
+  const chart = chartDraftToSpec(draft.chart);
+  const table = tableDraftToSpec(draft.table);
+  if (chart || table) {
+    payload.visualization_type = chart && table ? "chart_table" : chart ? "chart" : "table";
+    payload.visualization_data = { chart, table };
+  } else if (ctx.isEdit) {
+    payload.visualization_type = null;
+    payload.visualization_data = null;
+  }
+
+  const imagesData = draft.images.filter((image) => image.startsWith("data:image/"));
+  const imagesKeep = draft.images.filter((image) => !image.startsWith("data:"));
+  if (imagesData.length > 0 || ctx.isEdit) {
+    payload.images_data = imagesData;
+    payload.images_keep = imagesKeep;
+    payload.replace_images = true;
+  }
 
   // Image: send a new upload; send null to remove a saved one; otherwise leave it.
   if (draft.image && draft.image.startsWith("data:image")) {
