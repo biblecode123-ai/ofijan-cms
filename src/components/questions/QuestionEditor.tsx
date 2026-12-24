@@ -59,6 +59,9 @@ import { InstructionList, PendingInstructionList, contextTypeFor } from "./edito
 import { QuestionPreview } from "./editor/QuestionPreview";
 import { ShuffleRulePanel } from "./editor/ShuffleRulePanel";
 import { ImageField } from "./editor/ImageField";
+import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
+import { TableEditor } from "@/components/standalone-quiz/TableEditor";
+import type { ChartDraft, TableDraft } from "@/lib/standalone-quiz-api";
 
 import {
   BLOOM_LEVELS,
@@ -764,6 +767,41 @@ export default function QuestionEditor({
               )}
               <FieldError messages={issuesFor("text")} />
               <ImageField value={draft.image} onChange={(image) => patch({ image })} />
+            </div>
+          </Section>
+
+          <Section id="qe-visualization" title="Charts and tables">
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">Add structured data visualizations. They are stored with the question and rendered in the student exam.</p>
+              {draft.chart ? (
+                <ChartEditor
+                  value={draft.chart}
+                  onChange={(chart: ChartDraft) => patch({ chart })}
+                  onRemove={() => patch({ chart: null })}
+                  idPrefix="exam-question-chart"
+                />
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ chart: {
+                  type: "bar", title: "", x_label: "", y_label: "",
+                  labels: ["Category 1", "Category 2"],
+                  series: [{ name: "Series 1", values: ["0", "0"] }],
+                } })}>
+                  Add chart
+                </Button>
+              )}
+              {draft.table ? (
+                <TableEditor
+                  value={draft.table}
+                  onChange={(table: TableDraft) => patch({ table })}
+                  onRemove={() => patch({ table: null })}
+                />
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ table: {
+                  caption: "", headers: ["Column 1", "Column 2"], rows: [["", ""]],
+                } })}>
+                  Add table
+                </Button>
+              )}
             </div>
           </Section>
 
