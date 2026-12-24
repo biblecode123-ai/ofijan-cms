@@ -18,6 +18,7 @@ export interface SaveApis {
   updateQuestion: (id: number, payload: QuestionPayload) => Promise<unknown>;
   teacherAddQuestions: (examId: number, body: { questions: QuestionPayload[] }) => Promise<unknown>;
   createPassage: (data: { title?: string; content: string }) => Promise<unknown>;
+  /** Best-effort rollback for a newly-created passage if no question is saved. */
   deletePassage?: (id: number) => Promise<unknown>;
 }
 
@@ -62,7 +63,7 @@ export class PartialSaveError extends Error {
 }
 
 /** Fields the teacher endpoint drops, which are then set with a normal update. */
-const TEACHER_FOLLOW_UP_FIELDS = ["question_image", "images_data", "images_keep", "replace_images", "visualization_type", "visualization_data", "bloom_level", "difficulty", "course_id", "chapter_id", "matching_pairs"];
+const TEACHER_FOLLOW_UP_FIELDS = ["question_image", "bloom_level", "difficulty", "course_id", "chapter_id", "matching_pairs", "visualization_type", "visualization_data"];
 
 function idsFromResponse(response: unknown): number[] {
   const r: any = response;
@@ -93,6 +94,17 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
     createdPassageId = passageId;
   }
 
+  const rollbackOrphanPassage = async () => {
+    if (!createdPassageId || !apis.deletePassage) return;
+    try {
+      await apis.deletePassage(createdPassageId);
+      createdPassageId = null;
+      passageId = null;
+    } catch {
+      // Keep the original save error; cleanup is best-effort.
+    }
+  };
+
   const payloads = buildQuestionPayloads(draft, {
     examId: req.examId,
     userId: req.userId,
@@ -114,9 +126,7 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
     try {
       await apis.updateQuestion(req.questionId, payload);
     } catch (error) {
-      if (createdPassageId && apis.deletePassage) {
-        try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
-      }
+      await rollbackOrphanPassage();
       throw error;
     }
     return { ids: [req.questionId], passageId, createdPassageId };
@@ -128,16 +138,12 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
     try {
       response = await apis.teacherAddQuestions(req.examId, { questions: payloads });
     } catch (error) {
-      if (createdPassageId && apis.deletePassage) {
-        try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
-      }
+      await rollbackOrphanPassage();
       throw error;
     }
     const ids = idsFromResponse(response);
     if (ids.length === 0) {
-      if (createdPassageId && apis.deletePassage) {
-        try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
-      }
+      await rollbackOrphanPassage();
       throw new Error("The server didn't confirm the question was saved. Check the exam's question list before trying again.");
     }
     const failed: number[] = [];
@@ -156,7 +162,7 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
     }
     if (failed.length > 0) {
       throw new PartialSaveError(
-        "The question was saved, but its image or tags weren't. Open it from the exam's question list to add them again.",
+        "The question was saved, but some image, classification or visualization data could not be attached. Reopen it from the exam's question list and retry.",
         ids,
         "extras",
       );
@@ -174,9 +180,7 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
       ids.push(id);
     } catch (err: any) {
       if (ids.length === 0) {
-        if (createdPassageId && apis.deletePassage) {
-          try { await apis.deletePassage(createdPassageId); } catch { /* retain original save error */ }
-        }
+        await rollbackOrphanPassage();
         throw err;
       }
       throw new PartialSaveError(

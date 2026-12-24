@@ -4,11 +4,11 @@ import React, { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import MathText from "@/components/ui/math-text";
+import { RichMathContent } from "@/components/ui/rich-math-content";
+import { RichContentEditor } from "@/components/ui/rich-content-editor";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2, Pencil, RefreshCw, Search, X } from "lucide-react";
-import { MathTextarea } from "./MathTextarea";
 import { passageApi, type Passage } from "@/lib/api";
 import type { PassageMode } from "@/lib/question-editor/model";
 
@@ -178,7 +178,12 @@ export function PassagePanel({
                 </div>
               </div>
               <div className="max-h-72 overflow-y-auto rounded-lg bg-white p-3 text-sm leading-relaxed text-slate-800">
-                <MathText as="div" className="whitespace-pre-wrap">{selected.content}</MathText>
+                <RichMathContent className="leading-relaxed">{selected.content}</RichMathContent>
+                {(selected as any).instructions?.map((instruction: any, index: number) => (
+                  <RichMathContent key={instruction.id || index} className="mt-2 text-xs text-blue-900">
+                    {typeof instruction === "string" ? instruction : instruction.content || ""}
+                  </RichMathContent>
+                ))}
               </div>
             </div>
           )}
@@ -195,7 +200,7 @@ export function PassagePanel({
               </div>
               <div className="space-y-1">
                 <Label htmlFor="edit-passage-content" className="text-xs">Passage text</Label>
-                <MathTextarea id="edit-passage-content" value={editContent} onChange={setEditContent} rows={10} invalid={!editContent.trim()} />
+                <RichContentEditor value={editContent} onChange={setEditContent} minHeight={220} placeholder="Write the passage. Use Image URL to insert an illustration." />
               </div>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={savingEdit}>
@@ -226,13 +231,11 @@ export function PassagePanel({
             <Label htmlFor="new-passage-content" className="text-xs">
               Passage text <span className="text-red-500">*</span>
             </Label>
-            <MathTextarea
-              id="new-passage-content"
+            <RichContentEditor
               value={newContent}
-              onChange={(v) => onChange({ newPassageContent: v })}
-              rows={8}
-              placeholder="Paste or write the reading passage students will see above the question."
-              invalid={invalid}
+              onChange={(content) => onChange({ newPassageContent: content })}
+              minHeight={220}
+              placeholder="Write the reading passage students will see above the question. Use Image URL to insert an illustration."
             />
           </div>
           <p className="text-xs text-slate-500">The passage is saved together with this question. Later questions you add here will use it too.</p>

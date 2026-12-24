@@ -13,7 +13,7 @@
  *  - matching, one question per item: `answer` holds the correct option text.
  */
 
-import { chartDraftToSpec, tableDraftToSpec, type ChartDraft, type TableDraft } from "@/lib/standalone-quiz-api";
+import type { ChartDraft, TableDraft } from "@/lib/standalone-quiz-api";
 
 export type QuestionType = "multiple_choice" | "true_false" | "blank" | "essay" | "matching";
 
@@ -80,8 +80,7 @@ export interface QuestionDraft {
   difficulty: Difficulty | "";
   /** The image as the editor holds it: a data: URL (new), a stored path or URL (saved), or null. */
   image: string | null;
-  images: string[];
-  groupId: number | null;
+  /** Structured visual data shared with the standalone-quiz chart/table renderers. */
   chart: ChartDraft | null;
   table: TableDraft | null;
   passageMode: PassageMode;
@@ -142,8 +141,6 @@ export function createEmptyDraft(type: QuestionType = "multiple_choice", points 
     bloomLevel: "",
     difficulty: "",
     image: null,
-    images: [],
-    groupId: null,
     chart: null,
     table: null,
     passageMode: "none",
@@ -203,7 +200,6 @@ export interface SavedQuestionLike {
   bloom_level?: string | null;
   difficulty?: string | null;
   question_image?: string | null;
-  images?: Array<{ image_url?: string | null; url?: string | null }>;
   visualization_data?: { chart?: any; table?: any } | null;
   passage_id?: number | null;
 }
@@ -233,35 +229,25 @@ export function draftFromQuestion(q: SavedQuestionLike): QuestionDraft {
     ? ((q.difficulty || "").toLowerCase() as Difficulty)
     : "";
   draft.image = q.question_image || null;
-  draft.groupId = q.group_id ?? null;
-  draft.images = Array.isArray(q.images)
-    ? q.images.map((image) => image.image_url || image.url || "").filter(Boolean)
-    : [];
-  const visualization = q.visualization_data || {};
-  if (visualization.chart) {
-    const chart = visualization.chart;
-    const labels = Array.isArray(chart.labels) ? chart.labels.map(String) : [];
+  const visual = q.visualization_data || {};
+  if (visual.chart && Array.isArray(visual.chart.labels) && Array.isArray(visual.chart.series)) {
     draft.chart = {
-      type: chart.type === "line" || chart.type === "pie" ? chart.type : "bar",
-      title: chart.title || "",
-      x_label: chart.x_label || "",
-      y_label: chart.y_label || "",
-      labels,
-      series: Array.isArray(chart.series) ? chart.series.map((series: any) => ({
-        name: series.name || "",
-        values: labels.map((_: string, index: number) => series.values?.[index] == null ? "" : String(series.values[index])),
-      })) : [],
+      type: visual.chart.type || "bar",
+      title: visual.chart.title || "",
+      x_label: visual.chart.x_label || "",
+      y_label: visual.chart.y_label || "",
+      labels: visual.chart.labels.map((value: unknown) => String(value ?? "")),
+      series: visual.chart.series.map((series: any, index: number) => ({
+        name: String(series?.name || `Series ${index + 1}`),
+        values: Array.isArray(series?.values) ? series.values.map((value: unknown) => String(value ?? "")) : [],
+      })),
     };
   }
-  if (visualization.table) {
-    const table = visualization.table;
-    const rows = Array.isArray(table.rows) ? table.rows.map((row: any[]) => row.map(String)) : [];
-    const headers = Array.isArray(table.headers) ? table.headers.map(String) : [];
-    const columns = Math.max(headers.length, ...rows.map((row: string[]) => row.length), 1);
+  if (visual.table && (Array.isArray(visual.table.headers) || Array.isArray(visual.table.rows))) {
     draft.table = {
-      caption: table.caption || "",
-      headers: Array.from({ length: columns }, (_, index) => headers[index] || ""),
-      rows: rows.map((row: string[]) => Array.from({ length: columns }, (_, index) => row[index] || "")),
+      caption: visual.table.caption || "",
+      headers: Array.isArray(visual.table.headers) ? visual.table.headers.map((value: unknown) => String(value ?? "")) : [],
+      rows: Array.isArray(visual.table.rows) ? visual.table.rows.map((row: unknown[]) => row.map((value) => String(value ?? ""))) : [],
     };
   }
   if (q.passage_id) {
@@ -505,6 +491,27 @@ function base(draft: QuestionDraft, ctx: PayloadContext): QuestionPayload {
   } else if (!draft.image && ctx.isEdit && ctx.originalImage) {
     payload.question_image = null;
   }
+
+  // Standard exam questions use the same chart/table specifications as
+  // standalone quizzes, stored in Question.visualization_data.
+  const chart = draft.chart ? {
+    ...draft.chart,
+    labels: draft.chart.labels.map((label) => label.trim()).filter(Boolean),
+    series: draft.chart.series.map((series) => ({
+      name: series.name.trim(),
+      values: series.values.map((value) => {
+        const number = Number(value);
+        return Number.isFinite(number) ? number : 0;
+      }),
+    })),
+  } : null;
+  const table = draft.table ? {
+    caption: draft.table.caption.trim(),
+    headers: draft.table.headers.map((header) => header.trim()),
+    rows: draft.table.rows.map((row) => row.map((cell) => cell.trim())).filter((row) => row.some(Boolean)),
+  } : null;
+  payload.visualization_type = chart && table ? "chart_table" : chart ? "chart" : table ? "table" : null;
+  payload.visualization_data = chart || table ? { ...(chart ? { chart } : {}), ...(table ? { table } : {}) } : null;
   return payload;
 }
 
