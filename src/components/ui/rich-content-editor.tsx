@@ -12,6 +12,7 @@ interface RichContentEditorProps {
   placeholder?: string;
   minHeight?: number;
   disabled?: boolean;
+  allowBlank?: boolean;
 }
 
 /** WYSIWYG authoring for passages, instructions and rich question stems. */
@@ -21,6 +22,7 @@ export function RichContentEditor({
   placeholder = "Write the content…",
   minHeight = 150,
   disabled = false,
+  allowBlank = false,
 }: RichContentEditorProps) {
   const [imageUrl, setImageUrl] = useState("");
   const [showImageInput, setShowImageInput] = useState(false);
@@ -87,6 +89,7 @@ export function RichContentEditor({
         {action("Numbered", () => editor?.chain().focus().toggleOrderedList().run(), !!editor?.isActive("orderedList"))}
         {action("Quote", () => editor?.chain().focus().toggleBlockquote().run(), !!editor?.isActive("blockquote"))}
         {action("Image URL", () => setShowImageInput((open) => !open))}
+        {allowBlank && action("Insert blank", () => editor?.chain().focus().insertContent(" _____ ").run())}
         {action("Clear formatting", () => editor?.chain().focus().clearNodes().unsetAllMarks().run())}
       </div>
       {showImageInput && (
