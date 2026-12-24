@@ -209,12 +209,16 @@ export default function QuestionEditor({
     let cancelled = false;
     const loadPreviewInstructions = async () => {
       const scopes: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
-      if (examId) scopes.push(instructionApi.getAll("exam", examId).catch(() => []));
-      if (draft.groupId) scopes.push(instructionApi.getAll("group", draft.groupId).catch(() => []));
-      if (draft.passageMode === "existing" && draft.passageId) {
-        scopes.push(instructionApi.getAll("passage", draft.passageId).catch(() => []));
+      const examContextType = contextTypeFor("exam");
+      const groupContextType = contextTypeFor("group");
+      const passageContextType = contextTypeFor("passage");
+      const questionContextType = contextTypeFor("question");
+      if (examId && examContextType) scopes.push(instructionApi.getAll(examContextType, examId).catch(() => []));
+      if (draft.groupId && groupContextType) scopes.push(instructionApi.getAll(groupContextType, draft.groupId).catch(() => []));
+      if (draft.passageMode === "existing" && draft.passageId && passageContextType) {
+        scopes.push(instructionApi.getAll(passageContextType, draft.passageId).catch(() => []));
       }
-      if (isEdit && questionId) scopes.push(instructionApi.getAll("question", questionId).catch(() => []));
+      if (isEdit && questionId && questionContextType) scopes.push(instructionApi.getAll(questionContextType, questionId).catch(() => []));
       const results = await Promise.all(scopes);
       if (cancelled) return;
       const entries = results.flatMap((result: any) => {
