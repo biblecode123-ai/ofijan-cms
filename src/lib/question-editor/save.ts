@@ -61,7 +61,7 @@ export class PartialSaveError extends Error {
 }
 
 /** Fields the teacher endpoint drops, which are then set with a normal update. */
-const TEACHER_FOLLOW_UP_FIELDS = ["question_image", "bloom_level", "difficulty", "course_id", "chapter_id", "matching_pairs"];
+const TEACHER_FOLLOW_UP_FIELDS = ["question_image", "bloom_level", "difficulty", "course_id", "chapter_id", "matching_pairs", "visualization_type", "visualization_data"];
 
 function idsFromResponse(response: unknown): number[] {
   const r: any = response;
@@ -135,7 +135,7 @@ export async function saveQuestionDraft(req: SaveRequest, apis: SaveApis): Promi
     }
     if (failed.length > 0) {
       throw new PartialSaveError(
-        "The question was saved, but its image or tags weren't. Open it from the exam's question list to add them again.",
+        "The question was saved, but some image, classification or visualization data could not be attached. Reopen it from the exam's question list and retry.",
         ids,
         "extras",
       );
