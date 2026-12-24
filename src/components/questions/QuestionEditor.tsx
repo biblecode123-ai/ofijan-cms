@@ -230,7 +230,7 @@ export default function QuestionEditor({
           .map((item: any) => item.content.trim())
           .filter(Boolean);
       });
-      setSavedInstructions((current) => [...new Set([...current, ...content])]);
+      setSavedInstructions([...new Set(content)]);
     };
     loadSavedInstructionScopes();
     return () => { cancelled = true; };
