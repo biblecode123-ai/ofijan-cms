@@ -12,6 +12,7 @@ function apis(overrides: Partial<Record<keyof SaveApis, ReturnType<typeof vi.fn>
       questions: body.questions.map(() => ({ id: next++ })),
     })),
     createPassage: vi.fn(async () => ({ id: 55 })),
+    deletePassage: vi.fn(async () => undefined),
   };
   return { ...base, ...overrides } as typeof base;
 }
