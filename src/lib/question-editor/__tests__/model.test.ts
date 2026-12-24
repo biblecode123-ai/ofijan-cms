@@ -98,6 +98,17 @@ describe("loading a saved question", () => {
     expect(d.passageId).toBe(12);
   });
 
+  it("loads multiple supporting image paths from a saved question", () => {
+    const d = draftFromQuestion({
+      question_type: "essay",
+      images: [
+        { image_url: "questions/1/diagram.png", url: "https://cdn.example/diagram.png" },
+        { image_url: "questions/1/map.jpg" },
+      ],
+    });
+    expect(d.images).toEqual(["questions/1/diagram.png", "questions/1/map.jpg"]);
+  });
+
   it("loads structured chart and table data from a saved standard question", () => {
     const d = draftFromQuestion({
       question_type: "essay",
@@ -265,6 +276,15 @@ describe("payloads", () => {
     const d = mc(["3", "4"], 0);
     d.bloomLevel = "apply";
     expect(buildQuestionPayloads(d, ctx())[0].bloom_level).toBe("apply");
+  });
+
+  it("sends new image gallery files and keeps saved image paths on edit", () => {
+    const d = mc(["3", "4"], 0);
+    d.images = ["questions/1/old.png", "data:image/png;base64,NEWIMAGE"];
+    const [payload] = buildQuestionPayloads(d, ctx({ isEdit: true }));
+    expect(payload.images_data).toEqual(["data:image/png;base64,NEWIMAGE"]);
+    expect(payload.images_keep).toEqual(["questions/1/old.png"]);
+    expect(payload.replace_images).toBe(true);
   });
 
   it("sends chart and table specs in the standard question visualization contract", () => {
