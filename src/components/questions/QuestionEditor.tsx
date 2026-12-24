@@ -201,6 +201,7 @@ export default function QuestionEditor({
   const questionFieldRef = useRef<HTMLDivElement>(null);
 
   const patch = useCallback((next: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...next })), []);
+  const refreshSavedInstructions = useCallback(() => setInstructionRevision((revision) => revision + 1), []);
 
   // Keep the author preview aligned with the saved student-facing instruction
   // scopes, not only the unsaved instructions typed in this editor.
@@ -231,7 +232,7 @@ export default function QuestionEditor({
     };
     loadPreviewInstructions();
     return () => { cancelled = true; };
-  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId]);
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
 
   // ---------------------------------------------------------------- loading
 
@@ -951,14 +952,14 @@ export default function QuestionEditor({
               </TabsList>
               <TabsContent value="question">
                 {isEdit ? (
-                  <InstructionList scope="question" contextId={questionId} />
+                  <InstructionList scope="question" contextId={questionId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <PendingInstructionList items={pendingInstructions} onChange={setPendingInstructions} />
                 )}
               </TabsContent>
               <TabsContent value="passage">
                 {draft.passageMode === "existing" && draft.passageId ? (
-                  <InstructionList scope="passage" contextId={draft.passageId} />
+                  <InstructionList scope="passage" contextId={draft.passageId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <p className="text-sm text-slate-500">
                     {draft.passageMode === "new"
@@ -968,7 +969,7 @@ export default function QuestionEditor({
                 )}
               </TabsContent>
               <TabsContent value="exam">
-                <InstructionList scope="exam" contextId={examId} />
+                <InstructionList scope="exam" contextId={examId} onChanged={refreshSavedInstructions} />
               </TabsContent>
             </Tabs>
           </Section>
