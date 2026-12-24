@@ -106,7 +106,7 @@ export function QuestionPreview({
                 )}
               >
                 <span className="font-semibold text-slate-500">{optionLetter(i)}.</span>
-                <MathText as="div" className="flex-1">{o.text}</MathText>
+                <RichMathContent className="flex-1">{o.text}</RichMathContent>
               </li>
             ))}
         </ul>
@@ -162,7 +162,7 @@ export function QuestionPreview({
       {showAnswers && draft.explanation.trim() && (
         <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <span className="font-semibold">Explanation: </span>
-          <MathText>{draft.explanation}</MathText>
+          <RichMathContent>{draft.explanation}</RichMathContent>
         </div>
       )}
       <p className="text-[11px] text-slate-400">
