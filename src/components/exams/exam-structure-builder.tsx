@@ -1385,14 +1385,4 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
-function stripHtml(html: string): string {
-  return (html || "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .trim();
-}
-
 export default ExamStructureBuilder;
