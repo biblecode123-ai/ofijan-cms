@@ -2,8 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import MathText from "@/components/ui/math-text";
+import { RichMathContent } from "@/components/ui/rich-math-content";
+import { RichContentEditor } from "@/components/ui/rich-content-editor";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Check, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { instructionApi, type Instruction } from "@/lib/api";
@@ -168,13 +168,7 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
             <li key={item.id} className="rounded-lg border border-slate-200 bg-white p-2.5">
               {editingId === item.id ? (
                 <div className="space-y-2">
-                  <Textarea
-                    value={editText}
-                    onChange={(e) => setEditText(e.target.value)}
-                    rows={3}
-                    aria-label="Instruction text"
-                    autoFocus
-                  />
+                  <RichContentEditor value={editText} onChange={setEditText} minHeight={100} placeholder="Edit instruction. Use Image URL to add an illustration." />
                   <div className="flex justify-end gap-1">
                     <Button type="button" variant="ghost" size="sm" onClick={() => setEditingId(null)}>
                       <X className="mr-1 h-3.5 w-3.5" /> Cancel
@@ -188,7 +182,7 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
               ) : (
                 <div className="flex items-start gap-2">
                   <span className="mt-0.5 w-5 flex-shrink-0 text-right text-xs font-semibold text-slate-400">{idx + 1}.</span>
-                  <MathText as="div" className="flex-1 whitespace-pre-wrap text-sm text-slate-800">{item.content}</MathText>
+                  <RichMathContent className="flex-1 text-sm text-slate-800">{item.content}</RichMathContent>
                   {confirmDeleteId === item.id ? (
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-red-600">Delete?</span>
