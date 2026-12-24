@@ -267,7 +267,7 @@ export default function QuestionEditor({
     };
     loadPreviewInstructions();
     return () => { cancelled = true; };
-  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId]);
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
 
   // ---------------------------------------------------------------- loading
 
