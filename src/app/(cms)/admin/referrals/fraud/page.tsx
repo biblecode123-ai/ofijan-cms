@@ -83,14 +83,13 @@ export default function FraudDetectionPage() {
     }
   };
 
-  const handleAction = async (alertId: number, action: string, pointsAdjustment?: number) => {
+  const handleAction = async (alertId: number, action: "dismiss" | "confirm") => {
     try {
       const response = await fetch(`/api/referrals/fraud?id=${alertId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
-          points_adjusted: pointsAdjustment || 0,
           status: action === "dismiss" ? "dismissed" : "confirmed",
         }),
       });
@@ -263,10 +262,10 @@ export default function FraudDetectionPage() {
                             <Button
                               size="sm"
                               variant="destructive"
-                              onClick={() => handleAction(alert.id, "block", -1000)}
+                              onClick={() => handleAction(alert.id, "confirm")}
                             >
-                              <Ban className="h-3 w-3 mr-1" />
-                              Block
+                              <CheckCircle className="h-3 w-3 mr-1" />
+                              Confirm
                             </Button>
                           </div>
                         ) : (
