@@ -23,15 +23,13 @@ import {
   RefreshCw,
   Filter,
   AlertTriangle,
-  Ban,
-  UserX,
   Eye,
   CheckCircle,
 } from "lucide-react";
 
 interface FraudAlert {
-  id: number;
-  user_id: number;
+  id: string;
+  user_id: number | null;
   user_name: string;
   user_email: string;
   alert_type: "fake_referral" | "session_abuse" | "multiple_accounts" | "suspicious_pattern";
@@ -83,7 +81,7 @@ export default function FraudDetectionPage() {
     }
   };
 
-  const handleAction = async (alertId: number, action: "dismiss" | "confirm") => {
+  const handleAction = async (alertId: string, action: "dismiss" | "confirm") => {
     try {
       const response = await fetch(`/api/referrals/fraud?id=${alertId}`, {
         method: "PUT",
