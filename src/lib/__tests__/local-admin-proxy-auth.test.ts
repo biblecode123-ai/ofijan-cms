@@ -8,6 +8,17 @@ const params = {
   params: Promise.resolve({ path: ["v1", "admin", "question-review", "batches"] }),
 };
 
+const telegramCampaignParams = {
+  params: Promise.resolve({ path: ["v1", "telegram-campaigns"] }),
+};
+
+function telegramCampaignRequest(token = "opaque-sanctum-token") {
+  return new NextRequest("http://localhost:3000/api/v1/telegram-campaigns", {
+    method: "GET",
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
+
 function request(token = "opaque-sanctum-token") {
   return new NextRequest("http://localhost:3000/api/v1/admin/question-review/batches", {
     method: "GET",
@@ -66,5 +77,15 @@ describe("CMS-local admin route authorization", () => {
 
     expect(response.status).toBe(503);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("denies a student Sanctum token before the local Telegram campaign store is read", async () => {
+    fetchMock.mockResolvedValueOnce(backendUserResponse("student"));
+
+    const response = await GET(telegramCampaignRequest(), telegramCampaignParams);
+
+    expect(response.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\\/api\\/v1\\/user$/);
   });
 });
