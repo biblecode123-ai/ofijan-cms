@@ -85,7 +85,7 @@ export default function FraudDetectionPage() {
 
   const handleAction = async (alertId: number, action: string, pointsAdjustment?: number) => {
     try {
-      const response = await fetch(`/api/referrals/fraud/${alertId}`, {
+      const response = await fetch(`/api/referrals/fraud?id=${alertId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
