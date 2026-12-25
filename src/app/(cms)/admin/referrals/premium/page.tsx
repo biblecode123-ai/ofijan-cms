@@ -564,7 +564,6 @@ export default function PremiumControlPage() {
         )}
       </Card>
 
-}
     </div>
   );
 }
