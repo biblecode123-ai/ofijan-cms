@@ -25,38 +25,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tracked_env_files="$(git ls-files | grep -E '(^|/)\\.env($|\\.)' | grep -vE '(^|/)\\.env\\.example
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20.20.2
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run automated tests
-        run: npm test
-
-      - name: Build Next.js standalone application
-        run: npm run build
-        env:
-          NEXT_PUBLIC_API_URL: https://2019api.ofijan.com
-          API_URL: https://2019api.ofijan.com/api
-          NEXT_PUBLIC_APP_URL: https://cms.ofijan.com
-          NEXTAUTH_URL: https://cms.ofijan.com
-
-      - name: Assemble cPanel deployment package
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f .next/standalone/server.js
-          rm -rf deploy
-          mkdir -p deploy/.next
-          cp -a .next/standalone/. deploy/
-          cp -a .next/static deploy/.next/static
-          if [ -d public ]; then
-            cp -a public deploy/public
+          tracked_env_files="$(git ls-files | awk -F/ 'substr($NF, 1, 4) == ".env" && $NF != ".env.example" { print }')"
+          if [ -n "$tracked_env_files" ]; then
+            echo "Refusing to continue: real dotenv files must not be committed:"
+            echo "$tracked_env_files"
+            exit 1
           fi
           # Never publish repository environment files to the hosting account.
           find deploy -type f -name '.env*' -delete
