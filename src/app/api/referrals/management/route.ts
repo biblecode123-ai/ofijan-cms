@@ -35,19 +35,29 @@ export async function GET(request: NextRequest) {
 
     const queryParams = new URLSearchParams({
       page,
-      limit,
+      per_page: limit,
       ...(status && { status }),
     });
 
     const { status: resStatus, data } = await proxyToBackend(
-      `/referrals/management?${queryParams}`,
+      `/v1/referrals/management?${queryParams}`,
       "GET",
       auth
     );
     
     if (resStatus >= 200 && resStatus < 300) {
+      const payload = data.data ?? data;
       return NextResponse.json(
-        { success: true, data: data.data ?? data },
+        {
+          success: true,
+          data: {
+            data: payload.data ?? [],
+            current_page: payload.current_page ?? 1,
+            per_page: payload.per_page ?? Number(limit),
+            total: payload.total ?? 0,
+            last_page: payload.last_page ?? 1,
+          },
+        },
         { status: resStatus }
       );
     }
