@@ -635,7 +635,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // local handler can read bot credentials, send messages, or mutate stores.
   const isLocalTelegramAdminPath =
     normalizedPath === "/admin/telegram" || normalizedPath.startsWith("/admin/telegram/");
-  if (isLocalTelegramAdminPath) {
+  // Telegram campaign fallback handlers below are CMS-local (not forwarded
+  // to Laravel), so they must be guarded before their early returns too.
+  const isLocalTelegramCampaignPath =
+    normalizedPath === "/telegram-campaigns" || normalizedPath.startsWith("/telegram-campaigns/");
+  if (isLocalTelegramAdminPath || isLocalTelegramCampaignPath) {
     const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
     const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token");
     const suppliedToken = authHeader || customToken;
