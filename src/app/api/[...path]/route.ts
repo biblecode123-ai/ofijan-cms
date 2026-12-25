@@ -1536,7 +1536,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       );
     }
 
-  // Validate token and extract user (only if token exists)
+  // Validate token and extract user (only if token exists).
     if (token) {
       const tokenValidation = validateToken(token);
       user = tokenValidation.user;
@@ -1544,32 +1544,58 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         user?.role_slug ??
         (typeof user?.role === "string" ? user.role : user?.role?.slug);
       userRole = typeof roleValue === "string" ? roleValue.toLowerCase() : null;
+
+      // Sanctum tokens are opaque, so local JWT decoding cannot identify the
+      // caller's role. Resolve the role from Laravel before allowing any
+      // protected CMS route or CMS-local handler to execute. Fail closed if
+      // the identity service is unavailable or cannot verify the token.
+      if (!userRole) {
+        const backendRole = await resolveBackendRole(token, LARAVEL_API_URL);
+        if (backendRole.status === "unauthenticated") {
+          return NextResponse.json(
+            { error: "Authentication required", message: "The supplied token is not valid for the backend." },
+            { status: 401 },
+          );
+        }
+        if (backendRole.status === "unavailable") {
+          return NextResponse.json(
+            { error: "Authorization service unavailable", message: "Your permissions could not be verified. Try again." },
+            { status: 503 },
+          );
+        }
+        if (backendRole.status === "forbidden") {
+          return NextResponse.json(
+            { error: "Access denied", message: "Your account does not have an authorized role." },
+            { status: 403 },
+          );
+        }
+        userRole = backendRole.role;
+      }
       // Never persist unverified request tokens. Backend-proxied requests
       // are authenticated by Laravel on every request.
     }
 
-    // Only check permissions if we have user info (JWT_SECRET is set)
-    // Use normalizedPath to strip /v1 prefix so /v1/admin/users matches /admin permission
-    if (user && userRole) {
-      // Notifications are user-scoped (Laravel filters by request()->user()->id)
-      // and the backend route requires auth:sanctum but no staff role. The CMS
-      // proxy must not reject authenticated student/teacher/encoder tokens here.
-      const isUserScopedNotificationRoute =
-        normalizedPath === "/notifications" || normalizedPath.startsWith("/notifications/");
-      const allowed = isUserScopedNotificationRoute || hasPermission(userRole, normalizedPath);
-      if (!allowed) {
-        console.error('[SECURITY] Unauthorized access attempt', {
-          userRole,
-          path: fullPath,
-          normalizedPath,
-          userId: user?.id,
-          allowed: false
-        });
-        return NextResponse.json(
-          { error: "Access denied", message: "You don't have permission to access this resource" },
-          { status: 403 }
-        );
-      }
+    // Every protected request must pass a role check. Previously this block
+    // ran only for locally decoded JWTs, allowing opaque Sanctum tokens to
+    // bypass CMS permissions and reach locally handled admin endpoints.
+    // Use normalizedPath to strip /v1 so aliases receive identical checks.
+    // Notifications are user-scoped by Laravel and intentionally allow any
+    // authenticated role.
+    const isUserScopedNotificationRoute =
+      normalizedPath === "/notifications" || normalizedPath.startsWith("/notifications/");
+    const allowed = isUserScopedNotificationRoute || (userRole ? hasPermission(userRole, normalizedPath) : false);
+    if (!allowed) {
+      console.error('[SECURITY] Unauthorized access attempt', {
+        userRole,
+        path: fullPath,
+        normalizedPath,
+        userId: user?.id,
+        allowed: false
+      });
+      return NextResponse.json(
+        { error: "Access denied", message: "You don't have permission to access this resource" },
+        { status: 403 }
+      );
     }
 
   }
