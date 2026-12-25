@@ -36,7 +36,7 @@ interface FraudAlert {
   severity: "low" | "medium" | "high" | "critical";
   description: string;
   evidence: any;
-  status: "pending" | "under_review" | "confirmed" | "dismissed";
+  status: "pending" | "confirmed" | "dismissed";
   action_taken: "none" | "points_reduced" | "account_blocked" | "account_suspended" | "warning_issued";
   points_adjusted: number;
   reviewed_by: string | null;
@@ -137,7 +137,6 @@ export default function FraudDetectionPage() {
   const getStatusBadge = (status: string) => {
     const styles = {
       pending: "bg-gray-100 text-gray-800",
-      under_review: "bg-blue-100 text-blue-800",
       confirmed: "bg-green-100 text-green-800",
       dismissed: "bg-gray-100 text-gray-600",
     };
@@ -207,7 +206,6 @@ export default function FraudDetectionPage() {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="under_review">Under Review</SelectItem>
                 <SelectItem value="confirmed">Confirmed</SelectItem>
                 <SelectItem value="dismissed">Dismissed</SelectItem>
               </SelectContent>
@@ -262,7 +260,7 @@ export default function FraudDetectionPage() {
                         <p className="text-sm">{alert.description}</p>
                       </TableCell>
                       <TableCell>
-                        {alert.status === "pending" || alert.status === "under_review" ? (
+                        {alert.status === "pending" ? (
                           <div className="flex gap-2">
                             <Button
                               size="sm"
