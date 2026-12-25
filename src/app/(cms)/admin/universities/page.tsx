@@ -59,13 +59,31 @@ interface University {
   established_year?: number | null;
   is_published?: boolean;
   gallery?: any[];
+  history?: string | null;
+  mission?: string | null;
+  vision?: string | null;
+  programs_count?: number;
+  campuses_count?: number;
+  profile_sources?: Array<{ url?: string }>;
+  profile_verified_at?: string | null;
+  campuses?: any[];
+  programs?: any[];
 }
 
-// The public universities page groups public universities as first to fourth
-// generation, and lists a profile in Google once it is published and has an
-// overview of at least this many characters (see ofijan-new-front
-// src/apps/universities/lib/universityDirectory.ts, MIN_INDEXABLE_DESCRIPTION).
+// Keep the CMS status rule aligned with the public directory's indexability
+// helper. Length alone is not enough: generated baseline copy must not qualify.
 const MIN_SEARCH_OVERVIEW = 80;
+
+function isSubstantiveNarrative(value?: string | null): boolean {
+  const normalized = (value ?? "").trim().toLowerCase();
+  if (normalized.length < MIN_SEARCH_OVERVIEW) return false;
+  const generatedDirectoryCopy = [
+    "is listed in the ofijan higher-education directory as a",
+    "this page brings together the institution details currently available in the directory",
+    "directory completeness note:",
+  ];
+  return !generatedDirectoryCopy.some((phrase) => normalized.includes(phrase));
+}
 
 function isValidGeneration(value: string): boolean {
   if (!value.trim()) return true;
@@ -73,19 +91,37 @@ function isValidGeneration(value: string): boolean {
   return Number.isInteger(n) && n >= 1 && n <= 4;
 }
 
-function searchReadiness(u: { is_published?: boolean | null; description?: string | null }): "listed" | "draft" | "needs-overview" {
+function searchReadiness(u: University): "seo-ready" | "draft" | "needs-content" {
   if (u.is_published === false) return "draft";
-  return (u.description ?? "").trim().length >= MIN_SEARCH_OVERVIEW ? "listed" : "needs-overview";
+
+  const narratives = [u.description, u.history, u.mission, u.vision, u.general_notes]
+    .filter(isSubstantiveNarrative).length;
+  if (isSubstantiveNarrative(u.description) || narratives >= 2) return "seo-ready";
+
+  const programs = Math.max(
+    Number(u.programs_count) || 0,
+    Array.isArray(u.programs) ? u.programs.filter((item) => item?.name).length : 0,
+  );
+  const campuses = Math.max(
+    Number(u.campuses_count) || 0,
+    Array.isArray(u.campuses) ? u.campuses.filter((item) => item?.name).length : 0,
+  );
+  const hasVerifiedSources = Boolean(u.profile_verified_at && u.profile_sources?.some((source) => /^https?:\/\//i.test(source.url ?? "")));
+  const hasNarrative = narratives >= 1;
+
+  return (hasNarrative || hasVerifiedSources) && (programs >= 2 || campuses >= 2)
+    ? "seo-ready"
+    : "needs-content";
 }
 
 function OverviewHint({ text }: { text: string }) {
   const count = text.trim().length;
-  const ok = count >= MIN_SEARCH_OVERVIEW;
+  const substantive = isSubstantiveNarrative(text);
   return (
-    <p className={`text-xs ${ok ? "text-green-700" : "text-slate-500"}`}>
-      {count} characters. {ok
-        ? "Long enough for the public profile to be listed in Google once published."
-        : `Write at least ${MIN_SEARCH_OVERVIEW} characters in your own words so the public profile can be listed in Google.`}
+    <p className={`text-xs ${substantive ? "text-green-700" : "text-slate-500"}`}>
+      {count} characters. {substantive
+        ? "This overview meets the minimum length and is not recognized as generated directory boilerplate. Other profile data may still be needed for SEO readiness."
+        : `Write at least ${MIN_SEARCH_OVERVIEW} characters of institution-specific information. Generic directory text does not qualify.`}
     </p>
   );
 }
@@ -529,15 +565,15 @@ export default function AdminUniversitiesPage() {
       render: (item: University) => {
         const state = searchReadiness(item);
         const styles = {
-          listed: "bg-green-50 text-green-700",
+          "seo-ready": "bg-green-50 text-green-700",
           draft: "bg-slate-100 text-slate-600",
-          "needs-overview": "bg-amber-50 text-amber-700",
+          "needs-content": "bg-amber-50 text-amber-700",
         }[state];
-        const label = { listed: "Listed", draft: "Not published", "needs-overview": "Needs overview" }[state];
+        const label = { "seo-ready": "SEO-ready", draft: "Not published", "needs-content": "Needs content" }[state];
         return (
           <span
             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${styles}`}
-            title={state === "needs-overview" ? `Add an overview of at least ${MIN_SEARCH_OVERVIEW} characters to list this profile in Google` : undefined}
+            title={state === "needs-content" ? "Add substantive institution-specific content and/or verified structured programme or campus information before this profile can be indexed." : state === "seo-ready" ? "Meets Ofijan’s content eligibility rule; Google independently decides whether and when to index it." : undefined}
           >
             {label}
           </span>
