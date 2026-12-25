@@ -36,7 +36,7 @@ interface Referral {
   referred_user_id: number;
   referred_name: string;
   referred_email: string;
-  referral_code: string;
+  referral_code: string | null;
   status: "pending" | "completed";
   points_awarded: number;
   completed_at: string | null;
@@ -97,7 +97,7 @@ export default function ReferralManagementPage() {
       referral.referrer_email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       referral.referred_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       referral.referred_email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      referral.referral_code.toLowerCase().includes(searchTerm.toLowerCase())
+      (referral.referral_code || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const getStatusBadge = (status: string) => {
@@ -213,7 +213,7 @@ export default function ReferralManagementPage() {
                       </TableCell>
                       <TableCell>
                         <code className="text-sm bg-muted px-2 py-1 rounded">
-                          {referral.referral_code}
+                          {referral.referral_code || "—"}
                         </code>
                       </TableCell>
                       <TableCell>{getStatusBadge(referral.status)}</TableCell>
