@@ -90,7 +90,7 @@ export async function POST(
     } else if (action === "suspend") {
       endpoint = `/admin/affiliate/promoters/${promoterId}/suspend`;
     } else if (action === "delete") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/delete`;
+      endpoint = `/admin/affiliate/promoters/${promoterId}`;
     } else if (action === "restore") {
       endpoint = `/admin/affiliate/promoters/${promoterId}/restore`;
     } else if (action === "mark-commission-paid") {
@@ -109,7 +109,7 @@ export async function POST(
       return NextResponse.json({ success: false, message: "Unknown action" }, { status: 400 });
     }
 
-    const { status, data } = await proxyToBackend(endpoint, "POST", auth, body);
+    const { status, data } = await proxyToBackend(endpoint, action === "delete" ? "DELETE" : "POST", auth, body);
     return NextResponse.json(
       { success: status < 300, data: data.data ?? data },
       { status }
