@@ -29,7 +29,6 @@ export async function GET(request: NextRequest) {
   const auth = request.headers.get("authorization");
   const { searchParams } = new URL(request.url);
   const action = searchParams.get("action") || "list";
-  const tab = searchParams.get("tab") || "";
 
   try {
 
@@ -72,12 +71,6 @@ export async function GET(request: NextRequest) {
 
     const { status, data } = await proxyToBackend(endpoint, "GET", auth);
 
-    if (status >= 200 && status < 300) {
-      return NextResponse.json(
-        { success: true, data: data.data ?? data },
-        { status }
-      );
-    }
     if (status >= 200 && status < 300) {
       return NextResponse.json(
         { success: true, data: data.data ?? data },
