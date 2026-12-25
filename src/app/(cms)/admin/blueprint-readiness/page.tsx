@@ -175,7 +175,7 @@ export default function BlueprintReadinessPage() {
       </div>
       <p className="text-xs text-slate-500">Excellent, support-needed and average figures describe the students on the current page only. Use filters and pagination to inspect other students; these figures are not cohort-wide totals.</p>
 
-      <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1>
+      <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
