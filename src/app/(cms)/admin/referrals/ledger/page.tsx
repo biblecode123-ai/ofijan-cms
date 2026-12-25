@@ -286,7 +286,6 @@ export default function PointsLedgerPage() {
         </CardContent>
       </Card>
 
-}
     </div>
   );
 }
