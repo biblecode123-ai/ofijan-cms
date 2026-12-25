@@ -37,21 +37,34 @@ export async function GET(request: NextRequest) {
 
     const queryParams = new URLSearchParams({
       page,
-      limit,
-      ...(status && { status }),
+      per_page: limit,
+      ...(status && { status: status === "pending" ? "open" : status === "confirmed" ? "resolved" : status === "dismissed" ? "false_positive" : status }),
       ...(severity && { severity }),
       ...(alert_type && { alert_type }),
     });
 
     const { status: resStatus, data } = await proxyToBackend(
-      `/referrals/fraud?${queryParams}`,
+      `/admin/affiliate/fraud-logs?${queryParams}`,
       "GET",
       auth
     );
     
     if (resStatus >= 200 && resStatus < 300) {
+      const payload = data.data ?? data;
+      const rows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+      const mappedRows = rows.map((item: any) => ({
+        ...item,
+        alert_type: item.type,
+        user_name: item.user?.name || (item.user_id ? `User #${item.user_id}` : "Unknown user"),
+        user_email: item.user?.email || "",
+        status: item.status === "open" ? "pending" : item.status === "resolved" ? "confirmed" : item.status === "false_positive" ? "dismissed" : item.status,
+        action_taken: "none",
+        points_adjusted: 0,
+        reviewed_by: null,
+        reviewed_at: null,
+      }));
       return NextResponse.json(
-        { success: true, data: data.data ?? data },
+        { success: true, data: { ...payload, data: mappedRows } },
         { status: resStatus }
       );
     }
@@ -75,11 +88,20 @@ export async function PUT(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     
+    const input = JSON.parse(body || "{}");
+    const resolution = {
+      status: input.status === "dismissed" || input.action === "dismiss" ? "false_positive" : "resolved",
+      resolution_notes: typeof input.resolution_notes === "string" && input.resolution_notes.trim()
+        ? input.resolution_notes
+        : input.action === "dismiss"
+          ? "Dismissed as a false positive by an administrator."
+          : "Confirmed and resolved by an administrator.",
+    };
     const { status, data } = await proxyToBackend(
-      `/referrals/fraud/${id}`,
-      "PUT",
+      `/admin/affiliate/fraud-logs/${id}/resolve`,
+      "POST",
       auth,
-      body
+      JSON.stringify(resolution)
     );
     
     if (status >= 200 && status < 300) {
