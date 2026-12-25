@@ -155,10 +155,10 @@ export default function BlueprintReadinessPage() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Total Students", value: totalItems, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
-          { label: "Excellent Readiness", value: students.filter(s => s.readiness_score >= 80).length, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Need Support", value: students.filter(s => s.readiness_score < 40).length, icon: AlertCircle, color: "text-red-600", bg: "bg-red-50" },
-          { label: "Avg Readiness", value: students.length > 0 ? `${Math.round(students.reduce((sum, s) => sum + (s.readiness_score || 0), 0) / students.length)}%` : "0%", icon: Gauge, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Students matching filters", value: totalItems, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+          { label: "Excellent (this page)", value: students.filter(s => s.readiness_score >= 80).length, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
+          { label: "Need support (this page)", value: students.filter(s => s.readiness_score < 40).length, icon: AlertCircle, color: "text-red-600", bg: "bg-red-50" },
+          { label: "Page average readiness", value: students.length > 0 ? `${Math.round(students.reduce((sum, s) => sum + (s.readiness_score || 0), 0) / students.length)}%` : "0%", icon: Gauge, color: "text-blue-600", bg: "bg-blue-50" },
         ].map((stat, i) => (
           <div key={i} className="bg-white border border-slate-100 rounded-xl p-5 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
             <div className={cn("p-3 rounded-lg shrink-0", stat.bg)}>
@@ -173,8 +173,9 @@ export default function BlueprintReadinessPage() {
           </div>
         ))}
       </div>
+      <p className="text-xs text-slate-500">Excellent, support-needed and average figures describe the students on the current page only. Use filters and pagination to inspect other students; these figures are not cohort-wide totals.</p>
 
-      <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
+      <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1>
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
