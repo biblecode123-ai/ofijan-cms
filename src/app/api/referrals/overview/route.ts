@@ -4,7 +4,7 @@ const LARAVEL_API_URL = (
   process.env.APP_URL ||
   process.env.API_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://ofijan.barakaagroplc.com"
+  "https://2019api.ofijan.com"
 ).replace(/\/api\/?$/, "");
 
 async function proxyToBackend(
