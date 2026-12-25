@@ -1060,7 +1060,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       onChange={(e) => handleInputChange("seo_title", e.target.value)}
                       className="bg-white"
                     />
-                    <p className="text-xs text-[#77758A]">Suggested: {[formData.exam_title, formData.academic_year].filter(Boolean).join(" – ") || "Your exam title"}</p>
+                    <p className="text-xs text-[#77758A]">Suggested: {[formData.exam_title, formData.academic_year].filter(Boolean).join(" – ") || "Your exam title"}. Ofijan is appended automatically.</p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="seo_description" className="text-sm font-medium">SEO description</Label>
@@ -1089,7 +1089,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                   </div>
                   <div className="rounded-lg border border-[#E6E3F5] bg-white p-3">
                     <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#77758A]">Google result preview</p>
-                    <p className="text-sm font-medium text-[#1A0DAB]">{formData.seo_title?.trim() || [formData.exam_title, formData.academic_year].filter(Boolean).join(" – ") || "Exam title"}</p>
+                    <p className="text-sm font-medium text-[#1A0DAB]">{formData.seo_title?.trim() || [formData.exam_title, formData.academic_year].filter(Boolean).join(" – ") || "Exam title"} | Ofijan</p>
                     <p className="mt-1 text-xs text-[#287A3E]">ofijan.com/exam/{initialData?.id || "exam-id"}</p>
                     <p className="mt-1 text-xs leading-relaxed text-[#555]">{formData.seo_description?.trim() || "A description will be generated from the exam details and available practice content."}</p>
                   </div>
