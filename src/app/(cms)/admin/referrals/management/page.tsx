@@ -63,7 +63,15 @@ export default function ReferralManagementPage() {
         ...(statusFilter !== "all" && { status: statusFilter }),
       });
       
-      const response = await fetch(`/api/referrals/management?${params}`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/management?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
