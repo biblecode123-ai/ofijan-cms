@@ -21,6 +21,7 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
       - name: Block tracked dotenv files
         shell: bash
         run: |
@@ -31,35 +32,6 @@ jobs:
             echo "$tracked_env_files"
             exit 1
           fi
-          # Never publish repository environment files to the hosting account.
-          find deploy -type f -name '.env*' -delete
-          test -f deploy/server.js
-          echo "Deployment package assembled successfully."
-
-      - name: Upload application to cPanel via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.CPANEL_FTP_SERVER }}
-          username: ${{ secrets.CPANEL_FTP_USERNAME }}
-          password: ${{ secrets.CPANEL_FTP_PASSWORD }}
-          protocol: ftps
-          port: 21
-          local-dir: ./deploy/
-          server-dir: /
-          dangerous-clean-slate: false
-          state-name: .ftp-deploy-sync-state.json
-          exclude: |
-            **/.env*
-            **/.git*
-            **/.github/**
-            **/node_modules/**
- || true)"
-          if [ -n "$tracked_env_files" ]; then
-            echo "Refusing to deploy: real dotenv files must not be committed:"
-            printf '%s\\n' "$tracked_env_files"
-            exit 1
-          fi
-
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
