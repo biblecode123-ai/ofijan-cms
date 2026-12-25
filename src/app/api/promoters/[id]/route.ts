@@ -38,11 +38,11 @@ export async function GET(
 
     let endpoint = "";
     if (action === "commissions") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/commissions`;
+      endpoint = `/admin/affiliate/commissions?promoter_id=${encodeURIComponent(promoterId)}&per_page=50`;
     } else if (action === "withdrawals") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/withdrawals`;
+      endpoint = `/admin/affiliate/withdrawals?promoter_id=${encodeURIComponent(promoterId)}&per_page=50`;
     } else if (action === "attributions") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/attributions`;
+      endpoint = `/admin/affiliate/attributions?promoter_id=${encodeURIComponent(promoterId)}&per_page=50`;
     } else {
       endpoint = `/admin/affiliate/promoters/${promoterId}`;
     }
