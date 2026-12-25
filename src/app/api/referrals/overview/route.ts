@@ -1,18 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const LARAVEL_API_URL = (
-  process.env.APP_URL ||
-  process.env.API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://2019api.ofijan.com"
-).replace(/\/api\/?$/, "");
+import { getBackendApiUrl } from "@/lib/backend-url";
 
 async function proxyToBackend(
   endpoint: string,
   method: string,
   authHeader: string | null
 ) {
-  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
+  const url = getBackendApiUrl(`/v1${endpoint}`);
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
