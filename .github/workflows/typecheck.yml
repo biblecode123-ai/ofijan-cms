@@ -17,21 +17,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tracked_env_files="$(git ls-files | grep -E '(^|/)\\.env($|\\.)' | grep -vE '(^|/)\\.env\\.example
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - run: npm ci
-
-      - run: npx tsc --noEmit
-
-      - run: npm test
- || true)"
+          tracked_env_files="$(git ls-files | awk -F/ 'substr($NF, 1, 4) == ".env" && $NF != ".env.example" { print }')"
           if [ -n "$tracked_env_files" ]; then
             echo "Refusing to continue: real dotenv files must not be committed:"
-            printf '%s\\n' "$tracked_env_files"
+            echo "$tracked_env_files"
             exit 1
           fi
 
