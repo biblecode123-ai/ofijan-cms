@@ -74,7 +74,15 @@ export default function RewardsPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch(`/api/referrals/rewards?type=rewards`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/rewards?type=rewards`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -93,7 +101,15 @@ export default function RewardsPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch(`/api/referrals/rewards?type=redemptions`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/rewards?type=redemptions`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -118,9 +134,14 @@ export default function RewardsPage() {
 
   const createReward = async (rewardData: Partial<Reward>) => {
     try {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
       const response = await fetch("/api/referrals/rewards", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(rewardData),
       });
       
@@ -135,9 +156,14 @@ export default function RewardsPage() {
 
   const updateReward = async (id: number, rewardData: Partial<Reward>) => {
     try {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
       const response = await fetch(`/api/referrals/rewards?id=${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ id, ...rewardData }),
       });
       
@@ -152,8 +178,14 @@ export default function RewardsPage() {
 
   const deleteReward = async (id: number) => {
     try {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
       const response = await fetch(`/api/referrals/rewards?id=${id}`, {
         method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
       });
       
       if (response.ok) {
