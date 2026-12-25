@@ -65,7 +65,15 @@ export default function PointsLedgerPage() {
         ...(sourceFilter !== "all" && { source_type: sourceFilter }),
       });
       
-      const response = await fetch(`/api/referrals/ledger?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/ledger?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
