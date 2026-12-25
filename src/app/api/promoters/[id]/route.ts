@@ -1,11 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const LARAVEL_API_URL = (
-  process.env.APP_URL ||
-  process.env.API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://ofijan.barakaagroplc.com"
-).replace(/\/api\/?$/, "");
+import { getBackendApiUrl } from "@/lib/backend-url";
 
 async function proxyToBackend(
   endpoint: string,
@@ -13,7 +7,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
+  const url = getBackendApiUrl(`/v1${endpoint}`);
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -31,42 +25,6 @@ async function proxyToBackend(
   return { status: res.status, data };
 }
 
-const mockPromoterDetail = {
-  data: {
-    id: 1,
-    user: { id: 1, name: "John Doe", email: "john@example.com", is_premium: true },
-    referral_code: "JOHN123",
-    status: "active",
-    total_earned: 4500,
-    total_referrals: 45,
-    premium_referrals: 8,
-    commission_balance: { pending: 1200, approved: 2300, paid: 1000 },
-    wallet_balance: { pending: 1200, approved: 2300, paid: 1000, lifetime_paid: 1000 },
-    payout_method: "bank_transfer",
-    payout_details: { account_name: "John Doe", account_number: "****1234", bank: "CBE" },
-    approver: { id: 10, name: "Admin User" },
-    approved_at: "2024-06-16T10:00:00Z",
-    created_at: "2024-06-15T10:00:00Z",
-    updated_at: "2024-07-20T10:00:00Z",
-    stats: {
-      total_commission_earned: 4500,
-      monthly_earnings: 1200,
-      click_through_rate: "3.2%",
-      conversion_rate: "12.5%",
-      avg_commission_per_referral: 100,
-    },
-    recent_commissions: [
-      { id: 101, type: "referral", amount: 100, status: "approved", created_at: "2024-07-19T10:00:00Z" },
-      { id: 102, type: "ad_revenue", amount: 50, status: "pending", created_at: "2024-07-18T10:00:00Z" },
-      { id: 103, type: "premium", amount: 500, status: "paid", created_at: "2024-07-15T10:00:00Z" },
-    ],
-    recent_withdrawals: [
-      { id: 201, amount: 500, status: "paid", method: "bank_transfer", created_at: "2024-07-10T10:00:00Z" },
-      { id: 202, amount: 300, status: "pending", method: "bank_transfer", created_at: "2024-07-22T10:00:00Z" },
-    ],
-  },
-};
-
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -80,11 +38,11 @@ export async function GET(
 
     let endpoint = "";
     if (action === "commissions") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/commissions`;
+      endpoint = `/admin/affiliate/commissions?promoter_id=${encodeURIComponent(promoterId)}&per_page=50`;
     } else if (action === "withdrawals") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/withdrawals`;
+      endpoint = `/admin/affiliate/withdrawals?promoter_id=${encodeURIComponent(promoterId)}&per_page=50`;
     } else if (action === "attributions") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/attributions`;
+      endpoint = `/admin/affiliate/attributions?promoter_id=${encodeURIComponent(promoterId)}&per_page=50`;
     } else {
       endpoint = `/admin/affiliate/promoters/${promoterId}`;
     }
@@ -97,32 +55,17 @@ export async function GET(
         { status }
       );
     }
+    return NextResponse.json(
+      { success: false, message: data?.message || data?.error || `Backend request failed (${status})` },
+      { status }
+    );
   } catch (error: any) {
-    console.log("Backend unreachable for promoter detail, using mock");
-  }
-
-  // Fallback to mock
-  if (action === "commissions") {
+    console.error("Promoter detail API request failed:", error);
     return NextResponse.json(
-      {
-        success: true,
-        data: mockPromoterDetail.data.recent_commissions,
-        meta: { current_page: 1, last_page: 1, total: 3 },
-      },
-      { status: 200 }
+      { success: false, message: "Promoter data is temporarily unavailable. Please try again." },
+      { status: 502 }
     );
   }
-  if (action === "withdrawals") {
-    return NextResponse.json(
-      {
-        success: true,
-        data: mockPromoterDetail.data.recent_withdrawals,
-        meta: { current_page: 1, last_page: 1, total: 2 },
-      },
-      { status: 200 }
-    );
-  }
-  return NextResponse.json({ success: true, data: mockPromoterDetail.data }, { status: 200 });
 }
 
 export async function POST(
@@ -147,7 +90,7 @@ export async function POST(
     } else if (action === "suspend") {
       endpoint = `/admin/affiliate/promoters/${promoterId}/suspend`;
     } else if (action === "delete") {
-      endpoint = `/admin/affiliate/promoters/${promoterId}/delete`;
+      endpoint = `/admin/affiliate/promoters/${promoterId}`;
     } else if (action === "restore") {
       endpoint = `/admin/affiliate/promoters/${promoterId}/restore`;
     } else if (action === "mark-commission-paid") {
@@ -166,7 +109,7 @@ export async function POST(
       return NextResponse.json({ success: false, message: "Unknown action" }, { status: 400 });
     }
 
-    const { status, data } = await proxyToBackend(endpoint, "POST", auth, body);
+    const { status, data } = await proxyToBackend(endpoint, action === "delete" ? "DELETE" : "POST", auth, body);
     return NextResponse.json(
       { success: status < 300, data: data.data ?? data },
       { status }

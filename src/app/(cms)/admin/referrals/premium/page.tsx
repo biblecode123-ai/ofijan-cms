@@ -24,7 +24,6 @@ import {
   RefreshCw,
   Search,
   Filter,
-  Plus,
   CheckCircle,
   XCircle,
   Calendar,
@@ -61,7 +60,6 @@ export default function PremiumControlPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(0);
-  const [showAssignModal, setShowAssignModal] = useState(false);
 
   // Audit log state
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -82,7 +80,15 @@ export default function PremiumControlPage() {
         ...(subscriptionFilter !== "all" && { subscription_type: subscriptionFilter }),
       });
       
-      const response = await fetch(`/api/referrals/premium?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/premium?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -106,7 +112,12 @@ export default function PremiumControlPage() {
         page: auditPage.toString(),
         per_page: auditPerPage.toString(),
       });
-      const response = await fetch(`/api/referrals/premium/audit?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) return;
+      const response = await fetch(`/api/referrals/premium/audit?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       if (result.success) {
         setAuditLogs(result.data.data || []);
@@ -130,22 +141,6 @@ export default function PremiumControlPage() {
     setAuditPage(1);
   }, [auditPerPage]);
 
-  const assignPremium = async (userId: number, subscriptionType: string) => {
-    try {
-      const response = await fetch("/api/referrals/premium", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: userId, subscription_type: subscriptionType }),
-      });
-      
-      if (response.ok) {
-        fetchUsers();
-        setShowAssignModal(false);
-      }
-    } catch (err) {
-      console.error("Error assigning premium:", err);
-    }
-  };
 
   useEffect(() => {
     fetchUsers();
@@ -232,10 +227,6 @@ export default function PremiumControlPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => setShowAssignModal(true)} size="sm">
-            <Plus className="h-4 w-4 mr-2" />
-            Assign Premium
-          </Button>
           <Button onClick={fetchUsers} variant="outline" size="sm">
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
@@ -573,42 +564,6 @@ export default function PremiumControlPage() {
         )}
       </Card>
 
-      {showAssignModal && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Assign Premium Status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm font-medium">User ID</label>
-                <Input placeholder="Enter user ID" />
-              </div>
-              <div>
-                <label className="text-sm font-medium">Subscription Type</label>
-                <Select>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select subscription type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="trial">Trial</SelectItem>
-                    <SelectItem value="monthly">Monthly</SelectItem>
-                    <SelectItem value="yearly">Yearly</SelectItem>
-                    <SelectItem value="lifetime">Lifetime</SelectItem>
-                    <SelectItem value="points_unlocked">Points Unlocked</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex gap-2 justify-end">
-                <Button onClick={() => setShowAssignModal(false)} variant="outline">
-                  Cancel
-                </Button>
-                <Button>Assign Premium</Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

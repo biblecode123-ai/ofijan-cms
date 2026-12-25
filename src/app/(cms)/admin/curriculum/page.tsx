@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import Link from "next/link";
 import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi, curriculumApi } from "@/lib/api";
 import type { ExamCategory, CurriculumValidationReport, CurriculumImportStrategy } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -27,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { buildCourseImportDocument } from "@/lib/curriculum-course-import";
 import {
   Building2,
   BookOpen,
@@ -53,7 +53,6 @@ import {
   Upload,
   Download,
   FileJson,
-  History,
 } from "lucide-react";
 
 // ─── Constants ──────────────────────────────────────────
@@ -351,7 +350,50 @@ export default function CurriculumPage() {
     }
   };
 
+  const [exportingCourseId, setExportingCourseId] = useState<number | null>(null);
+
+  const handleExportCourse = async (course: any) => {
+    if (!course?.id || exportingCourseId === course.id) return;
+    try {
+      setExportingCourseId(course.id);
+      const data = await curriculumApi.exportCourse(course.id);
+
+      if (!data || typeof data !== "object") {
+        throw new Error("Invalid response format received from export endpoint.");
+      }
+
+      if (data.success === false || data.error) {
+        throw new Error(data.message || data.error || "Course export failed.");
+      }
+
+      if (data.type !== "ofijan_curriculum") {
+        throw new Error("Unexpected export document type.");
+      }
+
+      const cleanName = (course.name || "course")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const filename = `ofijan-curriculum-${cleanName}-${course.id}-${dateStr}.json`;
+
+      exportData(data, filename);
+
+      const chapters = data.totals?.chapters || 0;
+      if (chapters === 0) {
+        toast.info(`Course "${course.name}" has no chapters (exported empty file)`);
+      } else {
+        toast.success(`Course "${course.name}" exported (${chapters} chapters)`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Export failed");
+    } finally {
+      setExportingCourseId(null);
+    }
+  };
+
   const [importDept, setImportDept] = useState<any | null>(null);
+  const [importCourse, setImportCourse] = useState<any | null>(null);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importDoc, setImportDoc] = useState<any | null>(null);
@@ -364,6 +406,7 @@ export default function CurriculumPage() {
 
   const handleOpenDepartmentImport = (dept: any) => {
     setImportDept(dept);
+    setImportCourse(null);
     setImportFile(null);
     setImportDoc(null);
     setImportReport(null);
@@ -372,6 +415,52 @@ export default function CurriculumPage() {
     setImportValidating(false);
     setImportSubmitting(false);
     setImportDialogOpen(true);
+  };
+
+  const handleOpenCourseImport = (course: any) => {
+    setImportCourse(course);
+    setImportDept(null);
+    setImportFile(null);
+    setImportDoc(null);
+    setImportReport(null);
+    setImportResult(null);
+    setImportStrategy("create_only");
+    setImportValidating(false);
+    setImportSubmitting(false);
+    setImportDialogOpen(true);
+  };
+
+  const targetDepartmentIdFor = (course: any): number | undefined => {
+    const deptNode = path.find((p) => p.level === "department");
+    const id = deptNode?.id ?? course?.department_id;
+    return id != null ? Number(id) : undefined;
+  };
+
+  const handleDownloadCourseTemplate = async (course: any) => {
+    try {
+      if (!course?.id) {
+        throw new Error("This course has no id, so it cannot be exported.");
+      }
+      const data: any = await curriculumApi.exportCourse(course.id);
+      if (!data || typeof data !== "object") {
+        throw new Error("Invalid response format received from export endpoint.");
+      }
+      if (data.success === false || data.error) {
+        throw new Error(data.message || data.error || "Course export failed.");
+      }
+      if (data.type !== "ofijan_curriculum") {
+        throw new Error("Unexpected export document type.");
+      }
+      const cleanName = (course?.name || "course")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      exportData(data, `ofijan-course-chapters-template-${cleanName}-${course?.id || "course"}.json`);
+      const chapters = Number(data.totals?.chapters ?? data.curriculum?.[0]?.chapters?.length ?? 0);
+      toast.success(`Downloaded chapters for ${course?.name || "Course"} (${chapters} chapters)`);
+    } catch (err: any) {
+      toast.error(err?.message || "Download failed");
+    }
   };
 
   const handleImportFileChange = async (file: File) => {
@@ -387,8 +476,18 @@ export default function CurriculumPage() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      setImportDoc(parsed);
-      const rep = await curriculumApi.validateImport(parsed, importDept?.id);
+      let doc = parsed;
+      let targetDeptId: number | undefined = importDept?.id;
+      if (importCourse) {
+        const deptNode = path.find((p) => p.level === "department");
+        targetDeptId = targetDepartmentIdFor(importCourse);
+        doc = buildCourseImportDocument(parsed, importCourse, {
+          id: targetDeptId,
+          name: deptNode?.name || "",
+        });
+      }
+      setImportDoc(doc);
+      const rep = await curriculumApi.validateImport(doc, targetDeptId);
       setImportReport(rep);
       if (rep.valid) {
         toast.success(`Validated: ${rep.totals.courses} courses found in file`);
@@ -405,10 +504,12 @@ export default function CurriculumPage() {
   };
 
   const handleConfirmDepartmentImport = async () => {
-    if (!importDept?.id || !importDoc || importSubmitting) return;
+    const targetDeptId = importCourse ? targetDepartmentIdFor(importCourse) : importDept?.id;
+    if (!targetDeptId || !importDoc || importSubmitting) return;
+    const targetName = importCourse?.name || importDept?.name || "Department";
     setImportSubmitting(true);
     try {
-      const res = await curriculumApi.importDepartment(importDept.id, importDoc, importStrategy);
+      const res = await curriculumApi.importDepartment(targetDeptId, importDoc, importStrategy);
       if (res && res.success !== false) {
         setImportResult(res);
         if (importStrategy === "preview" || importStrategy === "preview_only") {
@@ -419,14 +520,45 @@ export default function CurriculumPage() {
           const skippedCounts = res.skipped ?? {};
           const sum = (counts: Record<string, number>) =>
             (counts.courses || 0) + (counts.chapters || 0) + (counts.topics || 0) + (counts.subtopics || 0);
+          const levelRows = [
+            { key: "courses", label: "Course" },
+            { key: "chapters", label: "Chapter" },
+            { key: "topics", label: "Topic" },
+            { key: "subtopics", label: "Sub-topic" },
+          ];
+          const countAt = (counts: Record<string, number>, key: string) => Number(counts?.[key] || 0);
           toast.success(
-            `Imported into ${importDept.name}: ${sum(createdCounts)} created, ${sum(updatedCounts)} updated, ${sum(skippedCounts)} existing kept`
+            `Imported into ${targetName}: ${sum(createdCounts)} created, ${sum(updatedCounts)} updated, ${sum(skippedCounts)} existing kept`,
+            {
+              duration: 12000,
+              description: (
+                <div className="mt-1 space-y-0.5 text-xs">
+                  {levelRows.map(({ key, label }) => (
+                    <div key={key} className="flex flex-wrap gap-x-2">
+                      <span className="font-semibold">{label}:</span>
+                      <span>
+                        created {countAt(createdCounts, key)} · updated {countAt(updatedCounts, key)} · skipped{" "}
+                        {countAt(skippedCounts, key)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ),
+            }
           );
-          fetchItems("department", undefined, page);
+          if (importCourse) {
+            fetchItems(level, currentParentId, 1);
+          } else {
+            fetchItems("department", undefined, page);
+          }
           setImportDialogOpen(false);
           setImportFile(null);
           setImportDoc(null);
           setImportReport(null);
+          // Keep importCourse while the dialog plays its close animation.
+          // Clearing it here made the still-mounted dialog fall back to the
+          // Department title and text ("Import Curriculum — Department"), which
+          // looked like a Department import dialog opening by itself.
         }
       } else {
         throw new Error(res?.message || "Import failed");
@@ -435,23 +567,6 @@ export default function CurriculumPage() {
       toast.error(e?.message || "Failed to import curriculum");
     } finally {
       setImportSubmitting(false);
-    }
-  };
-
-  // Exporting must not blank the browser below, so it keeps its own flag.
-  const [exportingAll, setExportingAll] = useState(false);
-
-  const handleExportAll = async () => {
-    if (exportingAll) return;
-    setExportingAll(true);
-    try {
-      const data = await curriculumApi.exportAll();
-      exportData(data, `ofijan-curriculum-${new Date().toISOString().slice(0, 10)}.json`);
-      toast.success("Full curriculum exported");
-    } catch (err: any) {
-      toast.error(err?.message || "Export failed");
-    } finally {
-      setExportingAll(false);
     }
   };
 
@@ -689,31 +804,49 @@ export default function CurriculumPage() {
       const isEdit = dialog.mode === "edit" && dialog.item;
       switch (level) {
         case "course": {
+          // Send only validated fields: extra keys from the list row (departments,
+          // counts) are not part of the course validation rules.
+          const baseCourse = {
+            name: form.name,
+            ...(form.code != null ? { code: form.code } : {}),
+            ...(form.credit_hours != null && form.credit_hours !== "" ? { credit_hours: Number(form.credit_hours) } : {}),
+            description: form.description || null,
+            is_active: form.is_active !== false,
+          };
           if (isEdit) {
-            await courseApi.update(dialog.item.id, form);
+            await courseApi.update(dialog.item.id, baseCourse);
             toast.success("Course updated");
           } else {
-            await courseApi.create({ ...form, department_id: Number(currentParentId) });
+            await courseApi.create({ ...baseCourse, department_id: Number(currentParentId) });
             toast.success("Course created");
           }
           break;
         }
         case "chapter": {
+          const chapterData = {
+            name: form.name,
+            ...(form.order_index != null && form.order_index !== "" ? { order_index: Number(form.order_index) } : {}),
+            description: form.description || null,
+            ...(form.is_active != null ? { is_active: form.is_active !== false } : {}),
+          };
           if (isEdit) {
-            await chapterApi.update(dialog.item.id, form);
+            await chapterApi.update(dialog.item.id, chapterData);
             toast.success("Chapter updated");
           } else {
-            await chapterApi.create({ ...form, course_id: Number(currentParentId) });
+            await chapterApi.create({ ...chapterData, course_id: Number(currentParentId) });
             toast.success("Chapter created");
           }
           break;
         }
         case "topic": {
-          // The backend topic endpoints expect `topic_name` (required) — sending
-          // `name` is silently ignored and creates empty-named topics.
-          const topicData = isEdit
-            ? { topic_name: form.topic_name || form.name, description: form.description }
-            : { topic_name: form.name || form.topic_name, chapter_id: Number(currentParentId), description: form.description };
+          // The backend validates `name` (required) and then stores it in the
+          // topic_name column. Sending only `topic_name` fails with HTTP 422
+          // "The name field is required"; updates also read `name`.
+          const topicData = {
+            name: form.name || form.topic_name,
+            description: form.description || null,
+            ...(isEdit ? {} : { chapter_id: Number(currentParentId) }),
+          };
           if (isEdit) {
             await topicApi.update(dialog.item.id, topicData);
             toast.success("Topic updated");
@@ -724,9 +857,13 @@ export default function CurriculumPage() {
           break;
         }
         case "subtopic": {
-          const subData = isEdit
-            ? { title: form.title || form.name, content: form.content }
-            : { title: form.name || form.title, topic_id: Number(currentParentId), content: form.content };
+          // Same as topics: the backend requires `name` for create and update
+          // and stores the text in `description`.
+          const subData = {
+            name: form.name || form.title,
+            description: form.description ?? form.content ?? null,
+            ...(isEdit ? {} : { topic_id: Number(currentParentId) }),
+          };
           if (isEdit) {
             await subtopicApi.update(dialog.item.id, subData);
             toast.success("Subtopic updated");
@@ -751,12 +888,33 @@ export default function CurriculumPage() {
         case "course":
           await courseApi.delete(item.id);
           break;
-        case "chapter":
+        case "chapter": {
+          // The backend deletes only the chapter row, which leaves its topics
+          // and sub-topics active. Remove them first so nothing stays live.
+          const topicsRes: any = await topicApi.getByChapter(item.id);
+          const chapterTopics: any[] = Array.isArray(topicsRes) ? topicsRes : topicsRes?.data || [];
+          for (const topic of chapterTopics) {
+            const subsRes: any = await subtopicApi.getByTopic(topic.id);
+            const topicSubs: any[] = Array.isArray(subsRes) ? subsRes : subsRes?.data || [];
+            for (const sub of topicSubs) {
+              await subtopicApi.delete(sub.id);
+            }
+            await topicApi.delete(topic.id);
+          }
           await chapterApi.delete(item.id);
           break;
-        case "topic":
+        }
+        case "topic": {
+          // The backend deletes only the topic row, so remove its sub-topics
+          // first, the same way the chapter delete does.
+          const subsRes: any = await subtopicApi.getByTopic(item.id);
+          const topicSubs: any[] = Array.isArray(subsRes) ? subsRes : subsRes?.data || [];
+          for (const sub of topicSubs) {
+            await subtopicApi.delete(sub.id);
+          }
           await topicApi.delete(item.id);
           break;
+        }
         case "subtopic":
           await subtopicApi.delete(item.id);
           break;
@@ -1033,7 +1191,60 @@ export default function CurriculumPage() {
                 <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
-            <TableCell className="text-right pr-6">{actions}</TableCell>
+            <TableCell className="text-right pr-6">
+              <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  title={`Import chapters, topics and subtopics into ${item.name}`}
+                  className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-white px-2 text-xs font-medium text-[#4B4A56] hover:border-[#594fb6] hover:bg-[#F4F2FC] hover:text-[#594fb6]"
+                  onClick={() => handleOpenCourseImport(item)}
+                >
+                  <Upload className="mr-1 h-3.5 w-3.5" />
+                  Import
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  title={`Export full JSON for ${item.name}`}
+                  disabled={exportingCourseId === item.id}
+                  className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-white px-2 text-xs font-medium text-[#4B4A56] hover:border-[#594fb6] hover:bg-[#F4F2FC] hover:text-[#594fb6]"
+                  onClick={() => handleExportCourse(item)}
+                >
+                  {exportingCourseId === item.id ? (
+                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                  )}
+                  {exportingCourseId === item.id ? "Exporting..." : "Export"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  title={`Download chapters template for ${item.name}`}
+                  className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-white px-2 text-xs font-medium text-[#4B4A56] hover:border-[#594fb6] hover:bg-[#F4F2FC] hover:text-[#594fb6]"
+                  onClick={() => handleDownloadCourseTemplate(item)}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => openEdit(item)}
+                  className="h-8 w-8 rounded-lg text-[#A8A29E] hover:text-amber-600 hover:bg-amber-50"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleDelete(item)}
+                  className="h-8 w-8 rounded-lg text-[#A8A29E] hover:text-red-500 hover:bg-red-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </TableCell>
           </>
         );
       }
@@ -1205,39 +1416,6 @@ export default function CurriculumPage() {
                       </button>
                     )}
                   </div>
-                  <Link href="/admin/curriculum/import">
-                    <Button
-                      variant="outline"
-                      className="h-10 rounded-lg bg-transparent hover:bg-white/10 hover:text-white text-white border-white/20 font-medium text-sm"
-                    >
-                      <Upload className="mr-1.5 h-4 w-4" />
-                      Import JSON
-                    </Button>
-                  </Link>
-                  <Link href="/admin/curriculum/versions">
-                    <Button
-                      variant="outline"
-                      className="h-10 rounded-lg bg-transparent hover:bg-white/10 hover:text-white text-white border-white/20 font-medium text-sm"
-                    >
-                      <History className="mr-1.5 h-4 w-4" />
-                      Versions
-                    </Button>
-                  </Link>
-
-                  <Button
-                    variant="outline"
-                    onClick={handleExportAll}
-                    disabled={exportingAll}
-                    className="h-10 rounded-lg bg-transparent hover:bg-white/10 hover:text-white text-white border-white/20 font-medium text-sm"
-                  >
-                    {exportingAll ? (
-                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Download className="mr-1.5 h-4 w-4" />
-                    )}
-                    {exportingAll ? "Exporting..." : "Export All"}
-                  </Button>
-
                   {canAdd && (
                     <Button
                       onClick={openCreate}
@@ -1657,8 +1835,8 @@ export default function CurriculumPage() {
                 <div className="space-y-1.5">
                   <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Content</Label>
                   <Textarea
-                    value={form.content || ""}
-                    onChange={(e) => setForm({ ...form, content: e.target.value })}
+                    value={form.content ?? form.description ?? ""}
+                    onChange={(e) => setForm({ ...form, content: e.target.value, description: e.target.value })}
                     className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
                     rows={4}
                   />
@@ -1695,23 +1873,29 @@ export default function CurriculumPage() {
                 <Upload className="h-4 w-4 text-indigo-600" />
               </div>
               <span className="min-w-0 flex-1 break-words">
-                Import Curriculum — {importDept?.name || "Department"}
+                {importCourse
+                  ? `Import Chapters — ${importCourse.name || "Course"}`
+                  : `Import Curriculum — ${importDept?.name || "Department"}`}
               </span>
             </DialogTitle>
             <DialogDescription className="text-xs sm:text-sm text-stone-500 break-words mt-1">
-              Upload a JSON curriculum file to import courses, chapters, and topics directly into {importDept?.name || "this department"}.
+              {importCourse
+                ? `Upload a JSON file with chapters, topics and subtopics to add to ${importCourse.name || "this course"}. Existing chapters are kept.`
+                : `Upload a JSON curriculum file to import courses, chapters, and topics directly into ${importDept?.name || "this department"}.`}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-medium text-stone-500">Need a template for {importDept?.name || "this department"}?</span>
+              <span className="text-xs font-medium text-stone-500">
+                {importCourse ? "Need a chapters template for this course?" : `Need a template for ${importDept?.name || "this department"}?`}
+              </span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="h-7 text-xs font-bold gap-1 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50"
-                onClick={() => handleDownloadTemplate(importDept)}
+                onClick={() => (importCourse ? handleDownloadCourseTemplate(importCourse) : handleDownloadTemplate(importDept))}
               >
                 <Download className="h-3 w-3" />
                 Download Template JSON
@@ -1745,7 +1929,9 @@ export default function CurriculumPage() {
                   {importFile ? importFile.name : "Click to select a JSON curriculum file"}
                 </p>
                 <p className="text-xs text-[#A8A29E]">
-                  Accepts exported ofijan-curriculum-*.json files
+                  {importCourse
+                    ? "Accepts a chapters list, a course entry, or an exported ofijan-curriculum-*.json file"
+                    : "Accepts exported ofijan-curriculum-*.json files"}
                 </p>
               </div>
             </div>
@@ -1826,7 +2012,7 @@ export default function CurriculumPage() {
               ) : (
                 <Upload className="mr-1.5 h-4 w-4" />
               )}
-              {importSubmitting ? "Importing..." : `Import into ${importDept?.name || "Department"}`}
+              {importSubmitting ? "Importing..." : `Import into ${importCourse?.name || importDept?.name || "Department"}`}
             </Button>
           </DialogFooter>
         </DialogContent>

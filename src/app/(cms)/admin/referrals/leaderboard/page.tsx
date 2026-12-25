@@ -47,7 +47,15 @@ export default function LeaderboardPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch(`/api/referrals/leaderboard?period=${period}&limit=${limit}`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/leaderboard?period=${period}&limit=${limit}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {

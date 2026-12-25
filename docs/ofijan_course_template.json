@@ -1,0 +1,30 @@
+{
+  "type": "ofijan_curriculum",
+  "schema_version": "1.0",
+  "scope": "department",
+  "department_id": 1,
+  "department": {
+    "id": 1,
+    "name": "Accounting and Finance"
+  },
+  "courses": [
+    {
+      "name": "International Marketing",
+      "code": "MGMT-103",
+      "description": "Introduction to international marketing principles, global trade, and market entry strategies.",
+      "credit_hours": 3,
+      "year_level": 2,
+      "semester": 1,
+      "is_active": true
+    },
+    {
+      "name": "Business Management",
+      "code": "MGMT-104",
+      "description": "Introduction to organizational behavior, planning, and business administration.",
+      "credit_hours": 3,
+      "year_level": 1,
+      "semester": 2,
+      "is_active": true
+    }
+  ]
+}

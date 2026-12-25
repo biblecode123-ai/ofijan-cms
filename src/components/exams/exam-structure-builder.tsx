@@ -553,16 +553,17 @@ export function ExamStructureBuilder({
                       </Select>
 
                       {section.shared_material_type === "scenario" ? (
-                        <Textarea
-                          value={stripHtml(section.shared_material_content)}
-                          disabled={disabled}
-                          rows={6}
-                          placeholder="Write the scenario or case study the students read before answering."
-                          onChange={(event) =>
+                        <RichTextEditor
+                          value={section.shared_material_content}
+                          onChange={(html) =>
                             updateSection(section.key, {
-                              shared_material_content: event.target.value,
+                              shared_material_content: html,
                             })
                           }
+                          placeholder="Write the scenario or case study. Use Insert image URL to add a visual."
+                          ariaLabel="Shared scenario"
+                          minHeight={150}
+                          disabled={disabled}
                         />
                       ) : null}
 
@@ -1382,16 +1383,6 @@ function escapeHtml(value: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
-}
-
-function stripHtml(html: string): string {
-  return (html || "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .trim();
 }
 
 export default ExamStructureBuilder;

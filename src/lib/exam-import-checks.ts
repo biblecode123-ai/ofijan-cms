@@ -230,8 +230,21 @@ export function placementProblems(p: Placement, index: CurriculumIndex): string[
     const subTopic = index.subTopicTopic.get(sub);
     if (subTopic === undefined) {
       problems.push(`sub-topic ${sub} is not in this department's curriculum`);
-    } else if (topic && subTopic !== topic) {
-      problems.push(`sub-topic ${sub} does not belong to topic ${topic}`);
+    } else {
+      if (topic && subTopic !== topic) {
+        problems.push(`sub-topic ${sub} does not belong to topic ${topic}`);
+      }
+      // A sub-topic can be given without its topic. Check the ancestors too.
+      const subChapter = index.topicChapter.get(subTopic);
+      if (!topic && chapter && subChapter !== undefined && subChapter !== chapter) {
+        problems.push(`sub-topic ${sub} does not belong to chapter ${chapter}`);
+      }
+      if (!topic && !chapter && course) {
+        const subCourse = subChapter !== undefined ? index.chapterCourse.get(subChapter) : undefined;
+        if (subCourse !== undefined && subCourse !== course) {
+          problems.push(`sub-topic ${sub} does not belong to course ${course}`);
+        }
+      }
     }
   }
 

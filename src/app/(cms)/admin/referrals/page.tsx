@@ -18,12 +18,15 @@ interface OverviewData {
   total_points_issued: number;
   active_users_engaged: number;
   referral_registrations: number;
-  premium_conversions: number;
+  referred_premium_users: number;
+  premium_conversions?: number; // legacy API alias
   growth_stats: {
     daily_growth: number;
     weekly_growth: number;
     monthly_growth: number;
-    points_growth_rate: number;
+    today_points: number;
+    yesterday_points: number;
+    points_growth_rate: number | null;
   };
   top_referrers: Array<{
     id: number;
@@ -49,7 +52,15 @@ export default function ReferralsOverviewPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/referrals/overview");
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch("/api/referrals/overview", {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -73,15 +84,15 @@ export default function ReferralsOverviewPage() {
     title,
     value,
     icon: Icon,
-    trend,
-    trendValue,
+    changePercent,
+    detail,
     color = "blue",
   }: {
     title: string;
     value: number | string;
     icon: any;
-    trend?: "up" | "down";
-    trendValue?: number;
+    changePercent?: number | null;
+    detail?: string;
     color?: "blue" | "green" | "purple" | "orange";
   }) => {
     const colorClasses = {
@@ -98,18 +109,21 @@ export default function ReferralsOverviewPage() {
             <div>
               <p className="text-sm font-medium text-muted-foreground">{title}</p>
               <p className="text-3xl font-bold mt-2">{value}</p>
-              {trend && trendValue && (
+              {changePercent !== undefined && changePercent !== null && (
                 <div className="flex items-center mt-2 text-sm">
-                  {trend === "up" ? (
+                  {changePercent >= 0 ? (
                     <ArrowUpRight className="h-4 w-4 text-green-600 mr-1" />
                   ) : (
                     <ArrowDownRight className="h-4 w-4 text-red-600 mr-1" />
                   )}
-                  <span className={trend === "up" ? "text-green-600" : "text-red-600"}>
-                    {trendValue}%
+                  <span className={changePercent >= 0 ? "text-green-600" : "text-red-600"}>
+                    {Math.abs(changePercent)}%
                   </span>
-                  <span className="text-muted-foreground ml-1">from last period</span>
+                  <span className="text-muted-foreground ml-1">vs yesterday</span>
                 </div>
+              )}
+              {detail && (
+                <p className="mt-2 text-xs text-muted-foreground">{detail}</p>
               )}
             </div>
             <div className={`p-3 rounded-lg ${colorClasses[color]}`}>
@@ -164,32 +178,29 @@ export default function ReferralsOverviewPage() {
           title="Total Points Issued"
           value={data.total_points_issued.toLocaleString()}
           icon={Trophy}
-          trend="up"
-          trendValue={data.growth_stats.points_growth_rate}
+          changePercent={data.growth_stats.points_growth_rate}
+          detail={`Today: ${data.growth_stats.today_points.toLocaleString()} · Yesterday: ${data.growth_stats.yesterday_points.toLocaleString()}`}
           color="purple"
         />
         <StatCard
-          title="Active Users"
+          title="Referred Students with Point Activity"
           value={data.active_users_engaged.toLocaleString()}
           icon={Users}
-          trend="up"
-          trendValue={data.growth_stats.monthly_growth}
+          detail="Distinct referred students earning points in the last 30 days"
           color="blue"
         />
         <StatCard
           title="Referral Registrations"
           value={data.referral_registrations.toLocaleString()}
           icon={Gift}
-          trend="up"
-          trendValue={data.growth_stats.weekly_growth}
+          detail={`${data.growth_stats.daily_growth} today · ${data.growth_stats.weekly_growth} in the last 7 days`}
           color="green"
         />
         <StatCard
-          title="Premium Conversions"
-          value={data.premium_conversions.toLocaleString()}
+          title="Referred Premium Users"
+          value={data.referred_premium_users.toLocaleString()}
           icon={Crown}
-          trend="up"
-          trendValue={data.growth_stats.daily_growth}
+          detail="Current Premium users among all referred students"
           color="orange"
         />
       </div>

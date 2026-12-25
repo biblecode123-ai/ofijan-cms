@@ -23,22 +23,20 @@ import {
   RefreshCw,
   Filter,
   AlertTriangle,
-  Ban,
-  UserX,
   Eye,
   CheckCircle,
 } from "lucide-react";
 
 interface FraudAlert {
-  id: number;
-  user_id: number;
+  id: string;
+  user_id: number | null;
   user_name: string;
   user_email: string;
-  alert_type: "fake_referral" | "session_abuse" | "multiple_accounts" | "suspicious_pattern";
+  alert_type: string;
   severity: "low" | "medium" | "high" | "critical";
   description: string;
   evidence: any;
-  status: "pending" | "under_review" | "confirmed" | "dismissed";
+  status: "pending" | "confirmed" | "dismissed";
   action_taken: "none" | "points_reduced" | "account_blocked" | "account_suspended" | "warning_issued";
   points_adjusted: number;
   reviewed_by: string | null;
@@ -66,7 +64,15 @@ export default function FraudDetectionPage() {
         ...(severityFilter !== "all" && { severity: severityFilter }),
       });
       
-      const response = await fetch(`/api/referrals/fraud?${params}`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/fraud?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -83,14 +89,21 @@ export default function FraudDetectionPage() {
     }
   };
 
-  const handleAction = async (alertId: number, action: string, pointsAdjustment?: number) => {
+  const handleAction = async (alertId: string, action: "dismiss" | "confirm") => {
     try {
-      const response = await fetch(`/api/referrals/fraud/${alertId}`, {
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/fraud?id=${alertId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           action,
-          points_adjusted: pointsAdjustment || 0,
           status: action === "dismiss" ? "dismissed" : "confirmed",
         }),
       });
@@ -124,7 +137,6 @@ export default function FraudDetectionPage() {
   const getStatusBadge = (status: string) => {
     const styles = {
       pending: "bg-gray-100 text-gray-800",
-      under_review: "bg-blue-100 text-blue-800",
       confirmed: "bg-green-100 text-green-800",
       dismissed: "bg-gray-100 text-gray-600",
     };
@@ -136,14 +148,13 @@ export default function FraudDetectionPage() {
   };
 
   const getAlertTypeBadge = (type: string) => {
-    const styles = {
-      fake_referral: "bg-purple-100 text-purple-800",
-      session_abuse: "bg-orange-100 text-orange-800",
-      multiple_accounts: "bg-red-100 text-red-800",
-      suspicious_pattern: "bg-yellow-100 text-yellow-800",
+    const styles: Record<string, string> = {
+      duplicate_ip: "bg-orange-100 text-orange-800",
+      self_referral: "bg-red-100 text-red-800",
+      rapid_registration: "bg-yellow-100 text-yellow-800",
     };
     return (
-      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${styles[type as keyof typeof styles]}`}>
+      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${styles[type] || "bg-gray-100 text-gray-800"}`}>
         {type.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())}
       </span>
     );
@@ -195,7 +206,6 @@ export default function FraudDetectionPage() {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="under_review">Under Review</SelectItem>
                 <SelectItem value="confirmed">Confirmed</SelectItem>
                 <SelectItem value="dismissed">Dismissed</SelectItem>
               </SelectContent>
@@ -250,7 +260,7 @@ export default function FraudDetectionPage() {
                         <p className="text-sm">{alert.description}</p>
                       </TableCell>
                       <TableCell>
-                        {alert.status === "pending" || alert.status === "under_review" ? (
+                        {alert.status === "pending" ? (
                           <div className="flex gap-2">
                             <Button
                               size="sm"
@@ -263,10 +273,10 @@ export default function FraudDetectionPage() {
                             <Button
                               size="sm"
                               variant="destructive"
-                              onClick={() => handleAction(alert.id, "block", -1000)}
+                              onClick={() => handleAction(alert.id, "confirm")}
                             >
-                              <Ban className="h-3 w-3 mr-1" />
-                              Block
+                              <CheckCircle className="h-3 w-3 mr-1" />
+                              Confirm
                             </Button>
                           </div>
                         ) : (

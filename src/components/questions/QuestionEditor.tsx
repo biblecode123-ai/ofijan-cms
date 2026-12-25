@@ -59,6 +59,10 @@ import { InstructionList, PendingInstructionList, contextTypeFor } from "./edito
 import { QuestionPreview } from "./editor/QuestionPreview";
 import { ShuffleRulePanel } from "./editor/ShuffleRulePanel";
 import { ImageField } from "./editor/ImageField";
+import { ImageGalleryField } from "./editor/ImageGalleryField";
+import { ChartEditor } from "@/components/standalone-quiz/ChartEditor";
+import { TableEditor } from "@/components/standalone-quiz/TableEditor";
+import type { ChartDraft, TableDraft } from "@/lib/standalone-quiz-api";
 
 import {
   BLOOM_LEVELS,
@@ -187,6 +191,8 @@ export default function QuestionEditor({
   const [passages, setPassages] = useState<Passage[]>([]);
   const [passagesLoading, setPassagesLoading] = useState(false);
   const [pendingInstructions, setPendingInstructions] = useState<string[]>([]);
+  const [savedInstructions, setSavedInstructions] = useState<string[]>([]);
+  const [instructionRevision, setInstructionRevision] = useState(0);
   const [instructionTab, setInstructionTab] = useState<"question" | "passage" | "exam">("question");
   const [saving, setSaving] = useState<null | "return" | "another">(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -197,6 +203,71 @@ export default function QuestionEditor({
   const questionFieldRef = useRef<HTMLDivElement>(null);
 
   const patch = useCallback((next: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...next })), []);
+  const refreshSavedInstructions = useCallback(() => setInstructionRevision((revision) => revision + 1), []);
+
+  // Resolve the saved instruction scopes for the exact student preview.
+  // QuestionResource may already return merged instructions; this supplements
+  // them when the editor changes the selected passage or loads a group context.
+  useEffect(() => {
+    let cancelled = false;
+    const loadSavedInstructionScopes = async () => {
+      const requests: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
+      const examType = contextTypeFor("exam");
+      const groupType = contextTypeFor("group");
+      const passageType = contextTypeFor("passage");
+      const questionType = contextTypeFor("question");
+      if (examId && examType) requests.push(instructionApi.getAll(examType, examId).catch(() => []));
+      if (draft.groupId && groupType) requests.push(instructionApi.getAll(groupType, draft.groupId).catch(() => []));
+      if (draft.passageMode === "existing" && draft.passageId && passageType) {
+        requests.push(instructionApi.getAll(passageType, draft.passageId).catch(() => []));
+      }
+      if (isEdit && questionId && questionType) requests.push(instructionApi.getAll(questionType, questionId).catch(() => []));
+      const results = await Promise.all(requests);
+      if (cancelled) return;
+      const content = results.flatMap((result: any) => {
+        const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+        return list
+          .filter((item: any) => item && item.is_active !== false && typeof item.content === "string")
+          .sort((a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0))
+          .map((item: any) => item.content.trim())
+          .filter(Boolean);
+      });
+      setSavedInstructions([...new Set(content)]);
+    };
+    loadSavedInstructionScopes();
+    return () => { cancelled = true; };
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
+
+  // Keep the author preview aligned with the saved student-facing instruction
+  // scopes, not only the unsaved instructions typed in this editor.
+  useEffect(() => {
+    let cancelled = false;
+    const loadPreviewInstructions = async () => {
+      const scopes: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
+      const examContextType = contextTypeFor("exam");
+      const groupContextType = contextTypeFor("group");
+      const passageContextType = contextTypeFor("passage");
+      const questionContextType = contextTypeFor("question");
+      if (examId && examContextType) scopes.push(instructionApi.getAll(examContextType, examId).catch(() => []));
+      if (draft.groupId && groupContextType) scopes.push(instructionApi.getAll(groupContextType, draft.groupId).catch(() => []));
+      if (draft.passageMode === "existing" && draft.passageId && passageContextType) {
+        scopes.push(instructionApi.getAll(passageContextType, draft.passageId).catch(() => []));
+      }
+      if (isEdit && questionId && questionContextType) scopes.push(instructionApi.getAll(questionContextType, questionId).catch(() => []));
+      const results = await Promise.all(scopes);
+      if (cancelled) return;
+      const entries = results.flatMap((result: any) => {
+        const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+        return list
+          .filter((item: any) => item && item.is_active !== false && typeof item.content === "string" && item.content.trim())
+          .sort((a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0))
+          .map((item: any) => item.content.trim());
+      });
+      setSavedPreviewInstructions([...new Set(entries)]);
+    };
+    loadPreviewInstructions();
+    return () => { cancelled = true; };
+  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
 
   // ---------------------------------------------------------------- loading
 
@@ -273,6 +344,12 @@ export default function QuestionEditor({
         }
         if (cancelled) return;
         const loaded = draftFromQuestion({ ...q, options });
+        const existingMerged = Array.isArray(q?.merged_instructions)
+          ? q.merged_instructions
+          : Array.isArray(q?.instructions) ? q.instructions : [];
+        setSavedInstructions(existingMerged
+          .map((item: any) => typeof item === "string" ? item : String(item?.content || ""))
+          .filter((content: string) => content.trim().length > 0));
         const isMatching = loaded.type === "matching";
         const lostPairs = isMatching && options.length === 0 && !(Array.isArray(q?.matching_pairs) && q.matching_pairs.length > 0);
         setAnswersLocked(lostPairs);
@@ -316,6 +393,10 @@ export default function QuestionEditor({
     if (draft.passageMode === "new" && draft.newPassageContent.trim()) return { title: draft.newPassageTitle, content: draft.newPassageContent };
     return null;
   }, [draft.passageMode, draft.passageId, draft.newPassageTitle, draft.newPassageContent, passages]);
+  const previewInstructions = useMemo(
+    () => [...savedInstructions, ...pendingInstructions].filter((content) => content.trim().length > 0),
+    [savedInstructions, pendingInstructions],
+  );
   const perItemMatching = draft.type === "matching" && draft.matchingFormat === "per_item";
   const listPath = examQuestionsPath(area, examId);
 
@@ -380,6 +461,7 @@ export default function QuestionEditor({
             updateQuestion: (id, p) => questionApi.update(id, p as any),
             teacherAddQuestions: (id, body) => teacherApi.addQuestionsToExam(id, body as any),
             createPassage: (data) => passageApi.create(data),
+            deletePassage: (id) => passageApi.delete(id),
           },
         );
       } catch (err) {
@@ -695,7 +777,7 @@ export default function QuestionEditor({
           <CardTitle className="text-sm font-semibold text-slate-800">Student view</CardTitle>
         </CardHeader>
         <CardContent className={cn(!inModal && "max-h-[60vh] overflow-y-auto")}>
-          <QuestionPreview draft={draft} passage={selectedPassage} instructions={pendingInstructions} />
+          <QuestionPreview draft={draft} passage={selectedPassage} instructions={previewInstructions} />
         </CardContent>
       </Card>
     </div>
@@ -745,14 +827,11 @@ export default function QuestionEditor({
           >
             <div ref={questionFieldRef} className="space-y-3">
               {!perItemMatching && (
-                <MathTextarea
-                  id="qe-question-text"
+                <RichContentEditor
                   value={draft.text}
                   onChange={(text) => patch({ text })}
-                  rows={draft.type === "matching" ? 2 : 5}
+                  minHeight={draft.type === "matching" ? 100 : 150}
                   allowBlank={draft.type === "blank"}
-                  invalid={hasIssue("text")}
-                  ariaLabel="Question text"
                   placeholder={
                     draft.type === "matching"
                       ? "Optional. For example: Match each country with its capital."
@@ -764,6 +843,70 @@ export default function QuestionEditor({
               )}
               <FieldError messages={issuesFor("text")} />
               <ImageField value={draft.image} onChange={(image) => patch({ image })} />
+              <ImageGalleryField value={draft.images} onChange={(images) => patch({ images })} />
+            </div>
+          </Section>
+
+          <Section id="qe-visuals" title="Charts and tables" description="Add a structured chart or data table that appears with this question in student practice and exams.">
+            <div className="space-y-4">
+              {draft.chart ? (
+                <ChartEditor
+                  value={draft.chart}
+                  onChange={(chart) => patch({ chart })}
+                  onRemove={() => patch({ chart: null })}
+                  idPrefix="question-chart"
+                />
+              ) : (
+                <Button type="button" variant="outline" onClick={() => patch({ chart: emptyChart() })}>
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add chart
+                </Button>
+              )}
+              {draft.table ? (
+                <TableEditor
+                  value={draft.table}
+                  onChange={(table) => patch({ table })}
+                  onRemove={() => patch({ table: null })}
+                />
+              ) : (
+                <Button type="button" variant="outline" onClick={() => patch({ table: emptyTable() })}>
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add table
+                </Button>
+              )}
+            </div>
+          </Section>
+
+          <Section id="qe-visualization" title="Charts and tables">
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">Add structured data visualizations. They are stored with the question and rendered in the student exam.</p>
+              {draft.chart ? (
+                <ChartEditor
+                  value={draft.chart}
+                  onChange={(chart: ChartDraft) => patch({ chart })}
+                  onRemove={() => patch({ chart: null })}
+                  idPrefix="exam-question-chart"
+                />
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ chart: {
+                  type: "bar", title: "", x_label: "", y_label: "",
+                  labels: ["Category 1", "Category 2"],
+                  series: [{ name: "Series 1", values: ["0", "0"] }],
+                } })}>
+                  Add chart
+                </Button>
+              )}
+              {draft.table ? (
+                <TableEditor
+                  value={draft.table}
+                  onChange={(table: TableDraft) => patch({ table })}
+                  onRemove={() => patch({ table: null })}
+                />
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ table: {
+                  caption: "", headers: ["Column 1", "Column 2"], rows: [["", ""]],
+                } })}>
+                  Add table
+                </Button>
+              )}
             </div>
           </Section>
 
@@ -844,14 +987,14 @@ export default function QuestionEditor({
               </TabsList>
               <TabsContent value="question">
                 {isEdit ? (
-                  <InstructionList scope="question" contextId={questionId} />
+                  <InstructionList scope="question" contextId={questionId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <PendingInstructionList items={pendingInstructions} onChange={setPendingInstructions} />
                 )}
               </TabsContent>
               <TabsContent value="passage">
                 {draft.passageMode === "existing" && draft.passageId ? (
-                  <InstructionList scope="passage" contextId={draft.passageId} />
+                  <InstructionList scope="passage" contextId={draft.passageId} onChanged={refreshSavedInstructions} />
                 ) : (
                   <p className="text-sm text-slate-500">
                     {draft.passageMode === "new"
@@ -861,7 +1004,7 @@ export default function QuestionEditor({
                 )}
               </TabsContent>
               <TabsContent value="exam">
-                <InstructionList scope="exam" contextId={examId} />
+                <InstructionList scope="exam" contextId={examId} onChanged={refreshSavedInstructions} />
               </TabsContent>
             </Tabs>
           </Section>

@@ -26,7 +26,6 @@ import {
   Filter,
   CheckCircle,
   Clock,
-  XCircle,
 } from "lucide-react";
 
 interface Referral {
@@ -37,8 +36,8 @@ interface Referral {
   referred_user_id: number;
   referred_name: string;
   referred_email: string;
-  referral_code: string;
-  status: "pending" | "completed" | "cancelled";
+  referral_code: string | null;
+  status: "pending" | "completed";
   points_awarded: number;
   completed_at: string | null;
   created_at: string;
@@ -63,7 +62,15 @@ export default function ReferralManagementPage() {
         ...(statusFilter !== "all" && { status: statusFilter }),
       });
       
-      const response = await fetch(`/api/referrals/management?${params}`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/management?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -90,19 +97,17 @@ export default function ReferralManagementPage() {
       referral.referrer_email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       referral.referred_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       referral.referred_email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      referral.referral_code.toLowerCase().includes(searchTerm.toLowerCase())
+      (referral.referral_code || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const getStatusBadge = (status: string) => {
     const styles = {
       pending: "bg-yellow-100 text-yellow-800",
       completed: "bg-green-100 text-green-800",
-      cancelled: "bg-red-100 text-red-800",
     };
     const icons = {
       pending: <Clock className="h-3 w-3 mr-1" />,
       completed: <CheckCircle className="h-3 w-3 mr-1" />,
-      cancelled: <XCircle className="h-3 w-3 mr-1" />,
     };
     return (
       <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${styles[status as keyof typeof styles]}`}>
@@ -166,9 +171,8 @@ export default function ReferralManagementPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
+                <SelectItem value="pending">Pending reward</SelectItem>
+                <SelectItem value="completed">Rewarded</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -209,7 +213,7 @@ export default function ReferralManagementPage() {
                       </TableCell>
                       <TableCell>
                         <code className="text-sm bg-muted px-2 py-1 rounded">
-                          {referral.referral_code}
+                          {referral.referral_code || "—"}
                         </code>
                       </TableCell>
                       <TableCell>{getStatusBadge(referral.status)}</TableCell>

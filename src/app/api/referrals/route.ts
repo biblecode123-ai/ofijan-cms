@@ -1,11 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const LARAVEL_API_URL = (
-  process.env.APP_URL ||
-  process.env.API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://ofijan.barakaagroplc.com"
-).replace(/\/api\/?$/, "");
+import { getBackendApiUrl } from "@/lib/backend-url";
 
 async function proxyToBackend(
   endpoint: string,
@@ -13,7 +7,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
+  const url = getBackendApiUrl(`/v1${endpoint}`);
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",

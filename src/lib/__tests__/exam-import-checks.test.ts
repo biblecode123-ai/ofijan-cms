@@ -12,6 +12,7 @@ import {
   handleDepartmentExamApply,
   handleDepartmentExamPreview,
   handleExamCreateNew,
+  handleExamValidateJson,
 } from "@/lib/exams-import-export-handler";
 
 function jsonResponse(status: number, data: any) {
@@ -82,6 +83,12 @@ describe("exam import checks", () => {
     expect(placementProblems({ chapter_id: 1, topic_id: 3 }, index)).toEqual(["topic 3 does not belong to chapter 1"]);
     expect(placementProblems({ course_id: 2, chapter_id: 1 }, index)).toEqual(["chapter 1 does not belong to course 2"]);
     expect(placementProblems({ topic_id: 2, sub_topic_id: 1 }, index)).toEqual(["sub-topic 1 does not belong to topic 2"]);
+    expect(placementProblems({ chapter_id: 2, sub_topic_id: 1 }, index)).toEqual([
+      "sub-topic 1 does not belong to chapter 2",
+    ]);
+    expect(placementProblems({ course_id: 2, sub_topic_id: 1 }, index)).toEqual([
+      "sub-topic 1 does not belong to course 2",
+    ]);
   });
 
   it("lists exams and questions that are not in the department", () => {
@@ -185,9 +192,73 @@ describe("department exam re-import", () => {
     expect(puts[0].url).toContain("/api/v1/questions/100");
     expect(puts[0].body.options.map((o: any) => o.id)).toEqual([1000, 1001]);
   });
+
+  it("fills the curriculum parents a file leaves out before saving the question", async () => {
+    const puts: any[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes("/api/v1/admin/exams/export")) return jsonResponse(200, departmentExport);
+        if (url.includes("/api/curriculum/tree/1")) return jsonResponse(200, { data: tree });
+        if (init?.method === "PUT") {
+          puts.push(JSON.parse(String(init.body)));
+          return jsonResponse(200, { success: true });
+        }
+        return jsonResponse(404, {});
+      })
+    );
+
+    const edited = JSON.parse(JSON.stringify(departmentExport));
+    const q = edited.exams[0].questions[0];
+    q.question_text = "What is 2 + 2 in total?";
+    delete q.course_id;
+    delete q.chapter_id;
+
+    const res = await handleDepartmentExamApply(jsonRequest(edited), "http://backend.test/api", "Bearer test-token-123", 1);
+    expect(res.status).toBe(200);
+    expect(puts).toHaveLength(1);
+    expect(puts[0].course_id).toBe(1);
+    expect(puts[0].chapter_id).toBe(1);
+    expect(puts[0].topic_id).toBe(1);
+  });
 });
 
 describe("creating exams from a file", () => {
+  it("ties an exam to the one course its mapped questions share", async () => {
+    const examPosts: any[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method || "GET";
+        if (url.includes("/api/curriculum/tree/1")) return jsonResponse(200, { data: tree });
+        if (url.includes("/api/v1/admin/exams/export")) return jsonResponse(200, { exams: [] });
+        if (url.endsWith("/api/v1/exams") && method === "POST") {
+          examPosts.push(JSON.parse(String(init?.body)));
+          return jsonResponse(201, { data: { id: 70 } });
+        }
+        if (url.endsWith("/api/v1/questions") && method === "POST") return jsonResponse(201, { data: { id: 700 + examPosts.length } });
+        if (url.includes("/api/v1/exam-questions/batch")) return jsonResponse(200, { success: true });
+        return jsonResponse(404, {});
+      })
+    );
+    const res = await handleExamCreateNew(
+      jsonRequest({
+        exam_title: "Derived Course Exam",
+        category_id: 1,
+        department_id: 1,
+        total_time: 60,
+        questions: [
+          { question_text: "Q1", topic_id: 1, options: [{ option_text: "A", is_correct: true }, { option_text: "B" }] },
+          { question_text: "Q2", topic_id: 2, options: [{ option_text: "A", is_correct: true }, { option_text: "B" }] },
+        ],
+      }),
+      "http://backend.test/api",
+      "Bearer test-token-123"
+    );
+    expect(res.status).toBe(201);
+    expect(examPosts[0].course_id).toBe(1);
+  });
+
   it("creates nothing when a question points outside the department's curriculum", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes("/api/curriculum/tree/1")) return jsonResponse(200, { data: tree });
@@ -285,6 +356,49 @@ describe("creating exams from a file", () => {
     expect(body.rolled_back).toBe(true);
     expect(deletes).toContain("/api/v1/exams/50");
     expect(deletes).toContain("/api/v1/questions/501");
+  });
+});
+
+describe("multi-exam JSON validation", () => {
+  it("checks the curriculum of every exam in a multi-exam file", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/api/curriculum/tree/1")) return jsonResponse(200, { data: tree });
+        return jsonResponse(404, {});
+      })
+    );
+    const options = [{ option_text: "A", is_correct: true }, { option_text: "B" }];
+    const res = await handleExamValidateJson(
+      jsonRequest({
+        exams: [
+          {
+            exam_title: "Exam One",
+            category_id: 1,
+            department_id: 1,
+            course_id: 1,
+            total_time: 60,
+            questions: [{ question_text: "Q1", topic_id: 1, options }],
+          },
+          {
+            exam_title: "Exam Two",
+            category_id: 1,
+            department_id: 1,
+            course_id: 1,
+            total_time: 60,
+            questions: [{ question_text: "Q2", topic_id: 3, options }],
+          },
+        ],
+      }),
+      "http://backend.test/api",
+      "Bearer test-token-123"
+    );
+    const body = await res.json();
+    expect(body.valid).toBe(false);
+    expect(body.curriculum_checked).toBe(true);
+    expect(body.errors.join(" ")).toMatch(/Exam #2.*mapped to course 2.*assigned to course 1/);
+    expect(body.exams[0].valid).toBe(true);
+    expect(body.exams[1].valid).toBe(false);
   });
 });
 

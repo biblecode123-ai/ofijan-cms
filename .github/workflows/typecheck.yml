@@ -2,9 +2,9 @@ name: TypeCheck
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main, master]
+    branches: [master, codex/p0-release-security]
 
 jobs:
   typecheck:
@@ -22,3 +22,5 @@ jobs:
       - run: npm ci
 
       - run: npx tsc --noEmit
+
+      - run: npm test

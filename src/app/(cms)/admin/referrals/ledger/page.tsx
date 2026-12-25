@@ -24,7 +24,6 @@ import {
   RefreshCw,
   Search,
   Filter,
-  Plus,
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
@@ -53,7 +52,6 @@ export default function PointsLedgerPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(0);
-  const [showManualAdjust, setShowManualAdjust] = useState(false);
 
   const fetchLedger = async () => {
     try {
@@ -65,7 +63,15 @@ export default function PointsLedgerPage() {
         ...(sourceFilter !== "all" && { source_type: sourceFilter }),
       });
       
-      const response = await fetch(`/api/referrals/ledger?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/ledger?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -144,10 +150,6 @@ export default function PointsLedgerPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => setShowManualAdjust(true)} size="sm">
-            <Plus className="h-4 w-4 mr-2" />
-            Manual Adjustment
-          </Button>
           <Button onClick={fetchLedger} variant="outline" size="sm">
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
@@ -284,27 +286,6 @@ export default function PointsLedgerPage() {
         </CardContent>
       </Card>
 
-      {showManualAdjust && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Manual Point Adjustment</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground mb-4">
-              Manually adjust points for a specific user. This action will be logged in the audit trail.
-            </p>
-            <div className="flex gap-2">
-              <Input placeholder="User ID" className="w-32" />
-              <Input placeholder="Points change (e.g., +100 or -50)" className="w-48" />
-              <Input placeholder="Reason for adjustment" className="flex-1" />
-              <Button onClick={() => setShowManualAdjust(false)} variant="outline">
-                Cancel
-              </Button>
-              <Button>Submit Adjustment</Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

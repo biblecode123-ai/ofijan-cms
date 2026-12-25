@@ -12,6 +12,7 @@ function apis(overrides: Partial<Record<keyof SaveApis, ReturnType<typeof vi.fn>
       questions: body.questions.map(() => ({ id: next++ })),
     })),
     createPassage: vi.fn(async () => ({ id: 55 })),
+    deletePassage: vi.fn(async () => undefined),
   };
   return { ...base, ...overrides } as typeof base;
 }
@@ -51,6 +52,18 @@ describe("saveQuestionDraft", () => {
     expect(result.createdPassageId).toBe(55);
   });
 
+  it("deletes a newly created passage when question creation fails", async () => {
+    const a = apis({
+      createQuestion: vi.fn(async () => { throw new Error("question save failed"); }),
+      deletePassage: vi.fn(async () => undefined),
+    });
+    const d = mcDraft();
+    d.passageMode = "new";
+    d.newPassageContent = "Reading passage";
+    await expect(saveQuestionDraft({ draft: d, original: null, role: "admin", examId: 9, questionId: null }, a)).rejects.toThrow("question save failed");
+    expect(a.deletePassage).toHaveBeenCalledWith(55);
+  });
+
   it("stops before saving the question when the passage isn't confirmed", async () => {
     const a = apis({ createPassage: vi.fn(async () => ({})) });
     const d = mcDraft();
@@ -79,6 +92,18 @@ describe("saveQuestionDraft", () => {
       difficulty: "hard",
       course_id: 3,
     });
+  });
+
+  it("sends multiple image gallery fields through the teacher follow-up", async () => {
+    const a = apis();
+    const d = mcDraft();
+    d.images = ["data:image/png;base64,AAAA"];
+    await saveQuestionDraft({ draft: d, original: null, role: "teacher", examId: 9, questionId: null }, a);
+    expect(a.updateQuestion).toHaveBeenCalledWith(100, expect.objectContaining({
+      images_data: ["data:image/png;base64,AAAA"],
+      images_keep: [],
+      replace_images: true,
+    }));
   });
 
   it("skips the teacher follow-up when nothing was dropped", async () => {

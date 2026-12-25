@@ -1,53 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const LARAVEL_API_URL = (
-  process.env.APP_URL ||
-  process.env.API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://ofijan.barakaagroplc.com"
-).replace(/\/api\/?$/, "");
-
-// Mock data for fraud detection
-const mockFraudAlerts = [
-  {
-    id: 1,
-    user_id: 15,
-    user_name: "Suspicious User",
-    user_email: "suspicious@example.com",
-    alert_type: "fake_referral",
-    severity: "high",
-    description: "Multiple referrals from same IP address within short time period",
-    evidence: {
-      ip_address: "192.168.1.100",
-      referral_count: 10,
-      time_period: "1 hour",
-      referral_codes: ["REF001", "REF002", "REF003", "REF004", "REF005"]
-    },
-    status: "pending",
-    action_taken: "none",
-    points_adjusted: 0,
-    created_at: "2024-01-15T11:30:00Z"
-  },
-  {
-    id: 2,
-    user_id: 23,
-    user_name: "Session Abuser",
-    user_email: "abuser@example.com",
-    alert_type: "session_abuse",
-    severity: "medium",
-    description: "Excessive study session points in suspicious pattern",
-    evidence: {
-      session_count: 50,
-      total_minutes: 5000,
-      average_session_length: "100 minutes",
-      pattern: "24/7 activity"
-    },
-    status: "under_review",
-    action_taken: "none",
-    points_adjusted: 0,
-    created_at: "2024-01-14T16:45:00Z"
-  }
-];
+import { getBackendApiUrl } from "@/lib/backend-url";
 
 async function proxyToBackend(
   endpoint: string,
@@ -55,7 +7,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const url = getBackendApiUrl(endpoint);
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -85,56 +37,55 @@ export async function GET(request: NextRequest) {
 
     const queryParams = new URLSearchParams({
       page,
-      limit,
-      ...(status && { status }),
+      per_page: limit,
+      ...(status && { status: status === "pending" ? "open" : status === "confirmed" ? "resolved" : status === "dismissed" ? "false_positive" : status }),
       ...(severity && { severity }),
       ...(alert_type && { alert_type }),
     });
 
     const { status: resStatus, data } = await proxyToBackend(
-      `/referrals/fraud?${queryParams}`,
+      `/v1/admin/affiliate/fraud-logs?${queryParams}`,
       "GET",
       auth
     );
     
     if (resStatus >= 200 && resStatus < 300) {
+      const rows = Array.isArray(data.data) ? data.data : [];
+      const mappedRows = rows.map((item: any) => ({
+        ...item,
+        alert_type: item.type,
+        user_name: item.user?.name || (item.user_id ? `User #${item.user_id}` : "Unknown user"),
+        user_email: item.user?.email || "",
+        status: item.status === "open" ? "pending" : item.status === "resolved" ? "confirmed" : item.status === "false_positive" ? "dismissed" : item.status,
+        action_taken: "none",
+        points_adjusted: 0,
+        reviewed_by: null,
+        reviewed_at: null,
+      }));
       return NextResponse.json(
-        { success: true, data: data.data ?? data },
+        {
+          success: true,
+          data: {
+            data: mappedRows,
+            total: data.meta?.pagination?.total ?? mappedRows.length,
+            current_page: data.meta?.pagination?.current_page ?? 1,
+            per_page: data.meta?.pagination?.per_page ?? mappedRows.length,
+          },
+        },
         { status: resStatus }
       );
     }
+    return NextResponse.json(
+      { success: false, message: data?.message || data?.error || `Backend request failed (${resStatus})` },
+      { status: resStatus }
+    );
   } catch (error: any) {
-    console.log("Backend unreachable, using mock data");
+    console.error("Referral fraud API request failed:", error);
+    return NextResponse.json(
+      { success: false, message: "Fraud alerts are temporarily unavailable." },
+      { status: 502 }
+    );
   }
-
-  let filteredData = mockFraudAlerts;
-  const status = new URL(request.url).searchParams.get("status");
-  const severity = new URL(request.url).searchParams.get("severity");
-  const alert_type = new URL(request.url).searchParams.get("alert_type");
-  
-  if (status) {
-    filteredData = filteredData.filter(f => f.status === status);
-  }
-  if (severity) {
-    filteredData = filteredData.filter(f => f.severity === severity);
-  }
-  if (alert_type) {
-    filteredData = filteredData.filter(f => f.alert_type === alert_type);
-  }
-
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        data: filteredData,
-        current_page: 1,
-        per_page: 20,
-        total: filteredData.length,
-        last_page: 1
-      }
-    },
-    { status: 200 }
-  );
 }
 
 export async function PUT(request: NextRequest) {
@@ -144,11 +95,20 @@ export async function PUT(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     
+    const input = JSON.parse(body || "{}");
+    const resolution = {
+      status: input.status === "dismissed" || input.action === "dismiss" ? "false_positive" : "resolved",
+      resolution_notes: typeof input.resolution_notes === "string" && input.resolution_notes.trim()
+        ? input.resolution_notes
+        : input.action === "dismiss"
+          ? "Dismissed as a false positive by an administrator."
+          : "Confirmed and resolved by an administrator.",
+    };
     const { status, data } = await proxyToBackend(
-      `/referrals/fraud/${id}`,
-      "PUT",
+      `/v1/admin/affiliate/fraud-logs/${id}/resolve`,
+      "POST",
       auth,
-      body
+      JSON.stringify(resolution)
     );
     
     if (status >= 200 && status < 300) {
@@ -157,12 +117,15 @@ export async function PUT(request: NextRequest) {
         { status }
       );
     }
+    return NextResponse.json(
+      { success: false, message: data?.message || data?.error || `Backend request failed (${status})` },
+      { status }
+    );
   } catch (error: any) {
-    console.log("Backend unreachable, simulating fraud action");
+    console.error("Referral fraud action failed:", error);
+    return NextResponse.json(
+      { success: false, message: "Could not update the fraud alert. Please retry." },
+      { status: 502 }
+    );
   }
-
-  return NextResponse.json(
-    { success: true, message: "Fraud alert updated successfully" },
-    { status: 200 }
-  );
 }

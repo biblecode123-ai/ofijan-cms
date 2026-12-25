@@ -1,0 +1,26 @@
+{
+  "type": "ofijan_curriculum",
+  "schema_version": "1.0",
+  "scope": "topic",
+  "topic_id": 12444,
+  "topic": {
+    "id": 12444,
+    "title": "Meaning and Scope of International Marketing"
+  },
+  "subtopics": [
+    {
+      "name": "Definition of International Marketing",
+      "title": "Definition of International Marketing",
+      "description": "Formal definitions of international marketing across academic frameworks.",
+      "content": "Formal definitions of international marketing across academic frameworks.",
+      "order_index": 1
+    },
+    {
+      "name": "Scope of Global Trade",
+      "title": "Scope of Global Trade",
+      "description": "Boundary and scope of cross-border commercial activities.",
+      "content": "Boundary and scope of cross-border commercial activities.",
+      "order_index": 2
+    }
+  ]
+}
