@@ -88,7 +88,15 @@ export default function SocialTrackingPage() {
         ...(platformFilter !== "all" && { platform: platformFilter }),
       });
       
-      const response = await fetch(`/api/referrals/social?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/social?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -112,7 +120,15 @@ export default function SocialTrackingPage() {
         ...(platformFilter !== "all" && { platform: platformFilter }),
       });
       
-      const response = await fetch(`/api/referrals/social?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/social?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -131,7 +147,15 @@ export default function SocialTrackingPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/referrals/social?type=stats");
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch("/api/referrals/social?type=stats", {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
