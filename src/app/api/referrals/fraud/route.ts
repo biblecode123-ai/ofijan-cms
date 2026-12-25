@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     });
 
     const { status: resStatus, data } = await proxyToBackend(
-      `/admin/affiliate/fraud-logs?${queryParams}`,
+      `/v1/admin/affiliate/fraud-logs?${queryParams}`,
       "GET",
       auth
     );
@@ -105,7 +105,7 @@ export async function PUT(request: NextRequest) {
           : "Confirmed and resolved by an administrator.",
     };
     const { status, data } = await proxyToBackend(
-      `/admin/affiliate/fraud-logs/${id}/resolve`,
+      `/v1/admin/affiliate/fraud-logs/${id}/resolve`,
       "POST",
       auth,
       JSON.stringify(resolution)
