@@ -67,6 +67,9 @@ import {
 
 interface ExamFormData {
   exam_title: string;
+  seo_title?: string;
+  seo_description?: string;
+  seo_slug?: string;
   description?: string;
   category_id: number;
   department_ids?: number[];
@@ -150,6 +153,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const [submitError, setSubmitError] = useState<{ title: string; message: string; fields?: string[] } | null>(null);
   const [formData, setFormData] = useState<ExamFormData>({
     exam_title: initialData?.exam_title || "",
+    seo_title: initialData?.seo_title || "",
+    seo_description: initialData?.seo_description || "",
+    seo_slug: initialData?.seo_slug || "",
     description: initialData?.description || "",
     category_id: initialData?.category_id || 0,
     department_ids: initialData?.department_ids || [],
@@ -708,6 +714,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
       const examData: Record<string, any> = {
         exam_title: formData.exam_title,
+        seo_title: formData.seo_title?.trim() || null,
+        seo_description: formData.seo_description?.trim() || null,
+        seo_slug: formData.seo_slug?.trim() || null,
         description: formData.description,
         category_id: Number(formData.category_id),
         department_ids: formData.department_ids && formData.department_ids.length > 0 ? formData.department_ids : undefined,
@@ -1029,6 +1038,59 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     className="h-12 bg-white text-base"
                     required
                   />
+                </div>
+
+                {/* Optional search metadata. Blank values let the public site generate a safe fallback. */}
+                <div className="space-y-4 rounded-xl border border-[#E6E3F5] bg-[#FAF9FF] p-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#30296F]">Search engine preview (optional)</h3>
+                    <p className="mt-1 text-xs text-[#6E6D78]">
+                      Keep the original exam title accurate. Add a search title or description only when it improves clarity.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="seo_title" className="text-sm font-medium">SEO title</Label>
+                    <Input
+                      id="seo_title"
+                      value={formData.seo_title || ""}
+                      maxLength={255}
+                      placeholder="Leave blank to generate from exam details"
+                      onChange={(e) => handleInputChange("seo_title", e.target.value)}
+                      className="bg-white"
+                    />
+                    <p className="text-xs text-[#77758A]">Suggested: {[formData.exam_title, formData.academic_year].filter(Boolean).join(" – ") || "Your exam title"}</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="seo_description" className="text-sm font-medium">SEO description</Label>
+                    <Textarea
+                      id="seo_description"
+                      value={formData.seo_description || ""}
+                      maxLength={320}
+                      rows={3}
+                      placeholder="Leave blank to generate a description from verified exam content"
+                      onChange={(e) => handleInputChange("seo_description", e.target.value)}
+                      className="bg-white"
+                    />
+                    <p className="text-right text-xs text-[#77758A]">{(formData.seo_description || "").length}/320</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="seo_slug" className="text-sm font-medium">SEO slug (optional)</Label>
+                    <Input
+                      id="seo_slug"
+                      value={formData.seo_slug || ""}
+                      maxLength={255}
+                      placeholder="management-exit-exam-2019"
+                      onChange={(e) => handleInputChange("seo_slug", e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, ""))}
+                      className="bg-white"
+                    />
+                    <p className="text-xs text-[#77758A]">Stored for future readable exam links. Existing exam URLs remain unchanged.</p>
+                  </div>
+                  <div className="rounded-lg border border-[#E6E3F5] bg-white p-3">
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#77758A]">Google result preview</p>
+                    <p className="text-sm font-medium text-[#1A0DAB]">{formData.seo_title?.trim() || [formData.exam_title, formData.academic_year].filter(Boolean).join(" – ") || "Exam title"}</p>
+                    <p className="mt-1 text-xs text-[#287A3E]">ofijan.com/exam/{initialData?.id || "exam-id"}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#555]">{formData.seo_description?.trim() || "A description will be generated from the exam details and available practice content."}</p>
+                  </div>
                 </div>
 
                 {/* Question Mode */}
