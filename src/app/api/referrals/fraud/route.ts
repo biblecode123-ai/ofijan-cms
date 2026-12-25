@@ -50,8 +50,7 @@ export async function GET(request: NextRequest) {
     );
     
     if (resStatus >= 200 && resStatus < 300) {
-      const payload = data.data ?? data;
-      const rows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+      const rows = Array.isArray(data.data) ? data.data : [];
       const mappedRows = rows.map((item: any) => ({
         ...item,
         alert_type: item.type,
@@ -64,7 +63,15 @@ export async function GET(request: NextRequest) {
         reviewed_at: null,
       }));
       return NextResponse.json(
-        { success: true, data: { ...payload, data: mappedRows } },
+        {
+          success: true,
+          data: {
+            data: mappedRows,
+            total: data.meta?.pagination?.total ?? mappedRows.length,
+            current_page: data.meta?.pagination?.current_page ?? 1,
+            per_page: data.meta?.pagination?.per_page ?? mappedRows.length,
+          },
+        },
         { status: resStatus }
       );
     }
