@@ -82,7 +82,15 @@ export default function PremiumControlPage() {
         ...(subscriptionFilter !== "all" && { subscription_type: subscriptionFilter }),
       });
       
-      const response = await fetch(`/api/referrals/premium?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/premium?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -106,7 +114,12 @@ export default function PremiumControlPage() {
         page: auditPage.toString(),
         per_page: auditPerPage.toString(),
       });
-      const response = await fetch(`/api/referrals/premium/audit?${params}`);
+      const token = localStorage.getItem("token");
+      if (!token) return;
+      const response = await fetch(`/api/referrals/premium/audit?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       if (result.success) {
         setAuditLogs(result.data.data || []);
@@ -132,9 +145,17 @@ export default function PremiumControlPage() {
 
   const assignPremium = async (userId: number, subscriptionType: string) => {
     try {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
       const response = await fetch("/api/referrals/premium", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ user_id: userId, subscription_type: subscriptionType }),
       });
       
