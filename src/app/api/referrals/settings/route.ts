@@ -13,7 +13,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
+  const url = getBackendApiUrl(`/v1${endpoint}`);
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
