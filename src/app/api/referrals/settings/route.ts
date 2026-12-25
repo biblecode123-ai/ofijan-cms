@@ -1,11 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const LARAVEL_API_URL = (
-  process.env.APP_URL ||
-  process.env.API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://ofijan.barakaagroplc.com"
-).replace(/\/api\/?$/, "");
+import { getBackendApiUrl } from "@/lib/backend-url";
 
 async function proxyToBackend(
   endpoint: string,
