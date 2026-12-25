@@ -251,7 +251,7 @@ export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization") || "";
-  const providedSecret = authHeader.replace(/^Bearer\\s+/i, "").trim();
+  const providedSecret = authHeader.replace(/^Bearer\s+/i, "").trim();
   const isProduction = process.env.NODE_ENV === "production";
 
   // A production cron endpoint must never be anonymously triggerable.
