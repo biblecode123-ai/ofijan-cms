@@ -73,6 +73,7 @@ export default function CreateExamJsonPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [report, setReport] = useState<any>(null);
+  const [submitError, setSubmitError] = useState<{ message: string; errors?: string[] } | null>(null);
 
   // Reference Data from Backend
   const [categories, setCategories] = useState<ExamCategory[]>([]);
@@ -359,6 +360,7 @@ export default function CreateExamJsonPage() {
   const handleConfirmAndImport = async () => {
     if (!file) return;
     setSubmitting(true);
+    setSubmitError(null);
 
     try {
       let res;
@@ -396,7 +398,10 @@ export default function CreateExamJsonPage() {
       setStep(4);
       toast.success(res?.message || "Exam imported and created successfully!");
     } catch (err: any) {
-      toast.error(err.message || "Failed to create exam from JSON.");
+      const msg = err.message || "Failed to create exam from JSON.";
+      const errList = Array.isArray(err.errors) ? err.errors : (err.errors ? Object.values(err.errors).flat() : undefined);
+      setSubmitError({ message: msg, errors: errList });
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -1136,6 +1141,23 @@ export default function CreateExamJsonPage() {
           {/* ================= STEP 3: REVIEW BEFORE COMMITTING ================= */}
           {step === 3 && (
             <div className="space-y-6">
+              {submitError && (
+                <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive space-y-2">
+                  <div className="flex items-center gap-2 font-semibold text-sm">
+                    <AlertCircle className="h-4 w-4" />
+                    <span>Import Refusal / 422 Error</span>
+                  </div>
+                  <p className="text-xs">{submitError.message}</p>
+                  {submitError.errors && submitError.errors.length > 0 && (
+                    <ul className="list-disc pl-4 text-xs space-y-1">
+                      {submitError.errors.map((errItem, idx) => (
+                        <li key={idx}>{String(errItem)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
               {/* Mode Confirmation Alert */}
               <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 flex items-start gap-3">
                 <Sparkles className="h-5 w-5 text-blue-600 mt-0.5 shrink-0" />

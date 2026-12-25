@@ -414,21 +414,24 @@ export async function fetchApi<T>(
 
       case 422:
         // Validation errors - check both new and old formats
-        if (errorData.errors) {
-          const validationMessages = Object.entries(errorData.errors)
-            .map(([field, messages]: [string, any]) => 
-              `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
-            )
-            .join(' | ');
-          throw new ApiError(`Validation failed: ${validationMessages}`, {
+        if (errorData.errors || errorData.error || errorData.message) {
+          let validationMessages = "";
+          if (Array.isArray(errorData.errors)) {
+            validationMessages = errorData.errors.join(' | ');
+          } else if (errorData.errors && typeof errorData.errors === 'object') {
+            validationMessages = Object.entries(errorData.errors)
+              .map(([field, messages]: [string, any]) => 
+                `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
+              )
+              .join(' | ');
+          }
+          const message = errorData.error || errorData.message || (validationMessages ? `Validation failed: ${validationMessages}` : "Validation failed");
+          const errorObj = Array.isArray(errorData.errors) ? { _general: errorData.errors } : errorData.errors;
+          throw new ApiError(message, {
             status: 422,
             errorCode: errorData.error_code,
-            errors: errorData.errors,
+            errors: errorObj,
           });
-        }
-        // Also check for success=false format
-        if (errorData.success === false && (errorData.message || errorData.error)) {
-          throw new ApiError(errorData.message || errorData.error, { status: 422, errorCode: errorData.error_code });
         }
         throw new ApiError(errorData.message || errorData.error || "Validation failed", { status: 422, errorCode: errorData.error_code });
 
