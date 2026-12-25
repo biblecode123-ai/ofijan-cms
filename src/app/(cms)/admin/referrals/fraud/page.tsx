@@ -32,7 +32,7 @@ interface FraudAlert {
   user_id: number | null;
   user_name: string;
   user_email: string;
-  alert_type: "fake_referral" | "session_abuse" | "multiple_accounts" | "suspicious_pattern";
+  alert_type: string;
   severity: "low" | "medium" | "high" | "critical";
   description: string;
   evidence: any;
@@ -149,14 +149,13 @@ export default function FraudDetectionPage() {
   };
 
   const getAlertTypeBadge = (type: string) => {
-    const styles = {
-      fake_referral: "bg-purple-100 text-purple-800",
-      session_abuse: "bg-orange-100 text-orange-800",
-      multiple_accounts: "bg-red-100 text-red-800",
-      suspicious_pattern: "bg-yellow-100 text-yellow-800",
+    const styles: Record<string, string> = {
+      duplicate_ip: "bg-orange-100 text-orange-800",
+      self_referral: "bg-red-100 text-red-800",
+      rapid_registration: "bg-yellow-100 text-yellow-800",
     };
     return (
-      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${styles[type as keyof typeof styles]}`}>
+      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${styles[type] || "bg-gray-100 text-gray-800"}`}>
         {type.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())}
       </span>
     );
