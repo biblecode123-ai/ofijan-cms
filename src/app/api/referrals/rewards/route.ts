@@ -8,7 +8,7 @@ async function proxyToBackend(endpoint: string, method: string, authHeader: stri
     "X-Requested-With": "XMLHttpRequest",
   };
   if (authHeader) headers.Authorization = authHeader;
-  const response = await fetch(getBackendApiUrl(endpoint), {
+  const response = await fetch(getBackendApiUrl(`/v1${endpoint}`), {
     method,
     headers,
     ...(body ? { body } : {}),
