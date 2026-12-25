@@ -64,7 +64,15 @@ export default function FraudDetectionPage() {
         ...(severityFilter !== "all" && { severity: severityFilter }),
       });
       
-      const response = await fetch(`/api/referrals/fraud?${params}`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
+      const response = await fetch(`/api/referrals/fraud?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -83,9 +91,17 @@ export default function FraudDetectionPage() {
 
   const handleAction = async (alertId: string, action: "dismiss" | "confirm") => {
     try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (!token) {
+        setError("Your admin session has expired. Please sign in again.");
+        return;
+      }
       const response = await fetch(`/api/referrals/fraud?id=${alertId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           action,
           status: action === "dismiss" ? "dismissed" : "confirmed",
