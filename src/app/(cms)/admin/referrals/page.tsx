@@ -24,6 +24,8 @@ interface OverviewData {
     daily_growth: number;
     weekly_growth: number;
     monthly_growth: number;
+    today_points: number;
+    yesterday_points: number;
     points_growth_rate: number | null;
   };
   top_referrers: Array<{
@@ -169,6 +171,7 @@ export default function ReferralsOverviewPage() {
           value={data.total_points_issued.toLocaleString()}
           icon={Trophy}
           changePercent={data.growth_stats.points_growth_rate}
+          detail={`Today: ${data.growth_stats.today_points.toLocaleString()} · Yesterday: ${data.growth_stats.yesterday_points.toLocaleString()}`}
           color="purple"
         />
         <StatCard
