@@ -714,9 +714,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
       const examData: Record<string, any> = {
         exam_title: formData.exam_title,
-        seo_title: formData.seo_title?.trim() || null,
-        seo_description: formData.seo_description?.trim() || null,
-        seo_slug: formData.seo_slug?.trim() || null,
+        ...(role !== "teacher" ? {
+          seo_title: formData.seo_title?.trim() || null,
+          seo_description: formData.seo_description?.trim() || null,
+          seo_slug: formData.seo_slug?.trim() || null,
+        } : {}),
         description: formData.description,
         category_id: Number(formData.category_id),
         department_ids: formData.department_ids && formData.department_ids.length > 0 ? formData.department_ids : undefined,
