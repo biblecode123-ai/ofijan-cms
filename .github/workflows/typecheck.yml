@@ -13,6 +13,28 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - name: Block tracked dotenv files
+        shell: bash
+        run: |
+          set -euo pipefail
+          tracked_env_files="$(git ls-files | grep -E '(^|/)\\.env($|\\.)' | grep -vE '(^|/)\\.env\\.example
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx tsc --noEmit
+
+      - run: npm test
+ || true)"
+          if [ -n "$tracked_env_files" ]; then
+            echo "Refusing to continue: real dotenv files must not be committed:"
+            printf '%s\\n' "$tracked_env_files"
+            exit 1
+          fi
+
 
       - uses: actions/setup-node@v4
         with:
