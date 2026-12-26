@@ -302,7 +302,8 @@ export async function fetchApi<T>(
         endpoint.includes('create-json') ||
         endpoint.includes('/batch') ||
         endpoint.includes('/ai') ||
-        endpoint.includes('/admin/users') 
+        endpoint.includes('/admin/users') ||
+        endpoint.includes('/admin/past-papers') 
           ? 300000 // Increased to 5 minutes to accommodate larger imports
           : 60000 
       );
