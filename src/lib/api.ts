@@ -733,6 +733,9 @@ export interface AuthResponse {
 
 export interface ExamConfigData {
   exam_title: string;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  seo_slug?: string | null;
   description?: string;
   category_id: number;
   department_id?: number | null;
@@ -3223,6 +3226,9 @@ export interface ExamMode {
 export interface Exam {
   id: number;
   exam_title: string;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  seo_slug?: string | null;
   academic_year?: string;
   description?: string;
   category_id: number;
