@@ -112,6 +112,7 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: FileText,
             children: [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
+              { title: "Image Past Papers", href: "/admin/past-papers", icon: Upload },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
               { title: "Duplicate Cleanup", href: "/admin/exams/duplicates", icon: Copy },
               { title: "AI Processing Batches", href: "/admin/question-review", icon: Bot },
