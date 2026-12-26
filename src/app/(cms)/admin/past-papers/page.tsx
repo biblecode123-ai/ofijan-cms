@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { fetchApi } from "@/lib/api";
 import { toast } from "sonner";
 import { Upload, Loader2, Image as ImageIcon, ExternalLink } from "lucide-react";
@@ -45,7 +45,7 @@ export default function AdminPastPapersPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!departmentId || !title.trim() || !yearEc || files.length === 0) {
       toast.error("Choose a department, enter the paper details, and upload at least one image.");
