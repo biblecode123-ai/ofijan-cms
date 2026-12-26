@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { fetchApi } from "@/lib/api";
 import { toast } from "sonner";
-import { Upload, Loader2, Image as ImageIcon, ExternalLink } from "lucide-react";
+import { Upload, Loader2, Image as ImageIcon, ExternalLink, ArrowUp, ArrowDown, X } from "lucide-react";
 
 type Department = { id: number; name: string };
 type PaperSet = {
@@ -45,7 +45,7 @@ export default function AdminPastPapersPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const moveFile = (index: number, direction: -1 | 1) => {\n    setFiles((current) => {\n      const target = index + direction;\n      if (target < 0 || target >= current.length) return current;\n      const next = [...current];\n      [next[index], next[target]] = [next[target], next[index]];\n      return next;\n    });\n  };\n\n  const removeFile = (index: number) => setFiles((current) => current.filter((_, i) => i !== index));\n\n  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!departmentId || !title.trim() || !yearEc || files.length === 0) {
       toast.error("Choose a department, enter the paper details, and upload at least one image.");
@@ -132,8 +132,16 @@ export default function AdminPastPapersPage() {
         {files.length > 0 && (
           <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
             <div className="mb-2 flex items-center gap-2 font-semibold"><ImageIcon className="h-4 w-4" /> {files.length} questions selected</div>
-            <ol className="grid max-h-36 list-inside list-decimal grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
-              {files.map((file, index) => <li key={`${file.name}-${index}`} className="truncate">{file.name}</li>)}
+            <ol className="max-h-56 space-y-1 overflow-y-auto">
+              {files.map((file, index) => (
+                <li key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5">
+                  <span className="w-7 shrink-0 text-xs font-bold text-slate-500">{index + 1}.</span>
+                  <span className="min-w-0 flex-1 truncate text-xs">{file.name}</span>
+                  <button type="button" onClick={() => moveFile(index, -1)} disabled={index === 0} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label={`Move ${file.name} up`}><ArrowUp className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => moveFile(index, 1)} disabled={index === files.length - 1} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label={`Move ${file.name} down`}><ArrowDown className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => removeFile(index)} className="rounded p-1 text-rose-600 hover:bg-rose-50" aria-label={`Remove ${file.name}`}><X className="h-3.5 w-3.5" /></button>
+                </li>
+              ))}
             </ol>
           </div>
         )}
