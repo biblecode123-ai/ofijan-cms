@@ -45,7 +45,19 @@ export default function AdminPastPapersPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const moveFile = (index: number, direction: -1 | 1) => {\n    setFiles((current) => {\n      const target = index + direction;\n      if (target < 0 || target >= current.length) return current;\n      const next = [...current];\n      [next[index], next[target]] = [next[target], next[index]];\n      return next;\n    });\n  };\n\n  const removeFile = (index: number) => setFiles((current) => current.filter((_, i) => i !== index));\n\n  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const moveFile = (index: number, direction: -1 | 1) => {
+    setFiles((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const removeFile = (index: number) => setFiles((current) => current.filter((_, i) => i !== index));
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!departmentId || !title.trim() || !yearEc || files.length === 0) {
       toast.error("Choose a department, enter the paper details, and upload at least one image.");
