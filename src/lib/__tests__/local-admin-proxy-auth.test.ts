@@ -15,14 +15,14 @@ const telegramCampaignParams = {
 function telegramCampaignRequest(token = "opaque-sanctum-token") {
   return new NextRequest("http://localhost:3000/api/v1/telegram-campaigns", {
     method: "GET",
-    headers: { authorization: `Bearer ${token}` },
+    headers: { authorization: \`Bearer \${token}\` },
   });
 }
 
 function request(token = "opaque-sanctum-token") {
   return new NextRequest("http://localhost:3000/api/v1/admin/question-review/batches", {
     method: "GET",
-    headers: { authorization: `Bearer ${token}` },
+    headers: { authorization: \`Bearer \${token}\` },
   });
 }
 
@@ -50,7 +50,7 @@ describe("CMS-local admin route authorization", () => {
 
     expect(response.status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\\/api\\/v1\\/user$/);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/v1\/user$/);
   });
 
   it("denies a Sanctum teacher token on admin-only question-review routes", async () => {
@@ -86,6 +86,6 @@ describe("CMS-local admin route authorization", () => {
 
     expect(response.status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\\/api\\/v1\\/user$/);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/v1\/user$/);
   });
 });
