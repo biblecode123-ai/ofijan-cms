@@ -103,6 +103,12 @@ const nextConfig = {
             value: 'strict-origin-when-cross-origin'
           },
           {
+            // HSTS applies to this host only; do not force every subdomain
+            // onto HTTPS until all subdomains have been independently verified.
+            key: 'Strict-Transport-Security',
+            value: 'max-age=31536000'
+          },
+          {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()'
           }
