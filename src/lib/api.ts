@@ -2171,6 +2171,7 @@ export interface QuestionQualitySummary {
   partial?: boolean;
   progress?: { loaded: number; total: number };
   total: number;
+  underfilled_subtopics: Array<{ id: number; name: string; question_count: number }>;
   completeness: {
     with_text: number; missing_text: number; options_apply: number; with_valid_options: number; invalid_options: number;
     answer_needed: number; with_answer: number; missing_answer: number; answer_not_needed: number;
