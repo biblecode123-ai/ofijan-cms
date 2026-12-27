@@ -170,6 +170,64 @@ describe("Exam JSON Import & Validation Workflow", () => {
       expect(data.error).toMatch(/at least 1 minute/i);
     });
 
+    it("preserves false booleans and instruction arrays from multipart CMS configuration", async () => {
+      const form = new FormData();
+      const payload = {
+        exam_title: "File Title",
+        category_id: 1,
+        total_time: 60,
+        questions: [
+          {
+            question_text: "A valid question?",
+            options: [
+              { option_text: "Correct", is_correct: true },
+              { option_text: "Wrong", is_correct: false },
+            ],
+          },
+        ],
+      };
+      form.append("json_file", new File([JSON.stringify(payload)], "exam.json", { type: "application/json" }));
+      form.append("config", JSON.stringify({
+        exam_title: "Configured Title",
+        category_id: 1,
+        total_time: 60,
+        is_active: false,
+        is_premium: false,
+        instructions: ["Read carefully"],
+      }));
+      form.append("is_active", "false");
+      form.append("is_premium", "false");
+      form.append("instructions", JSON.stringify(["Read carefully"]));
+
+      const originalFetch = global.fetch;
+      global.fetch = vi.fn().mockImplementation(async (url: string, init: any) => {
+        if (String(url).includes("/api/v1/admin/exams/create-json")) {
+          const body = JSON.parse(init.body);
+          expect(body.config.exam_title).toBe("Configured Title");
+          expect(body.config.is_active).toBe(false);
+          expect(body.config.is_premium).toBe(false);
+          expect(body.config.instructions).toEqual(["Read carefully"]);
+          return {
+            ok: true,
+            status: 201,
+            json: async () => ({ exam_id: 777, total_questions_created: 1, total_marks: 1 }),
+          };
+        }
+        throw new Error("Unexpected backend request.");
+      }) as any;
+
+      try {
+        const req = new NextRequest("http://localhost:3000/api/v1/admin/exams/create-new", {
+          method: "POST",
+          body: form,
+        });
+        const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+        expect(res.status).toBe(201);
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+
     it("does not retry sequential creation when the transactional endpoint returns 422", async () => {
       const payload = {
         exam_title: "Rejected Exam",
