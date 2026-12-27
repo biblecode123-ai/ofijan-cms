@@ -219,8 +219,7 @@ export default function CreateExamJsonPage() {
       setCheckedContext(null);
       setErrors({});
       setForm(createDefaultFormState());
-      setSelectedExamId("");
-      setMode("create");
+      // Preserve the selected operation and target exam in update mode.
       setStep(1);
     }
   };
