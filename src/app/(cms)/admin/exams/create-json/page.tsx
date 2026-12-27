@@ -60,6 +60,24 @@ interface FormState {
   instructions: string;
 }
 
+function createDefaultFormState(): FormState {
+  return {
+    exam_title: "",
+    description: "",
+    category_id: "",
+    department_id: "",
+    course_id: "",
+    total_time: 60,
+    passing_percentage: 50,
+    is_active: false,
+    is_premium: false,
+    audience: "public",
+    academic_year: "",
+    password: "",
+    instructions: "",
+  };
+}
+
 export default function CreateExamJsonPage() {
   const router = useRouter();
 
@@ -84,21 +102,7 @@ export default function CreateExamJsonPage() {
   const [showPreviewQuestions, setShowPreviewQuestions] = useState<boolean>(false);
 
   // Form State
-  const [form, setForm] = useState<FormState>({
-    exam_title: "",
-    description: "",
-    category_id: "",
-    department_id: "",
-    course_id: "",
-    total_time: 60,
-    passing_percentage: 50,
-    is_active: false,
-    is_premium: false,
-    audience: "public",
-    academic_year: "",
-    password: "",
-    instructions: "",
-  });
+  const [form, setForm] = useState<FormState>(createDefaultFormState());
 
   // Track field touch/errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -206,9 +210,18 @@ export default function CreateExamJsonPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const selected = e.target.files[0];
+      // A new file is a new import job: never carry metadata or validation
+      // results from the previous file into this one.
       setFile(selected);
       setValidation(null);
+      setReport(null);
+      setSubmitError(null);
+      setCheckedContext(null);
       setErrors({});
+      setForm(createDefaultFormState());
+      setSelectedExamId("");
+      setMode("create");
+      setStep(1);
     }
   };
 
@@ -412,24 +425,16 @@ export default function CreateExamJsonPage() {
     setFile(null);
     setValidation(null);
     setReport(null);
+    setSubmitError(null);
     setCheckedContext(null);
+    setSelectedExamId("");
+    setMode("create");
+    setShowPreviewQuestions(false);
+    setLoading(false);
+    setSubmitting(false);
     setStep(1);
     setErrors({});
-    setForm({
-      exam_title: "",
-      description: "",
-      category_id: "",
-      department_id: "",
-      course_id: "",
-      total_time: 60,
-      passing_percentage: 50,
-      is_active: false,
-      is_premium: false,
-      audience: "public",
-      academic_year: "",
-      password: "",
-      instructions: "",
-    });
+    setForm(createDefaultFormState());
   };
 
   const createdExamId = report?.exam_id || report?.created_exams?.[0]?.id || report?.id;
@@ -1345,7 +1350,7 @@ export default function CreateExamJsonPage() {
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xl font-bold">Exam Successfully Created!</h3>
+                  <h3 className="text-xl font-bold">{mode === "update" ? "Exam Successfully Updated!" : "Exam Successfully Created!"}</h3>
                   <p className="text-xs text-emerald-700 dark:text-emerald-300">
                     {report?.message || "Exam metadata and questions have been safely committed to the database."}
                   </p>
