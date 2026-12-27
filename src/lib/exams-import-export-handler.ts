@@ -807,7 +807,8 @@ export async function handleExamCreateNew(
             q.sub_topic_id ||
             q.knowledge_domain ||
             q.bloom_level ||
-            q.answer
+            q.answer ||
+            q.image_url
         );
 
         // Prefer the backend's transactional importer when questions do not carry
