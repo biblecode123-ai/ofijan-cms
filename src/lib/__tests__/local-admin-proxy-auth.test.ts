@@ -15,14 +15,14 @@ const telegramCampaignParams = {
 function telegramCampaignRequest(token = "opaque-sanctum-token") {
   return new NextRequest("http://localhost:3000/api/v1/telegram-campaigns", {
     method: "GET",
-    headers: { authorization: \`Bearer \${token}\` },
+    headers: { authorization: `Bearer ${token}` },
   });
 }
 
 function request(token = "opaque-sanctum-token") {
   return new NextRequest("http://localhost:3000/api/v1/admin/question-review/batches", {
     method: "GET",
-    headers: { authorization: \`Bearer \${token}\` },
+    headers: { authorization: `Bearer ${token}` },
   });
 }
 
