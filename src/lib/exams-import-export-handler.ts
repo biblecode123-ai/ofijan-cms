@@ -208,8 +208,12 @@ async function parseUploadedPayload(request: NextRequest): Promise<UploadedPaylo
           // FormData transports booleans as strings; Boolean("false") is true.
           config[key] = isTruthyFlag(val);
         } else if (key === "instructions" && typeof val === "string") {
-          const decoded = JSON.parse(val);
-          config[key] = Array.isArray(decoded) ? decoded : val;
+          try {
+            const decoded = JSON.parse(val);
+            config[key] = Array.isArray(decoded) ? decoded : val;
+          } catch {
+            config[key] = val;
+          }
         } else {
           config[key] = val;
         }
