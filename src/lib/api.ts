@@ -2147,7 +2147,7 @@ export type QuestionQualityMetric =
   | "fully_mapped" | "partially_mapped" | "unmapped" | "multiple_places" | "invalid_places" | "places_awaiting_review"
   | "verified_answer" | "unverified_answer" | "answer_needs_correction" | "needs_academic_review"
   | "review_pending" | "review_flagged" | "review_approved" | "review_rejected" | "review_skipped" | "review_invalid"
-  | "missing_difficulty" | "missing_bloom_level";
+  | "missing_difficulty" | "missing_bloom_level" | "underfilled_subtopic";
 
 export interface QuestionQualityFilters {
   department_id?: number;
@@ -2174,7 +2174,7 @@ export interface QuestionQualitySummary {
   completeness: {
     with_text: number; missing_text: number; options_apply: number; with_valid_options: number; invalid_options: number;
     answer_needed: number; with_answer: number; missing_answer: number; answer_not_needed: number;
-    with_explanation: number; missing_explanation: number; missing_difficulty: number; missing_bloom_level: number;
+    with_explanation: number; missing_explanation: number; missing_difficulty: number; missing_bloom_level: number; underfilled_subtopic: number;
   };
   classification: {
     fully_mapped: number; partially_mapped: number; unmapped: number; multiple_places: number;
