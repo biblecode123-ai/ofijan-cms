@@ -580,7 +580,17 @@ export default function CreateExamJsonPage() {
                 <div className="space-y-1">
                   <p className="text-sm font-semibold">Choose a JSON Exam File</p>
                   <p className="text-xs text-muted-foreground">
-                    Accepts exported exam bundles (.json) containing questions, options, and explanations.
+                    Accepts exam JSON with metadata, questions, options, explanations, and optional curriculum IDs.
+                  </p>
+                  <a
+                    href="/templates/ofijan-exam-import-template.json"
+                    download="ofijan-exam-import-template.json"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-4 hover:opacity-80"
+                  >
+                    <FileJson className="h-3.5 w-3.5" /> Download Ofijan JSON template
+                  </a>
+                  <p className="text-[11px] text-muted-foreground">
+                    Replace the sample category ID (0) with a real category ID before importing.
                   </p>
                 </div>
 
