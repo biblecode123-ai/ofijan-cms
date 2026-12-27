@@ -408,7 +408,7 @@ export default function CreateExamJsonPage() {
 
       setReport(res);
       setStep(4);
-      toast.success(res?.message || "Exam imported and created successfully!");
+      toast.success(res?.message || (mode === "update" ? "Exam updated successfully!" : "Exam created successfully!"));
     } catch (err: any) {
       const msg = err.message || "Failed to create exam from JSON.";
       const errList = Array.isArray(err.errors) ? err.errors : (err.errors ? Object.values(err.errors).flat() : undefined);
@@ -502,7 +502,7 @@ export default function CreateExamJsonPage() {
             {step === 1 && "Step 1: Upload JSON & Inspect Questions"}
             {step === 2 && "Step 2: Configure Exam Settings & Question Audit"}
             {step === 3 && "Step 3: Review Exam Metadata Before Importing"}
-            {step === 4 && "Step 4: Exam Successfully Created"}
+            {step === 4 && (mode === "update" ? "Step 4: Exam Successfully Updated" : "Step 4: Exam Successfully Created")}
           </CardTitle>
           <CardDescription>
             {step === 1 &&
@@ -512,7 +512,9 @@ export default function CreateExamJsonPage() {
             {step === 3 &&
               "Differentiate detected JSON values from your admin configurations before committing to the database."}
             {step === 4 &&
-              "The exam and questions have been safely written to the database with a new unique exam ID."}
+              (mode === "update"
+                ? "The selected exam has been updated with the uploaded question data."
+                : "The exam and questions have been safely written to the database with a new unique exam ID.")}
           </CardDescription>
         </CardHeader>
 
