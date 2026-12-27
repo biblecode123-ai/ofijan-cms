@@ -331,6 +331,16 @@ export default function QuestionQualityPage() {
               ]}
             />
             <StatGroup
+              title="Academic tagging"
+              description="Every question should have an explicit difficulty and Bloom taxonomy level before it is used for learning insights."
+              onPick={pick}
+              active={metric?.key ?? null}
+              stats={[
+                { label: "Missing difficulty", value: s.completeness.missing_difficulty, of: s.total, metric: "missing_difficulty", tone: "warn" },
+                { label: "Missing Bloom level", value: s.completeness.missing_bloom_level, of: s.total, metric: "missing_bloom_level", tone: "warn" },
+              ]}
+            />
+            <StatGroup
               title="Curriculum places"
               description="Several places, broken places and place review states are not available from the question list."
               onPick={pick}
