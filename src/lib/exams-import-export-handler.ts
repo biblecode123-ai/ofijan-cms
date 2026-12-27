@@ -1366,6 +1366,13 @@ export async function handleExamValidateJson(
       const examWarnings: string[] = [];
       let examMarks = 0;
 
+      if (Array.isArray(rawQuestions) && normalizedQuestions.length < rawQuestions.length) {
+        const dropped = rawQuestions.length - normalizedQuestions.length;
+        const msg = `${label}${dropped} question(s) have missing or empty question text and cannot be imported.`;
+        errors.push(msg);
+        examErrors.push(msg);
+      }
+
       const examDbId = exam?.database_id || exam?.id || null;
       if (examDbId && multiExam) {
         const msg = `Exam #${examIndex + 1}: Contains existing database ID (${examDbId}). A new ID will be generated on create.`;
@@ -1398,19 +1405,37 @@ export async function handleExamValidateJson(
           }
 
           const opts = q.options || [];
+          const rawQuestion = rawQuestions?.[idx]?.question || rawQuestions?.[idx] || {};
+          const explicitType = String(rawQuestion.question_type || rawQuestion.type || q.question_type || "multiple_choice").trim().toLowerCase();
+          const isChoiceQuestion = ["multiple_choice", "single_choice", "mcq", "true_false", "multiple_select"].includes(explicitType);
+
           if (opts.length < 2) {
             emptyOptionsCount++;
-            if (auditIssues.length < 50) {
-              auditIssues.push(`${label}Question #${qNum}: Has only ${opts.length} option(s) (minimum 2 recommended)`);
+            const issue = `${label}Question #${qNum}: Has only ${opts.length} option(s) (minimum 2 required for choice questions)`;
+            if (auditIssues.length < 50) auditIssues.push(issue);
+            if (isChoiceQuestion) {
+              errors.push(issue);
+              examErrors.push(issue);
             }
           }
 
+          if (isChoiceQuestion && opts.some((option) => !String(option.option_text || "").trim())) {
+            const issue = `${label}Question #${qNum}: One or more answer options have empty text.`;
+            errors.push(issue);
+            examErrors.push(issue);
+          }
+
           const correctOpts = opts.filter((o) => o.is_correct);
-          if (correctOpts.length === 0) {
+          if (isChoiceQuestion && correctOpts.length === 0) {
             missingCorrectAnswerCount++;
-            if (auditIssues.length < 50) {
-              auditIssues.push(`${label}Question #${qNum}: No option is marked as correct`);
-            }
+            const issue = `${label}Question #${qNum}: No option is marked as correct`;
+            if (auditIssues.length < 50) auditIssues.push(issue);
+            errors.push(issue);
+            examErrors.push(issue);
+          } else if (isChoiceQuestion && correctOpts.length > 1 && explicitType !== "multiple_select") {
+            const issue = `${label}Question #${qNum}: ${correctOpts.length} options are marked correct; only one is allowed for ${explicitType} questions.`;
+            errors.push(issue);
+            examErrors.push(issue);
           }
         });
       }
