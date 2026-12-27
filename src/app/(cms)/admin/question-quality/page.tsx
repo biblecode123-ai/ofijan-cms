@@ -338,6 +338,7 @@ export default function QuestionQualityPage() {
               stats={[
                 { label: "Missing difficulty", value: s.completeness.missing_difficulty, of: s.total, metric: "missing_difficulty", tone: "warn" },
                 { label: "Missing Bloom level", value: s.completeness.missing_bloom_level, of: s.total, metric: "missing_bloom_level", tone: "warn" },
+                { label: "Questions in subtopics with fewer than 10", value: s.completeness.underfilled_subtopic, of: s.total, metric: "underfilled_subtopic", tone: "warn" },
               ]}
             />
             <StatGroup
