@@ -204,7 +204,15 @@ async function parseUploadedPayload(request: NextRequest): Promise<UploadedPaylo
     ]) {
       const val = formData.get(key);
       if (val !== null && val !== undefined && val !== "") {
-        config[key] = val;
+        if (["is_active", "is_premium", "allow_duplicates"].includes(key)) {
+          // FormData transports booleans as strings; Boolean("false") is true.
+          config[key] = isTruthyFlag(val);
+        } else if (key === "instructions" && typeof val === "string") {
+          const decoded = JSON.parse(val);
+          config[key] = Array.isArray(decoded) ? decoded : val;
+        } else {
+          config[key] = val;
+        }
       }
     }
 
