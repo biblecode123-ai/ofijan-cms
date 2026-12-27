@@ -798,39 +798,58 @@ export async function handleExamCreateNew(
             q.answer
         );
 
-        // 1. Try backend atomic create-json endpoint first (DB::transaction with rollback) with a short 3s timeout.
-        // Skip it when questions carry metadata: the atomic endpoint is not
-        // reliable for curriculum/classification fields, while the per-question
-        // path below writes every field the metadata editor writes.
+        // Prefer the backend's transactional importer when questions do not carry
+        // metadata that only the sequential question endpoint can persist.
+        // IMPORTANT: never fall back after a timeout/network error or a 4xx/5xx
+        // response. The transaction may already have committed; retrying through
+        // the sequential path could create a duplicate exam.
         if (!hasMetadataToPreserve) {
+          const atomicController = new AbortController();
+          const atomicTimer = setTimeout(() => atomicController.abort(), 120_000);
+          let atomicRes: Response;
           try {
-            const atomicController = new AbortController();
-            const atomicTimer = setTimeout(() => atomicController.abort(), 3000);
-
-            const atomicRes = await fetch(`${baseApi}/api/v1/admin/exams/create-json`, {
+            atomicRes = await fetch(`${baseApi}/api/v1/admin/exams/create-json`, {
               method: "POST",
               headers,
               signal: atomicController.signal,
               body: JSON.stringify({ exam: examItem, questions, config: plan.atomicConfig }),
             });
-
-            clearTimeout(atomicTimer);
-
-            if (atomicRes.ok) {
-              const atomicData = await atomicRes.json();
-              const atomicExamId = atomicData?.exam_id || atomicData?.data?.id || atomicData?.created_exams?.[0]?.id;
-              if (atomicExamId) {
-                createdForRollback.push({ examId: Number(atomicExamId), questionIds: [] });
-                const qCount = atomicData?.total_questions_created ?? questions.length;
-                createdResults.push({ id: atomicExamId, exam_title: examTitle, questions_count: qCount });
-                totalQuestionsCreated += qCount;
-                totalCalculatedMarks += (atomicData?.total_marks ?? 0);
-                continue; // Next exam
-              }
-            }
           } catch (atomicErr: any) {
-            console.warn("[API Create New] Atomic backend endpoint unavailable, falling back to sequential:", atomicErr.message);
+            const reason = atomicErr?.name === "AbortError"
+              ? "The transactional import request timed out."
+              : "The transactional import request lost its connection.";
+            throw new ImportStepError([
+              `${plan.label}: ${reason} Its final database status is unknown, so the system did not retry and risk creating a duplicate. Check the exam list before trying again.`,
+            ]);
+          } finally {
+            clearTimeout(atomicTimer);
           }
+
+          if (atomicRes.ok) {
+            const atomicData = await atomicRes.json().catch(() => null);
+            const atomicExamId = atomicData?.exam_id || atomicData?.data?.id || atomicData?.created_exams?.[0]?.id;
+            if (!atomicExamId) {
+              throw new ImportStepError([
+                `${plan.label}: the backend returned success without an exam ID. Check the exam list before retrying.`,
+              ]);
+            }
+            createdForRollback.push({ examId: Number(atomicExamId), questionIds: [] });
+            const qCount = atomicData?.total_questions_created ?? questions.length;
+            createdResults.push({ id: atomicExamId, exam_title: examTitle, questions_count: qCount });
+            totalQuestionsCreated += qCount;
+            totalCalculatedMarks += (atomicData?.total_marks ?? 0);
+            continue; // Next exam
+          }
+
+          // Sequential fallback is safe only when the server explicitly says
+          // the transactional route does not exist or does not accept POST.
+          if (atomicRes.status !== 404 && atomicRes.status !== 405) {
+            const errData = await atomicRes.json().catch(() => ({}));
+            throw new ImportStepError([
+              `${plan.label}: transactional exam creation was rejected (${backendErrorText(errData, atomicRes.status)}). No fallback was attempted.`,
+            ]);
+          }
+          console.warn(`[API Create New] Transactional endpoint returned ${atomicRes.status}; using the supported sequential fallback.`);
         }
 
         // Fallback: Create the exam via standard Laravel API
@@ -999,10 +1018,18 @@ function isTruthyFlag(value: any): boolean {
 
 function backendErrorText(data: any, status: number): string {
   const fieldErrors = data?.errors && typeof data.errors === "object"
-    ? Object.values(data.errors).flat().filter((m) => typeof m === "string")
+    ? Object.entries(data.errors).flatMap(([field, messages]) => {
+        const values = Array.isArray(messages) ? messages : [messages];
+        return values
+          .filter((message) => typeof message === "string" && message.trim())
+          .map((message) => `${field}: ${message}`);
+      })
     : [];
-  const base = firstText(fieldErrors[0], data?.message, data?.error) || `status ${status}`;
-  return base.length > 200 ? `${base.slice(0, 200)}…` : base;
+  const messages = fieldErrors.length
+    ? fieldErrors
+    : [firstText(data?.message, data?.error) || `status ${status}`];
+  const joined = messages.join(" | ");
+  return joined.length > 700 ? `${joined.slice(0, 697)}…` : joined;
 }
 
 function createRefusal(errors: string[], warnings: string[]): NextResponse {
