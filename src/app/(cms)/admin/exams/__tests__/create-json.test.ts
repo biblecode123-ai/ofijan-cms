@@ -113,7 +113,8 @@ describe("Exam JSON Import & Validation Workflow", () => {
       const data = await res.json();
 
       expect(res.status).toBe(200);
-      expect(data.valid).toBe(true);
+      expect(data.valid).toBe(false);
+      expect(data.errors.some((message: string) => message.includes("No option is marked as correct"))).toBe(true);
       expect(data.question_audit.missing_correct_answer_count).toBe(1);
       expect(data.question_audit.missing_explanation_count).toBe(1);
       expect(data.question_audit.empty_options_count).toBe(1);
@@ -167,6 +168,49 @@ describe("Exam JSON Import & Validation Workflow", () => {
 
       expect(res.status).toBe(422);
       expect(data.error).toMatch(/at least 1 minute/i);
+    });
+
+    it("does not retry sequential creation when the transactional endpoint returns 422", async () => {
+      const payload = {
+        exam_title: "Rejected Exam",
+        category_id: 1,
+        total_time: 60,
+        questions: [
+          {
+            question_text: "A valid question?",
+            options: [
+              { option_text: "Correct", is_correct: true },
+              { option_text: "Wrong", is_correct: false },
+            ],
+          },
+        ],
+      };
+
+      const originalFetch = global.fetch;
+      const requestedUrls: string[] = [];
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        requestedUrls.push(String(url));
+        if (String(url).includes("/api/v1/admin/exams/create-json")) {
+          return {
+            ok: false,
+            status: 422,
+            json: async () => ({ message: "The selected category is invalid." }),
+          };
+        }
+        throw new Error("Sequential fallback must not run after a transactional 422.");
+      }) as any;
+
+      try {
+        const req = createMockRequest(payload);
+        const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+        const data = await res.json();
+
+        expect(res.status).toBe(422);
+        expect(data.error).toContain("The selected category is invalid.");
+        expect(requestedUrls.some((url) => url.includes("/api/v1/exams"))).toBe(false);
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
 
     it("successfully creates exam and applies admin config overrides", async () => {
