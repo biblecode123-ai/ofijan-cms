@@ -418,7 +418,10 @@ export default function QuestionQualityPage() {
                         <Link className="text-indigo-600 hover:underline" href={`/admin/questions/${r.id}`}>
                           #{r.id} {r.preview || "(no text)"}
                         </Link>
-                        <span className="text-xs text-slate-400 whitespace-nowrap">{TYPE_LABELS[r.question_type ?? "unset"] ?? r.question_type}</span>
+                        <span className="text-right text-xs text-slate-400 whitespace-nowrap">
+                          <span className="block">{TYPE_LABELS[r.question_type ?? "unset"] ?? r.question_type}</span>
+                          <span className="block">Difficulty: {r.difficulty || "Missing"} · Bloom: {r.bloom_level || "Missing"}{r.sub_topic_id ? ` · Subtopic #${r.sub_topic_id}` : ""}</span>
+                        </span>
                       </li>
                     ))}
                   </ul>
