@@ -7,6 +7,11 @@ import { RichContentEditor } from "@/components/ui/rich-content-editor";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Check, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { instructionApi, type Instruction } from "@/lib/api";
+import {
+  dedupeInstructionContent,
+  dedupeInstructions,
+  normalizeInstructionTextForCompare,
+} from "@/lib/instruction-text";
 
 export type InstructionScope = Instruction["type"];
 
@@ -59,7 +64,24 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
         scope === "global"
           ? await instructionApi.getByType("global")
           : await instructionApi.getAll(contextTypeFor(scope) as string, contextId as number);
-      setItems(sortByOrder(Array.isArray(data) ? data : []));
+      const sorted = sortByOrder(Array.isArray(data) ? data : []);
+      const cleaned = dedupeInstructions(sorted);
+      setItems(cleaned.items);
+
+      // Old imports stored the same instruction many times. Remove the
+      // duplicate rows and save the cleaned text so every screen reads one copy.
+      const writes = [
+        ...cleaned.changed
+          .filter((item) => item.id)
+          .map((item) => instructionApi.update(item.id, { content: item.content }).catch(() => undefined)),
+        ...cleaned.duplicates
+          .filter((item) => item.id)
+          .map((item) => instructionApi.delete(item.id).catch(() => undefined)),
+      ];
+      if (writes.length > 0) {
+        await Promise.allSettled(writes);
+        onChanged?.();
+      }
     } catch (err) {
       console.error("Failed to load instructions", err);
       toast.error("Instructions couldn't be loaded.");
@@ -73,8 +95,13 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
   }, [load]);
 
   const add = async () => {
-    const content = draft.trim();
+    const content = dedupeInstructionContent(draft).trim();
     if (!content || !ready) return;
+    if (items.some((item) => normalizeInstructionTextForCompare(item.content) === normalizeInstructionTextForCompare(content))) {
+      toast.info("This instruction already exists.");
+      setDraft("");
+      return;
+    }
     try {
       setBusyId("new");
       const created = await instructionApi.create({
@@ -100,8 +127,12 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
   };
 
   const saveEdit = async (item: Instruction) => {
-    const content = editText.trim();
+    const content = dedupeInstructionContent(editText).trim();
     if (!content) return;
+    if (items.some((other) => other.id !== item.id && normalizeInstructionTextForCompare(other.content) === normalizeInstructionTextForCompare(content))) {
+      toast.info("An instruction with this text already exists.");
+      return;
+    }
     try {
       setBusyId(item.id);
       await instructionApi.update(item.id, { content });
@@ -253,8 +284,13 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
 export function PendingInstructionList({ items, onChange }: { items: string[]; onChange: (items: string[]) => void }) {
   const [draft, setDraft] = useState("");
   const add = () => {
-    const text = draft.trim();
+    const text = dedupeInstructionContent(draft).trim();
     if (!text) return;
+    if (items.some((item) => normalizeInstructionTextForCompare(item) === normalizeInstructionTextForCompare(text))) {
+      toast.info("This instruction already exists.");
+      setDraft("");
+      return;
+    }
     onChange([...items, text]);
     setDraft("");
   };
