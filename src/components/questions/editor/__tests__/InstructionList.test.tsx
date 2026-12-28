@@ -45,7 +45,7 @@ describe("InstructionList", () => {
   it("adds an instruction at the end", async () => {
     render(<InstructionList scope="exam" contextId={4} />);
     await screen.findByText("First");
-    fireEvent.change(screen.getByLabelText("New instruction"), { target: { value: "Use a pencil." } });
+    fireEvent.change(screen.getByLabelText(/Write an instruction/), { target: { value: "Use a pencil." } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await screen.findByText("Use a pencil.");
     expect(api.instructionApi.create).toHaveBeenCalledWith(
@@ -66,7 +66,7 @@ describe("InstructionList", () => {
     render(<InstructionList scope="exam" contextId={4} />);
     await screen.findByText("First");
     fireEvent.click(screen.getAllByRole("button", { name: "Edit instruction" })[0]);
-    fireEvent.change(screen.getByLabelText("Instruction text"), { target: { value: "First, read carefully." } });
+    fireEvent.change(screen.getByLabelText(/Edit instruction/), { target: { value: "First, read carefully." } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("First, read carefully.");
     expect(api.instructionApi.update).toHaveBeenCalledWith(1, { content: "First, read carefully." });
