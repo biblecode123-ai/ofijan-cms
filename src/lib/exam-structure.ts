@@ -1,3 +1,5 @@
+import { dedupeInstructionContent } from "@/lib/instruction-text";
+
 /**
  * Shared exam-structure model used by the teacher exam builder, the preview
  * and the tests. The heading and numbering rules mirror the backend
@@ -261,13 +263,13 @@ export function questionRangeLabel(numbers: number[]): string {
  */
 export function toStructurePayload(structure: ExamStructure) {
   return {
-    instructions: structure.instructions || "",
+    instructions: dedupeInstructionContent(structure.instructions || ""),
     sections: structure.sections.map((section, index) => ({
       id: section.id,
       heading_style: section.heading_style,
       numbering_style: section.numbering_style,
       title: section.title,
-      instructions: section.instructions || "",
+      instructions: dedupeInstructionContent(section.instructions || ""),
       shared_material_type: section.shared_material_type,
       shared_material_content: section.shared_material_content || "",
       media_references: section.media_references,
@@ -289,7 +291,7 @@ export function fromStructurePayload(payload: any): ExamStructure {
       heading_style: section.heading_style || "part",
       numbering_style: section.numbering_style || "roman",
       title: section.title || "",
-      instructions: section.instructions || "",
+      instructions: dedupeInstructionContent(section.instructions || ""),
       shared_material_type: section.shared_material_type || "none",
       shared_material_content: section.shared_material_content || "",
       media_references: section.media_references || [],
@@ -298,7 +300,7 @@ export function fromStructurePayload(payload: any): ExamStructure {
   );
 
   return {
-    instructions: payload?.instructions || "",
+    instructions: dedupeInstructionContent(payload?.instructions || ""),
     sections,
     independent_question_ids: (payload?.independent_question_ids || []).map(
       (id: number) => Number(id),
