@@ -36,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.resetModules(); // Reset so _sentThisInvocation Set is fresh per test
 });
 
@@ -205,19 +206,14 @@ function buildFetchMock(cfg: MockConfig) {
 
 describe("Telegram cron — authentication hardening", () => {
   it("fails closed in production when CRON_SECRET is missing", async () => {
-    const previousNodeEnv = process.env.NODE_ENV;
     delete process.env.CRON_SECRET;
-    process.env.NODE_ENV = "production";
+    vi.stubEnv("NODE_ENV", "production");
 
-    try {
-      const { GET } = await import("../route");
-      const response = await GET(new NextRequest("http://localhost/api/cron/telegram-quiz"));
+    const { GET } = await import("../route");
+    const response = await GET(new NextRequest("http://localhost/api/cron/telegram-quiz"));
 
-      expect(response.status).toBe(503);
-      expect(fetchMock).not.toHaveBeenCalled();
-    } finally {
-      process.env.NODE_ENV = previousNodeEnv;
-    }
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("rejects cron secrets and backend tokens in query parameters", async () => {
