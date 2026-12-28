@@ -22,6 +22,25 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Validate cPanel FTP credentials
+        shell: bash
+        env:
+          FTP_SERVER: ${{ secrets.CPANEL_FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.CPANEL_FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.CPANEL_FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "$FTP_SERVER" ] || missing+=("CPANEL_FTP_SERVER")
+          [ -n "$FTP_USERNAME" ] || missing+=("CPANEL_FTP_USERNAME")
+          [ -n "$FTP_PASSWORD" ] || missing+=("CPANEL_FTP_PASSWORD")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf 'Missing required GitHub Actions secret(s): %s\\n' "${missing[*]}"
+            echo "Add these secrets to the Production environment (Settings > Environments > Production) or the repository Actions secrets."
+            exit 1
+          fi
+          echo "Required cPanel FTP secrets are configured."
+
       - name: Block tracked dotenv files
         shell: bash
         run: |
