@@ -341,7 +341,10 @@ describe("Exam JSON Import & Validation Workflow", () => {
             questions: [
               {
                 question_text: "Q1",
-                options: [{ option_text: "A", is_correct: true }],
+                options: [
+                  { option_text: "A", is_correct: true },
+                  { option_text: "B", is_correct: false },
+                ],
               },
             ],
           },
