@@ -2,12 +2,19 @@
 
 import { useEffect } from "react";
 import { examApi, instructionApi, type Instruction } from "@/lib/api";
-import { dedupeInstructions } from "@/lib/instruction-text";
+import {
+  buildExamInstructionsHtml,
+  dedupeInstructions,
+  deriveExamInstructionMeta,
+} from "@/lib/instruction-text";
 
-const CLEANUP_KEY = "ofijan_exam_instruction_cleanup_v1";
+const CLEANUP_KEY = "ofijan_exam_instruction_cleanup_v2";
+const EXAM_CONTEXT_TYPE = "App\\Models\\Exam";
 
-async function cleanRows(rows: Instruction[]): Promise<boolean> {
-  if (!Array.isArray(rows) || rows.length === 0) return false;
+async function cleanRows(
+  rows: Instruction[],
+): Promise<{ changed: boolean; remaining: number }> {
+  if (!Array.isArray(rows) || rows.length === 0) return { changed: false, remaining: 0 };
 
   const sorted = [...rows].sort(
     (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0) || a.id - b.id,
@@ -35,7 +42,59 @@ async function cleanRows(rows: Instruction[]): Promise<boolean> {
     }
   }
 
-  return changed;
+  return { changed, remaining: result.items.length };
+}
+
+async function addMissingExamInstructions(exam: any): Promise<boolean> {
+  const examId = Number(exam?.id);
+  if (!Number.isFinite(examId) || examId <= 0) return false;
+
+  const [details, questionsPayload] = await Promise.all([
+    examApi.getById(examId).catch(() => exam),
+    examApi.getQuestions(examId).catch(() => null),
+  ]);
+
+  const detailsData: any = details || exam || {};
+  const payload: any = questionsPayload || {};
+  const questions = Array.isArray(payload.questions) ? payload.questions : [];
+
+  const category = detailsData.category || payload.category || exam?.category;
+  const subject =
+    detailsData.course?.name ||
+    category?.category_name ||
+    category?.name ||
+    null;
+
+  const meta = deriveExamInstructionMeta(
+    {
+      questionCount:
+        Number(exam?.questions_count) ||
+        Number(exam?.total_questions) ||
+        Number(detailsData.questions_count) ||
+        Number(detailsData.total_questions) ||
+        null,
+      subject,
+      totalTimeMinutes:
+        Number(detailsData.total_time) ||
+        Number(payload.total_time) ||
+        Number(exam?.total_time) ||
+        null,
+    },
+    questions,
+  );
+
+  const content = buildExamInstructionsHtml(meta);
+  if (!content) return false;
+
+  await instructionApi.create({
+    content,
+    type: "exam",
+    context_type: EXAM_CONTEXT_TYPE,
+    context_id: examId,
+    order_index: 0,
+    is_active: true,
+  });
+  return true;
 }
 
 async function runWithLimit<T>(
@@ -58,8 +117,9 @@ async function runWithLimit<T>(
  *
  * The student screens join every instruction row, so duplicate rows make the
  * instructions look repeated many times. This removes the extra rows and saves
- * one clean copy. It runs in the background for admins and remembers that it
- * already finished on this browser.
+ * one clean copy. Exams with no instructions get correct instructions from
+ * their details and questions. It runs in the background for admins and
+ * remembers that it already finished on this browser.
  */
 export function InstructionCleanup({ enabled }: { enabled: boolean }) {
   useEffect(() => {
@@ -74,15 +134,19 @@ export function InstructionCleanup({ enabled }: { enabled: boolean }) {
         await cleanRows(Array.isArray(globalRows) ? globalRows : []);
 
         const exams = await examApi.getAllNoPagination();
-        const ids = (Array.isArray(exams) ? exams : [])
-          .map((exam: any) => Number(exam?.id))
-          .filter((id: number) => Number.isFinite(id) && id > 0);
+        const examList = (Array.isArray(exams) ? exams : []).filter(
+          (exam: any) => Number.isFinite(Number(exam?.id)) && Number(exam?.id) > 0,
+        );
 
-        await runWithLimit(ids, 4, async (examId) => {
+        await runWithLimit(examList, 4, async (exam: any) => {
           if (cancelled) return;
+          const examId = Number(exam.id);
           try {
-            const rows = await instructionApi.getAll("App\\Models\\Exam", examId);
-            await cleanRows(Array.isArray(rows) ? rows : []);
+            const rows = await instructionApi.getAll(EXAM_CONTEXT_TYPE, examId);
+            const result = await cleanRows(Array.isArray(rows) ? rows : []);
+            if (result.remaining === 0) {
+              await addMissingExamInstructions(exam);
+            }
           } catch {
             // One exam cannot block the other exams.
           }

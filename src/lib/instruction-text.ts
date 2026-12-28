@@ -26,6 +26,63 @@ export interface ExamInstructionMeta {
   questionType?: string | null;
 }
 
+export interface ExamInstructionQuestion {
+  question_type?: string | null;
+  points?: number | null;
+  options?: unknown[] | null;
+}
+
+/** Fill missing instruction details from the exam's questions. */
+export function deriveExamInstructionMeta(
+  base: ExamInstructionMeta,
+  questions?: ExamInstructionQuestion[] | null,
+): ExamInstructionMeta {
+  const list = Array.isArray(questions) ? questions : [];
+  const meta: ExamInstructionMeta = { ...base };
+  if (list.length === 0) return meta;
+
+  if (!(Number(meta.questionCount) > 0)) meta.questionCount = list.length;
+
+  const types = Array.from(
+    new Set(
+      list
+        .map((question) => String(question?.question_type || "").trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  );
+  if (!meta.questionType) {
+    if (types.length === 1) meta.questionType = types[0];
+    else if (types.length > 1) meta.questionType = "mixed";
+  }
+
+  const points = list.map((question) => Number(question?.points));
+  if (points.every((value) => Number.isFinite(value) && value > 0)) {
+    if (!(Number(meta.totalMarks) > 0)) {
+      meta.totalMarks = points.reduce((sum, value) => sum + value, 0);
+    }
+    if (!(Number(meta.marksPerQuestion) > 0) && points.every((value) => value === points[0])) {
+      meta.marksPerQuestion = points[0];
+    }
+  }
+
+  if (!(Number(meta.optionCount) >= 2)) {
+    const counts = list.map((question) =>
+      Array.isArray(question?.options) ? question.options.length : 0,
+    );
+    const type = String(meta.questionType || "").trim().toLowerCase();
+    const isChoice = !type || type === "multiple_choice" || type === "multiple-choice" || type === "mcq";
+    if (
+      isChoice &&
+      counts.every((count) => count >= 2) &&
+      counts.every((count) => count === counts[0])
+    ) {
+      meta.optionCount = counts[0];
+    }
+  }
+
+  return meta;
+}
+
 const HTML_TAG_RE = /<[a-z][\s\S]*>/i;
 const BLOCK_RE = /<(p|div|li|h[1-6]|blockquote|tr)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
 const SENTENCE_SPLIT_RE = /(?<=[.!?])\s+(?=[A-Z0-9"'(])/;
@@ -239,10 +296,14 @@ export function buildExamInstructionLines(meta: ExamInstructionMeta): string[] {
           ? "matching"
           : type === "true_false" || type === "true/false"
             ? "true-or-false"
-            : "multiple-choice";
+            : type === "blank" || type === "fill_blank" || type === "fill-in-the-blank"
+              ? "fill-in-the-blank"
+              : type === "mixed"
+                ? ""
+                : "multiple-choice";
     const subject = String(meta.subject || "").trim();
     lines.push(
-      `This exam contains ${questionCount} ${kind} question${questionCount === 1 ? "" : "s"}${subject ? ` on ${subject}` : ""}.`,
+      `This exam contains ${questionCount} ${kind ? `${kind} ` : ""}question${questionCount === 1 ? "" : "s"}${subject ? ` on ${subject}` : ""}.`,
     );
   }
 

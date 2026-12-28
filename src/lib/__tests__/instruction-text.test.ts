@@ -5,6 +5,7 @@ import {
   dedupeInstructionContent,
   dedupeInstructionHtml,
   dedupeInstructions,
+  deriveExamInstructionMeta,
   normalizeInstructionList,
 } from "@/lib/instruction-text";
 
@@ -69,5 +70,34 @@ describe("instruction-text", () => {
     expect(buildExamInstructionsHtml({ questionCount: 1, totalTimeMinutes: 1 })).toContain(
       "<p>This exam contains 1 multiple-choice question.</p>",
     );
+  });
+
+  it("derives missing instruction details from the exam questions", () => {
+    const questions = Array.from({ length: 26 }, () => ({
+      question_type: "multiple_choice",
+      points: 1,
+      options: [{}, {}, {}, {}],
+    }));
+
+    const meta = deriveExamInstructionMeta(
+      { subject: "quantitative methods and statistics", totalTimeMinutes: 90 },
+      questions,
+    );
+
+    expect(meta).toEqual({
+      questionCount: 26,
+      questionType: "multiple_choice",
+      totalMarks: 26,
+      marksPerQuestion: 1,
+      optionCount: 4,
+      subject: "quantitative methods and statistics",
+      totalTimeMinutes: 90,
+    });
+    expect(buildExamInstructionLines(meta)).toEqual([
+      "This exam contains 26 multiple-choice questions on quantitative methods and statistics.",
+      "Total time allowed: 90 minutes.",
+      "Each question has 4 options (A, B, C, D). Select the best answer.",
+      "Total marks: 26 (1 mark per question).",
+    ]);
   });
 });
