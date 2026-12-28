@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
+
+vi.mock("@/lib/proxy/backend-role", () => ({
+  resolveBackendRole: vi.fn(async () => ({ status: "ok", role: "admin" })),
+}));
 import { POST } from "@/app/api/[...path]/route";
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -29,7 +33,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
 
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", authorization: "Bearer 12|abcdefghijklmnop" },
         body: JSON.stringify({ telegram_bot_token: "123456:invalid_token_123" }),
       });
 
@@ -46,7 +50,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
     it("returns 400 when bot token format is invalid (no colon)", async () => {
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", authorization: "Bearer 12|abcdefghijklmnop" },
         body: JSON.stringify({ telegram_bot_token: "invalid_without_colon" }),
       });
 
@@ -68,7 +72,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
 
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", authorization: "Bearer 12|abcdefghijklmnop" },
         body: JSON.stringify({ telegram_bot_token: "123456:valid_token_123" }),
       });
 
@@ -96,7 +100,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
 
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/31/test", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", authorization: "Bearer 12|abcdefghijklmnop" },
         body: JSON.stringify({ telegram_bot_token: "123456:valid_token_123", chat_id: "-1001234567" }),
       });
 
@@ -125,7 +129,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
 
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/33/send-now", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", authorization: "Bearer 12|abcdefghijklmnop" },
         body: JSON.stringify({
           telegram_bot_token: "123456:valid_token_123",
           chat_id: "-100999999",
@@ -177,7 +181,7 @@ describe("Telegram Proxy Routes (/api/v1/admin/telegram)", () => {
 
       const req = new NextRequest("http://localhost:3000/api/v1/admin/telegram/departments/33/send-now", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", authorization: "Bearer 12|abcdefghijklmnop" },
         body: JSON.stringify({
           telegram_bot_token: "123456:ABC-DEF",
           chat_id: "-100123456",
