@@ -59,9 +59,6 @@ interface University {
   established_year?: number | null;
   is_published?: boolean;
   gallery?: any[];
-  history?: string | null;
-  mission?: string | null;
-  vision?: string | null;
   programs_count?: number;
   campuses_count?: number;
   profile_sources?: Array<{ url?: string }>;
