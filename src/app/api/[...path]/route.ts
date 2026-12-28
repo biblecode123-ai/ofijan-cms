@@ -1555,19 +1555,19 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       // the identity service is unavailable or cannot verify the token.
       if (!userRole) {
         const backendRole = await resolveBackendRole(token, LARAVEL_API_URL);
-        if (backendRole.status === "unauthenticated") {
-          return NextResponse.json(
-            { error: "Authentication required", message: "The supplied token is not valid for the backend." },
-            { status: 401 },
-          );
-        }
-        if (backendRole.status === "unavailable") {
-          return NextResponse.json(
-            { error: "Authorization service unavailable", message: "Your permissions could not be verified. Try again." },
-            { status: 503 },
-          );
-        }
-        if (backendRole.status === "forbidden") {
+        if (backendRole.status !== "ok") {
+          if (backendRole.status === "unauthenticated") {
+            return NextResponse.json(
+              { error: "Authentication required", message: "The supplied token is not valid for the backend." },
+              { status: 401 },
+            );
+          }
+          if (backendRole.status === "unavailable") {
+            return NextResponse.json(
+              { error: "Authorization service unavailable", message: "Your permissions could not be verified. Try again." },
+              { status: 503 },
+            );
+          }
           return NextResponse.json(
             { error: "Access denied", message: "Your account does not have an authorized role." },
             { status: 403 },
