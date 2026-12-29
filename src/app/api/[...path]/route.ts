@@ -183,6 +183,9 @@ const ADMIN_ALLOWLIST = [
   '/admin/feedbacks',
   // Question reports students send from exams (Admin > Exam feedback).
   '/admin/question-feedback',
+  // Question-centered student discussions and their moderation reports.
+  '/admin/question-discussions',
+  '/admin/question-discussion-reports',
 ];
 
   // /admin/telegram sub-path handlers. These are opinionated JSON endpoints
