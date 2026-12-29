@@ -36,6 +36,7 @@ import {
   DollarSign,
   Clock,
   Activity,
+  Database,
   AlertTriangle,
   HelpCircle,
   ClipboardCheck,
@@ -365,6 +366,42 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
+];
+
+// Encoder, student, teacher and promoter navigation was previously
+// defined alongside the admin menu. Keep each role's menu independent.
+export const encoderSidebarConfig: SidebarConfig = [
+  { groups: [{ title: "Overview", items: [{ title: "Dashboard", href: "/encoder/dashboard", icon: LayoutDashboard }] }] },
+  { groups: [{ title: "Subscription", items: [{ title: "Plans & Payment", href: "/student/subscription", icon: Crown }] }] },
+  { groups: [{ title: "Exam Management", items: [{ title: "Exams", href: "/encoder/exams", icon: FileText, children: [{ title: "Browse Exams", href: "/encoder/exams", icon: List }, { title: "Create Exam", href: "/encoder/exams/create", icon: PlusCircle }] }] }] },
+  { groups: [{ title: "Study Plans", items: [
+    { title: "Study Plans", href: "/encoder/study-plans", icon: Calendar, children: [{ title: "Browse Plans", href: "/encoder/study-plans", icon: List }] },
+    { title: "Study Materials", href: "/encoder/study-materials", icon: BookMarked, children: [{ title: "Browse Materials", href: "/encoder/study-materials", icon: List }] },
+  ] }] },
+];
+
+export const studentSidebarConfig: SidebarConfig = [
+  { groups: [{ title: "Overview", items: [{ title: "Dashboard", href: "/student/dashboard", icon: LayoutDashboard }, { title: "My Performance", href: "/student/performance", icon: BarChart }] }] },
+  { groups: [{ title: "Subscription", items: [{ title: "Plans & Payment", href: "/student/subscription", icon: Crown }] }] },
+];
+
+export const teacherSidebarConfig: SidebarConfig = [
+  { groups: [{ title: "Overview", items: [{ title: "Dashboard", href: "/teacher/dashboard", icon: LayoutDashboard }] }] },
+  { groups: [{ title: "Exam Management", items: [{ title: "Exams", href: "/teacher/exams", icon: FileText, children: [{ title: "Browse Exams", href: "/teacher/exams", icon: List }, { title: "Create Exam", href: "/teacher/exams/create", icon: PlusCircle }, { title: "Questions", href: "/teacher/questions", icon: FileQuestion }] }] }] },
+  { groups: [{ title: "Student Management", items: [{ title: "Students", href: "/teacher/students", icon: Users, children: [{ title: "Browse Students", href: "/teacher/students", icon: List }, { title: "Import Students", href: "/teacher/students/import", icon: PlusCircle }] }] }] },
+  { groups: [{ title: "Analytics", items: [{ title: "Student Results", href: "/teacher/results", icon: BarChart }, { title: "Question Stats", href: "/teacher/question-stats", icon: FileQuestion }] }] },
+  { groups: [{ title: "Study Plans", items: [
+    { title: "Study Plans", href: "/teacher/study-plans", icon: Calendar, children: [{ title: "Browse Plans", href: "/teacher/study-plans", icon: List }, { title: "Analytics", href: "/teacher/study-plans/analytics", icon: BarChart }] },
+    { title: "Study Materials", href: "/teacher/study-materials", icon: BookMarked, children: [{ title: "Browse Materials", href: "/teacher/study-materials", icon: List }] },
+  ] }] },
+];
+
+export const promoterSidebarConfig: SidebarConfig = [
+  { groups: [{ title: "Overview", items: [{ title: "Dashboard", href: "/promoter/dashboard", icon: LayoutDashboard }] }] },
+  { groups: [{ title: "Referral Management", items: [{ title: "My Referral Links", href: "/promoter/links", icon: Send }, { title: "My Users", href: "/promoter/users", icon: Users }] }] },
+  { groups: [{ title: "Earnings", items: [{ title: "Revenue Dashboard", href: "/promoter/revenue", icon: BarChart }, { title: "Commission History", href: "/promoter/commissions", icon: Trophy }, { title: "My Wallet", href: "/promoter/wallet", icon: Wallet }] }] },
+  { groups: [{ title: "Marketing", items: [{ title: "Marketing Tools", href: "/promoter/performance", icon: Megaphone }] }] },
+  { groups: [{ title: "Account", items: [{ title: "Settings", href: "/promoter/settings", icon: Settings }] }] },
 ];
 
 // Flatten config to get all items for backwards compatibility
