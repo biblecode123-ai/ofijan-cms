@@ -8,7 +8,7 @@ import {
   deriveExamInstructionMeta,
 } from "@/lib/instruction-text";
 
-const CLEANUP_KEY = "ofijan_exam_instruction_cleanup_v2";
+const CLEANUP_KEY = "ofijan_exam_instruction_cleanup_v3";
 const EXAM_CONTEXT_TYPE = "App\\Models\\Exam";
 
 async function cleanRows(
