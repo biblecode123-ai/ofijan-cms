@@ -11,6 +11,7 @@ import {
   Megaphone,
   Settings,
   BarChart,
+  BarChart3,
   PlusCircle,
   List,
   Target,
@@ -207,19 +208,33 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Marketing",
         items: [
+          { title: "Ads", href: "/admin/ads", icon: Megaphone, children: [
+            { title: "Dashboard", href: "/admin/ads", icon: LayoutDashboard },
+             { title: "Campaigns", href: "/admin/ads/campaigns", icon: Target },
+             { title: "Advertisers", href: "/admin/ads/advertisers", icon: Building2 },
+            { title: "Agreements", href: "/admin/ads/agreements", icon: FileText },
+            { title: "Creative review", href: "/admin/ads/creatives", icon: ClipboardCheck },
+            { title: "Placements", href: "/admin/ads/placements", icon: Layers },
+          ] },
+          { title: "Newsletter", href: "/admin/newsletter", icon: Megaphone },
           {
-            title: "Ads",
-            href: "/admin/ads",
+            title: "Telegram",
+            href: "/admin/telegram",
+            icon: Bot,
+            children: [
+              { title: "Bot Settings", href: "/admin/telegram", icon: Settings },
+              { title: "Telegram Challenges", href: "/admin/telegram/challenges", icon: Swords },
+              { title: "Telegram Users", href: "/admin/telegram/users", icon: Users },
+              { title: "Weekly Reports", href: "/admin/weekly-reports", icon: BarChart3 },
+            ],
+          },
+          {
+            title: "Notifications",
+            href: "/admin/notifications",
             icon: Megaphone,
             children: [
-              { title: "Dashboard", href: "/admin/ads", icon: LayoutDashboard },
-              { title: "Campaigns", href: "/admin/ads/campaigns", icon: Target },
-              { title: "Advertisers", href: "/admin/ads/advertisers", icon: Building2 },
-              { title: "Agreements", href: "/admin/ads/agreements", icon: FileText },
-              { title: "Creative review", href: "/admin/ads/creatives", icon: ClipboardCheck },
-              { title: "Placements", href: "/admin/ads/placements", icon: Layers },
-              { title: "Title sponsor", href: "/admin/ads/title-sponsor", icon: Award },
-              { title: "Legacy ads", href: "/admin/ads/legacy", icon: History },
+              { title: "Send Notification", href: "/admin/notifications/send", icon: Send },
+              { title: "Notification History", href: "/admin/notifications/history", icon: Clock },
             ],
           },
         ],
@@ -229,40 +244,40 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Feedback",
+        title: "Content Management",
         items: [
-          { title: "Student Testimonials", href: "/admin/student-testimonials", icon: Quote },
-          { title: "Exam feedback", href: "/admin/feedback", icon: MessageSquare },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Marketing & Referrals",
-        items: [
-          { title: "Marketing & Referrals", href: "/admin/promoters", icon: Gift },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Payments & Revenue",
-        items: [
+          { title: "Blogs", href: "/admin/blogs", icon: ScrollText },
           {
-            title: "Payments",
-            href: "/admin/payments",
-            icon: Wallet,
-            badge: "pending",
+            title: "Study Materials",
+            href: "/admin/study-materials",
+            icon: BookMarked,
             children: [
-              { title: "All Requests", href: "/admin/payments", icon: List },
-              { title: "Revenue Overview", href: "/admin/revenue", icon: BarChart },
-              { title: "Premium Access Audit", href: "/admin/premium-audit", icon: ShieldAlert },
+              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
+              { title: "Create Material", href: "/admin/study-materials/create", icon: PlusCircle },
             ],
           },
+          {
+            title: "Short Notes",
+            href: "/admin/short-notes",
+            icon: BookMarked,
+            children: [
+              { title: "Manage Notes", href: "/admin/short-notes", icon: List },
+              { title: "Import/Export", href: "/admin/short-notes/import-export", icon: Upload },
+              { title: "Protection", href: "/admin/short-events", icon: ShieldAlert },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Finance",
+        items: [
+          { title: "Payments", href: "/admin/payments", icon: CreditCard },
+          { title: "Plans", href: "/admin/plans", icon: FileText },
+          { title: "Merchant Config", href: "/admin/merchant-config", icon: Settings },
         ],
       },
     ],
@@ -276,113 +291,29 @@ export const adminSidebarConfig: SidebarConfig = [
             title: "Settings",
             href: "/admin/settings",
             icon: Settings,
-          },
-        ],
-      },
-    ],
-  },
-];
-
-// Encoder Sidebar Configuration - With nested sub-menus
-export const encoderSidebarConfig: SidebarConfig = [
-  {
-    groups: [
-      {
-        title: "Overview",
-        items: [
-          { title: "Dashboard", href: "/encoder/dashboard", icon: LayoutDashboard },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Subscription",
-        items: [
-          { title: "Plans & Payment", href: "/student/subscription", icon: Crown },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Exam Management",
-        items: [
-          {
-            title: "Exams",
-            href: "/encoder/exams",
-            icon: FileText,
             children: [
-              { title: "Browse Exams", href: "/encoder/exams", icon: List },
-              { title: "Create Exam", href: "/encoder/exams/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Study Plans",
-        items: [
-          {
-            title: "Study Plans",
-            href: "/encoder/study-plans",
-            icon: Calendar,
-            children: [
-              { title: "Browse Plans", href: "/encoder/study-plans", icon: List },
+              { title: "General", href: "/admin/settings", icon: Settings },
+              { title: "ShortNote Protection", href: "/admin/short-note-protection", icon: ShieldAlert },
+              { title: "Feature Switches", href: "/admin/insights/switches", icon: Terminal },
             ],
           },
           {
-            title: "Study Materials",
-            href: "/encoder/study-materials",
-            icon: BookMarked,
-            children: [
-              { title: "Browse Materials", href: "/encoder/study-materials", icon: List },
-            ],
+            title: "Data Quality",
+            href: "/admin/data-quality",
+            icon: Activity,
           },
-        ],
-      },
-    ],
-  },
-];
-
-// Student Sidebar Configuration
-export const studentSidebarConfig: SidebarConfig = [
-  {
-    groups: [
-      {
-        title: "Overview",
-        items: [
-          { title: "Dashboard", href: "/student/dashboard", icon: LayoutDashboard },
-          { title: "My Performance", href: "/student/performance", icon: BarChart },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Subscription",
-        items: [
-          { title: "Plans & Payment", href: "/student/subscription", icon: Crown },
-        ],
-      },
-    ],
-  },
-];
-
-// Teacher Sidebar Configuration - With nested sub-menus
-export const teacherSidebarConfig: SidebarConfig = [
-  {
-    groups: [
-      {
-        title: "Overview",
-        items: [
-          { title: "Dashboard", href: "/teacher/dashboard", icon: LayoutDashboard },
+          {
+            title: "User Activities",
+            href: "/admin/activities",
+            icon: Activity,
+          },
+          { title: "Database", href: "/admin/database", icon: Database },
+          {
+            title: "AI Import",
+            href: "/admin/ai-import",
+            icon: Bot,
+          },
+          { title: "Audit Log", href: "/admin/audit-log", icon: ScrollText },
         ],
       },
     ],
@@ -390,56 +321,18 @@ export const teacherSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Exam Management",
+        title: "Teacher",
         items: [
           {
-            title: "Exams",
-            href: "/teacher/exams",
-            icon: FileText,
+            title: "Dashboard",
+            href: "/teacher/dashboard",
+            icon: LayoutDashboard,
             children: [
-              { title: "Browse Exams", href: "/teacher/exams", icon: List },
-              { title: "Create Exam", href: "/teacher/exams/create", icon: PlusCircle },
-              { title: "Questions", href: "/teacher/questions", icon: FileQuestion },
+              { title: "Overview", href: "/teacher/dashboard", icon: LayoutDashboard },
+              { title: "Teacher Insights", href: "/teacher/insights", icon: Activity },
+              { title: "Question Analytics", href: "/teacher/question-analytics", icon: FileQuestion },
             ],
           },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Student Management",
-        items: [
-          {
-            title: "Students",
-            href: "/teacher/students",
-            icon: Users,
-            children: [
-              { title: "Browse Students", href: "/teacher/students", icon: List },
-              { title: "Import Students", href: "/teacher/students/import", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Analytics",
-        items: [
-          { title: "Student Results", href: "/teacher/results", icon: BarChart },
-          { title: "Question Stats", href: "/teacher/question-stats", icon: FileQuestion },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Study Plans",
-        items: [
           {
             title: "Study Plans",
             href: "/teacher/study-plans",
@@ -457,72 +350,6 @@ export const teacherSidebarConfig: SidebarConfig = [
               { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
             ],
           },
-        ],
-      },
-    ],
-  },
-];
-
-// ─── PROMOTER SIDEBAR CONFIG ────────────────────────────
-
-export const promoterSidebarConfig: SidebarConfig = [
-  {
-    groups: [
-      {
-        title: "Overview",
-        items: [
-          { title: "Dashboard", href: "/promoter/dashboard", icon: LayoutDashboard },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Referral Management",
-        items: [
-          {
-            title: "My Referral Links",
-            href: "/promoter/links",
-            icon: Send,
-          },
-          {
-            title: "My Users",
-            href: "/promoter/users",
-            icon: Users,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Earnings",
-        items: [
-          { title: "Revenue Dashboard", href: "/promoter/revenue", icon: BarChart },
-          { title: "Commission History", href: "/promoter/commissions", icon: Trophy },
-          { title: "My Wallet", href: "/promoter/wallet", icon: Wallet },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Marketing",
-        items: [
-          { title: "Marketing Tools", href: "/promoter/performance", icon: Megaphone },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Account",
-        items: [
-          { title: "Settings", href: "/promoter/settings", icon: Settings },
         ],
       },
     ],
