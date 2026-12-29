@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -47,7 +48,7 @@ function formatDate(value: string | null): string {
   return Number.isNaN(date.getTime()) ? "Unknown date" : formatDistanceToNow(date, { addSuffix: true });
 }
 
-function Stat({ title, value, icon }: { title: string; value?: number; icon: React.ReactNode }) {
+function Stat({ title, value, icon }: { title: string; value?: number; icon: ReactNode }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
