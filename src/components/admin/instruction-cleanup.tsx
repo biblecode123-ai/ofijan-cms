@@ -8,19 +8,22 @@ import {
   deriveExamInstructionMeta,
 } from "@/lib/instruction-text";
 
-const CLEANUP_KEY = "ofijan_exam_instruction_cleanup_v2";
+const CLEANUP_KEY = "ofijan_exam_instruction_cleanup_v3";
 const EXAM_CONTEXT_TYPE = "App\\Models\\Exam";
 
 async function cleanRows(
   rows: Instruction[],
-): Promise<{ changed: boolean; remaining: number }> {
-  if (!Array.isArray(rows) || rows.length === 0) return { changed: false, remaining: 0 };
+): Promise<{ changed: boolean; remaining: number; failed: boolean }> {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { changed: false, remaining: 0, failed: false };
+  }
 
   const sorted = [...rows].sort(
     (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0) || a.id - b.id,
   );
   const result = dedupeInstructions(sorted);
   let changed = false;
+  let failed = false;
 
   for (const item of result.changed) {
     if (!item.id) continue;
@@ -29,6 +32,7 @@ async function cleanRows(
       changed = true;
     } catch {
       // Keep the old row. The next run will try again.
+      failed = true;
     }
   }
 
@@ -39,10 +43,11 @@ async function cleanRows(
       changed = true;
     } catch {
       // Keep the extra row. The next run will try again.
+      failed = true;
     }
   }
 
-  return { changed, remaining: result.items.length };
+  return { changed, remaining: result.items.length, failed };
 }
 
 async function addMissingExamInstructions(exam: any): Promise<boolean> {
@@ -127,11 +132,19 @@ export function InstructionCleanup({ enabled }: { enabled: boolean }) {
     if (window.localStorage.getItem(CLEANUP_KEY)) return;
 
     let cancelled = false;
+    let failed = false;
 
     const run = async () => {
       try {
-        const globalRows = await instructionApi.getByType("global").catch(() => []);
-        await cleanRows(Array.isArray(globalRows) ? globalRows : []);
+        let globalRows: Instruction[] = [];
+        try {
+          const data = await instructionApi.getByType("global");
+          globalRows = Array.isArray(data) ? data : [];
+        } catch {
+          failed = true;
+        }
+        const globalResult = await cleanRows(globalRows);
+        if (globalResult.failed) failed = true;
 
         const exams = await examApi.getAllNoPagination();
         const examList = (Array.isArray(exams) ? exams : []).filter(
@@ -144,15 +157,20 @@ export function InstructionCleanup({ enabled }: { enabled: boolean }) {
           try {
             const rows = await instructionApi.getAll(EXAM_CONTEXT_TYPE, examId);
             const result = await cleanRows(Array.isArray(rows) ? rows : []);
+            if (result.failed) {
+              failed = true;
+              return;
+            }
             if (result.remaining === 0) {
               await addMissingExamInstructions(exam);
             }
           } catch {
-            // One exam cannot block the other exams.
+            // One exam cannot block the other exams. Try it again next load.
+            failed = true;
           }
         });
 
-        if (!cancelled) {
+        if (!cancelled && !failed) {
           window.localStorage.setItem(CLEANUP_KEY, String(Date.now()));
         }
       } catch (error) {
