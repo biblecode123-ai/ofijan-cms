@@ -16,6 +16,7 @@ import {
   List,
   Target,
   MessageSquare,
+  MessagesSquare,
   Building2,
   Layers,
   Calendar,
@@ -77,6 +78,16 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Question Analytics", href: "/admin/questions/analytics", icon: FileQuestion },
             ],
           },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Question Community",
+        items: [
+          { title: "Question Discussions", href: "/admin/question-discussions", icon: MessagesSquare },
         ],
       },
     ],
