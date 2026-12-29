@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { AlertTriangle, Loader2, Pencil, RefreshCw, Search, X } from "lucide-react";
 import { passageApi, type Passage } from "@/lib/api";
 import type { PassageMode } from "@/lib/question-editor/model";
+import { normalizeInstructionList } from "@/lib/instruction-text";
 
 export interface PassagePanelProps {
   mode: PassageMode;
@@ -90,6 +91,11 @@ export function PassagePanel({
   };
 
   const usedBy = Number(selected?.questions_count ?? selected?.questions?.length ?? 0);
+  const selectedInstructions = normalizeInstructionList(
+    ((selected as any)?.instructions ?? []).map((instruction: any) =>
+      typeof instruction === "string" ? instruction : instruction?.content || "",
+    ),
+  );
 
   return (
     <div className="space-y-3">
@@ -179,9 +185,9 @@ export function PassagePanel({
               </div>
               <div className="max-h-72 overflow-y-auto rounded-lg bg-white p-3 text-sm leading-relaxed text-slate-800">
                 <RichMathContent className="leading-relaxed">{selected.content}</RichMathContent>
-                {(selected as any).instructions?.map((instruction: any, index: number) => (
-                  <RichMathContent key={instruction.id || index} className="mt-2 text-xs text-blue-900">
-                    {typeof instruction === "string" ? instruction : instruction.content || ""}
+                {selectedInstructions.map((instruction, index) => (
+                  <RichMathContent key={index} className="mt-2 text-xs text-blue-900">
+                    {instruction}
                   </RichMathContent>
                 ))}
               </div>
