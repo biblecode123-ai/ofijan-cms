@@ -92,7 +92,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-  admin: ['/system', '/content', '/questions', '/question-options', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/courses', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts'],
+  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/courses', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts'],
   teacher: ['/teacher', '/admin/short-notes', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions', '/admin/short-notes'],
   student: ['/student', '/my-exams', '/my-results']

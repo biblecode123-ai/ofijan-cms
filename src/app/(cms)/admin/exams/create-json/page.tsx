@@ -41,6 +41,8 @@ import {
   Layers,
   ChevronDown,
   ChevronUp,
+  Search,
+  X,
 } from "lucide-react";
 import { CurriculumMappingPanel, type CurriculumAudit } from "@/components/admin/curriculum-mapping-panel";
 
@@ -99,6 +101,7 @@ export default function CreateExamJsonPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [allExams, setAllExams] = useState<any[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string>("");
+  const [examSearchQuery, setExamSearchQuery] = useState<string>("");
   const [showPreviewQuestions, setShowPreviewQuestions] = useState<boolean>(false);
 
   // Form State
@@ -585,10 +588,30 @@ export default function CreateExamJsonPage() {
               </div>
 
               {mode === "update" && (
-                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-3">
                   <Label htmlFor="target-exam-select" className="text-sm font-semibold text-amber-900 dark:text-amber-200">
                     Select Existing Exam to Update:
                   </Label>
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                    <Input
+                      placeholder="Search exams by title or ID..."
+                      value={examSearchQuery}
+                      onChange={(e) => setExamSearchQuery(e.target.value)}
+                      className="pl-8 bg-white dark:bg-slate-900 text-sm"
+                    />
+                    {examSearchQuery && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
+                        onClick={() => setExamSearchQuery("")}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
                   <select
                     id="target-exam-select"
                     className="w-full p-2.5 border rounded-md bg-white dark:bg-slate-900 text-sm"
@@ -596,11 +619,19 @@ export default function CreateExamJsonPage() {
                     onChange={(e) => setSelectedExamId(e.target.value)}
                   >
                     <option value="">-- Choose an exam to overwrite/update --</option>
-                    {allExams.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        #{e.id} — {e.exam_title || `Exam #${e.id}`} ({e.questions_count ?? 0} questions)
-                      </option>
-                    ))}
+                    {allExams
+                      .filter((e) => {
+                        if (!examSearchQuery.trim()) return true;
+                        const q = examSearchQuery.toLowerCase().trim();
+                        const title = (e.exam_title || "").toLowerCase();
+                        const idStr = String(e.id);
+                        return title.includes(q) || idStr.includes(q);
+                      })
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          #{e.id} — {e.exam_title || `Exam #${e.id}`} ({e.questions_count ?? 0} questions)
+                        </option>
+                      ))}
                   </select>
                 </div>
               )}

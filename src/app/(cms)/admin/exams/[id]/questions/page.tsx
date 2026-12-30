@@ -1068,12 +1068,6 @@ export default function ExamQuestionsViewPage() {
         if (isChainStale(qId)) return;
       }
 
-      // Embedded metadata from the question payload is also a valid source for
-      // parent ids (for example course.departments[0].id on the exam page).
-      if (!deptId && courseId && q.course?.departments?.[0]?.id) {
-        deptId = q.course.departments[0].id;
-      }
-      if (!chapterId && topicId && q.topic?.chapter_id) chapterId = q.topic.chapter_id;
       if (!courseId && chapterId && q.chapter?.course_id) courseId = q.chapter.course_id;
 
       if (deptId) {
@@ -1181,29 +1175,11 @@ export default function ExamQuestionsViewPage() {
       // course/topic metadata and curriculum ids), then merge the full record
       // when the single-question endpoint is available.
       let q: any = { ...(question as any) };
-      // The by-exam payload omits curriculum and classification metadata.
-      // Merge the matching row from the exam questions endpoint when needed.
-      if ((question as any).course_id === undefined && (question as any).difficulty === undefined) {
-        try {
-          const exRes: any = await fetchApi(`/exams/${examId}/questions`);
-          const exList = Array.isArray(exRes) ? exRes : exRes?.exam_questions || exRes?.questions || exRes?.data || [];
-          const match = Array.isArray(exList)
-            ? exList.find((item: any) => Number(item?.id ?? item?.question_id) === Number(question.id))
-            : null;
-          if (match) {
-            q = {
-              ...match,
-              ...q,
-              options: q.options?.length ? q.options : match.options,
-              answer: q.answer ?? match.answer,
-              explanation: q.explanation ?? match.explanation,
-            };
-          }
-        } catch {}
-      }
+      let fullLoaded = false;
       try {
         const full: any = await questionApi.getById(question.id);
         if (full && typeof full === "object") {
+          fullLoaded = true;
           q = {
             ...q,
             ...full,
@@ -1223,7 +1199,7 @@ export default function ExamQuestionsViewPage() {
       // record is unavailable (for example when question_stats is missing).
       // First use this exam's questions (at most one page), then the narrowest
       // curriculum filter. Stop as soon as the question is found.
-      if (!q.explanation || !q.domain) {
+      if (!fullLoaded) {
         const lookups: string[] = [`exam_id=${examId}`];
         const hierarchy: Array<[string, any]> = [
           ["sub_topic_id", q.sub_topic_id || q.sub_topic?.id],
@@ -1256,17 +1232,9 @@ export default function ExamQuestionsViewPage() {
       }
       if (resolvedQuestionRef.current !== question?.id) return;
 
-      // Fetch options so the correct answer can be shown even when the list
-      // payload omits is_correct.
-      try {
-        const optsRaw: any = await questionOptionApi.getByQuestion(question.id);
-        const opts = Array.isArray(optsRaw) ? optsRaw : optsRaw?.data || [];
-        if (Array.isArray(opts) && opts.length > 0 && opts.some((o: any) => o?.is_correct !== undefined && o?.is_correct !== null)) {
-          q = { ...q, options: opts };
-        }
-      } catch {}
-      if (resolvedQuestionRef.current !== question?.id) return;
-
+      // Use options that are already present in the question payload. The
+      // /questions list includes is_correct, so no extra options request is
+      // needed (and admin access stays on the existing allowlist).
       const qa = q;
       const optionsForAnswer: any[] = Array.isArray(qa.options) ? qa.options : [];
       const correctOptions = optionsForAnswer.filter((opt: any, idx: number) => isOptionCorrect(opt, idx, qa));

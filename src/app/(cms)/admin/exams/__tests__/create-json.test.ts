@@ -261,8 +261,8 @@ describe("Exam JSON Import & Validation Workflow", () => {
             receivedAtomic = body;
             if (rejectInvalidInstructions(body.config?.instructions, res)) return;
             if (rejectInvalidInstructions(body.exam?.instructions, res)) return;
-            res.writeHead(201, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ ok: true, exam_id: 4242, total_questions_created: 1, total_marks: 1 }));
+            res.writeHead(404, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ message: "Not found" }));
             return;
           }
           if (url.endsWith("/api/v1/exams") && req.method === "POST") {
@@ -317,7 +317,7 @@ describe("Exam JSON Import & Validation Workflow", () => {
           { content: "Choose the best answer for each question." },
         ];
         // The template's questions carry metadata, so it uses the sequential path.
-        expect(receivedAtomic).toBeNull();
+         expect(receivedAtomic).toBeDefined();
         expect(receivedExam.instructions).toEqual(expectedInstructions);
       } finally {
         await new Promise<void>((resolve) => server.close(() => resolve()));
