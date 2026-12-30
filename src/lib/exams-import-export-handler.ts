@@ -39,6 +39,7 @@ interface CleanQuestion {
   difficulty?: string;
   bloom_level?: string | null;
   knowledge_domain?: string | null;
+  domain?: string | null;
   question_type?: string;
   topic_id?: number | null;
   topic_name?: string;
@@ -79,7 +80,9 @@ function questionMetadataPayload(q: CleanQuestion): Record<string, any> {
   };
   if (q.knowledge_domain) {
     payload.knowledge_domain = q.knowledge_domain;
-    const lowerDomain = q.knowledge_domain.toLowerCase();
+  }
+  if (q.domain) {
+    const lowerDomain = q.domain.toLowerCase();
     if (BACKEND_DOMAINS.includes(lowerDomain)) payload.domain = lowerDomain;
   }
   const lowerBloom = (q.bloom_level || "").toLowerCase();
@@ -155,8 +158,9 @@ function normalizeQuestions(rawQuestions: any[]): CleanQuestion[] {
         answer: firstText(q.answer, q.correct_answer, q.correctAnswer),
         points: Number(item.points || q.points) || 1,
         difficulty: q.difficulty || "medium",
-        bloom_level: firstText(q.bloom_level, q.bloom_taxonomy, q.bloomLevel, q.bloom),
-        knowledge_domain: firstText(q.knowledge_domain, q.domain, q.knowledgeDomain),
+        bloom_level: firstText(q.bloom_level, q.bloom_taxonomy, q.bloomLevel, q.bloom)?.toLowerCase() || null,
+        knowledge_domain: firstText(q.knowledge_domain, q.knowledgeDomain),
+        domain: firstText(q.domain, q.learning_domain),
         question_type: q.question_type || (rawOpts.length > 0 ? "multiple_choice" : "open"),
         topic_id: toId(q.topic_id ?? q.topic?.id ?? q.topicId),
         topic_name: q.topic?.name || q.topic?.topic_name || q.topic_name,
