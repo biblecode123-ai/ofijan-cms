@@ -1744,8 +1744,8 @@ export const courseApi = {
       throw endpointsFailedError(`All course endpoints for department ${deptId} failed`, lastError);
     }
     const endpoints = [
-      `/curriculum/courses${qs ? `?${qs}` : ''}`,
-      `/courses${qs ? `?${qs}` : ''}`,
+      `/curriculum/courses${qs ? `?${qs}` : '?per_page=100'}`,
+      `/courses${qs ? `?${qs}` : '?per_page=100'}`,
     ];
     let lastError: unknown = null;
     for (const ep of endpoints) {
@@ -1760,10 +1760,10 @@ export const courseApi = {
   getByDepartment: async (departmentId: number) => {
     const endpoints = [
       `/curriculum/department/${departmentId}/courses`,
-      `/courses?department_id=${departmentId}`,
+      `/courses?department_id=${departmentId}&per_page=100`,
       `/courses/department/${departmentId}`,
       `/departments/${departmentId}/courses`,
-      `/curriculum/courses?department_id=${departmentId}`,
+      `/curriculum/courses?department_id=${departmentId}&per_page=100`,
     ];
     let lastError: unknown = null;
     for (const ep of endpoints) {
@@ -1775,7 +1775,18 @@ export const courseApi = {
     }
     throw endpointsFailedError(`All course endpoints for department ${departmentId} failed`, lastError);
   },
-  getById: (id: number) => fetchApi<Course>(`/curriculum/courses/${id}`),
+  getById: async (id: number) => {
+    const endpoints = [`/curriculum/courses/${id}`, `/courses/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Course>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All course endpoints for course ${id} failed`, lastError);
+  },
   create: (data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
     fetchApi<Course>("/curriculum/courses", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
@@ -1839,7 +1850,18 @@ export const chapterApi = {
     }
     throw endpointsFailedError(`All chapter endpoints for course ${courseId} failed`, lastError);
   },
-  getById: (id: number) => fetchApi<Chapter>(`/curriculum/chapters/${id}`),
+  getById: async (id: number) => {
+    const endpoints = [`/curriculum/chapters/${id}`, `/chapters/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Chapter>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All chapter endpoints for chapter ${id} failed`, lastError);
+  },
   create: (data: Partial<Chapter>) =>
     fetchApi<Chapter>("/curriculum/chapters", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Chapter>) =>
@@ -1887,9 +1909,9 @@ export const subtopicApi = {
   },
   getByTopic: async (topicId: number) => {
     const endpoints = [
-      `/curriculum/subtopics/topic/${topicId}`,
-      `/subtopics?topic_id=${topicId}`,
       `/subtopics/topic/${topicId}`,
+      `/subtopics?topic_id=${topicId}`,
+      `/curriculum/subtopics/topic/${topicId}`,
       `/topics/${topicId}/subtopics`,
     ];
     let lastError: unknown = null;
@@ -1902,7 +1924,18 @@ export const subtopicApi = {
     }
     throw endpointsFailedError(`All subtopic endpoints for topic ${topicId} failed`, lastError);
   },
-  getById: (id: number) => fetchApi<any>(`/curriculum/subtopics/${id}`),
+  getById: async (id: number) => {
+    const endpoints = [`/curriculum/subtopics/${id}`, `/subtopics/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All subtopic endpoints for subtopic ${id} failed`, lastError);
+  },
   create: (data: any) =>
     fetchApi<any>("/curriculum/subtopics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<any>) =>
@@ -2855,18 +2888,28 @@ export const topicApi = {
       return [];
     }
   },
-  getById: (id: number) => fetchApiV0<Topic>(`/curriculum/topics/${id}`),
+  getById: async (id: number) => {
+    try {
+      return await fetchApi<Topic>(`/topics/${id}`);
+    } catch (err) {
+      try {
+        return await fetchApiV0<Topic>(`/curriculum/topics/${id}`);
+      } catch {
+        throw endpointsFailedError(`All topic endpoints for topic ${id} failed`, err);
+      }
+    }
+  },
   getByChapter: async (chapterId: number) => {
     const endpoints = [
+      `/topics?chapter_id=${chapterId}&per_page=100`,
       `/curriculum/topics/chapter/${chapterId}`,
-      `/topics?chapter_id=${chapterId}`,
       `/topics/chapter/${chapterId}`,
       `/chapters/${chapterId}/topics`,
     ];
     let lastError: unknown = null;
     for (const ep of endpoints) {
       try {
-        return await fetchApiV0<any>(ep);
+        return await fetchApi<any>(ep);
       } catch (err) {
         lastError = err;
       }

@@ -264,26 +264,31 @@ export default function ExamQuestionsViewPage() {
       // parallel too, but deliberately kept OFF the critical path (it only fills in badges).
       const analyticsPromise = examApi.getQuestionAnalytics(examId).catch(() => null);
       const questionsPromise = (async () => {
-        // Priority 1: dedicated endpoint /exams/question/by-exam/{id}
-        // which includes full questions with options, is_correct, explanation, and answer key.
-        try {
-          const byExamRes = await fetchApi<any>(`/exams/question/by-exam/${examId}`);
-          const list = Array.isArray(byExamRes) ? byExamRes : byExamRes?.data;
-          if (Array.isArray(list) && list.length > 0) {
-            return { exam_questions: list };
-          }
-        } catch (e) {
-          console.warn("Failed to fetch questions from /exams/question/by-exam, falling back:", e);
-        }
-
         const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
+
+        // Admin pages need the curriculum / difficulty / Bloom metadata from
+        // /exams/{id}/questions. The by-exam endpoint omits those fields, so
+        // use the admin endpoint first and fall back to by-exam if it is empty.
         if (isAdminPath) {
           try {
             const res = await fetchApi<any>(`/exams/${examId}/questions`);
-            return Array.isArray(res) ? { exam_questions: res } : res;
-          } catch {
-            return null;
+            const list = Array.isArray(res) ? res : res?.exam_questions || res?.questions || res?.data;
+            if (Array.isArray(list) && list.length > 0) {
+              return Array.isArray(res) ? { exam_questions: list } : { ...res, exam_questions: list };
+            }
+          } catch (e) {
+            console.warn("Failed to fetch questions from /exams/{id}/questions, falling back:", e);
           }
+          try {
+            const byExamRes = await fetchApi<any>(`/exams/question/by-exam/${examId}`);
+            const list = Array.isArray(byExamRes) ? byExamRes : byExamRes?.data;
+            if (Array.isArray(list) && list.length > 0) {
+              return { exam_questions: list };
+            }
+          } catch (e) {
+            console.warn("Failed to fetch questions from /exams/question/by-exam:", e);
+          }
+          return null;
         }
         // Teachers: try the teacher endpoint, fall back to the main one
         try {
@@ -1013,17 +1018,31 @@ export default function ExamQuestionsViewPage() {
   // different question was opened, so nothing should touch the selects the
   // user is actively editing. Checked after every await.
   const isChainStale = (qId: number | null) => resolvedQuestionRef.current !== qId;
+  // Keep a currently stored value selectable even when a list endpoint is
+  // paginated, incomplete or unavailable.
+  const ensureOption = (list: any[], id: any, fallback: any) => {
+    const safeList = Array.isArray(list) ? list : [];
+    if (id === null || id === undefined || id === "") return safeList;
+    if (safeList.some((item: any) => String(item?.id) === String(id))) return safeList;
+    return [...safeList, { id: Number(id), ...fallback }];
+  };
+
   const resolveQuestionChain = async (q: any) => {
     const qId = q?.id ?? null;
     resolvedQuestionRef.current = qId;
     try {
       await loadDepartments();
       if (isChainStale(qId)) return;
-      let courseId = (q as any).course_id || (q as any).courseId || q.topic?.chapter?.course_id || q.course?.id;
-      let chapterId = (q as any).chapter_id || (q as any).chapterId || q.topic?.chapter_id || q.chapter?.id;
+      let courseId = q.course_id || q.courseId || q.course?.id || q.topic?.chapter?.course_id;
+      let chapterId = q.chapter_id || q.chapterId || q.chapter?.id || q.topic?.chapter_id;
       const topicId = q.topic_id || q.topicId || q.topic?.id;
-      const subTopicId = (q as any).sub_topic_id || (q as any).subtopic_id || (q as any).subTopicId || q.sub_topic?.id;
-      let deptId = (q as any).department_id || (q as any).departmentId || q.course?.department_id || q.department?.id;
+      const subTopicId = q.sub_topic_id || q.subtopic_id || q.subTopicId || q.sub_topic?.id;
+      let deptId =
+        q.department_id ||
+        q.departmentId ||
+        q.department?.id ||
+        q.course?.department_id ||
+        (Array.isArray(q.course?.departments) ? q.course.departments[0]?.id : undefined);
 
       if (topicId && !chapterId) {
         try {
@@ -1049,48 +1068,86 @@ export default function ExamQuestionsViewPage() {
         if (isChainStale(qId)) return;
       }
 
+      // Embedded metadata from the question payload is also a valid source for
+      // parent ids (for example course.departments[0].id on the exam page).
+      if (!deptId && courseId && q.course?.departments?.[0]?.id) {
+        deptId = q.course.departments[0].id;
+      }
+      if (!chapterId && topicId && q.topic?.chapter_id) chapterId = q.topic.chapter_id;
+      if (!courseId && chapterId && q.chapter?.course_id) courseId = q.chapter.course_id;
+
+      if (deptId) {
+        setDepartments((prev) =>
+          ensureOption(prev, deptId, { name: q.department?.name || `Department #${deptId}` })
+        );
+      }
+
+      let courseList: any[] = [];
       if (deptId) {
         try {
           const courses: any = await courseApi.getByDepartment(Number(deptId));
           if (isChainStale(qId)) return;
-          const list = Array.isArray(courses) ? courses : courses?.data || [];
-          setHierarchyCourses(list.length > 0 ? list : await courseApi.getAll().catch(() => []));
-        } catch {
-          const all = await courseApi.getAll().catch(() => []);
-          setHierarchyCourses(Array.isArray(all) ? all : (all as any)?.data || []);
-        }
-      } else {
-        const all = await courseApi.getAll().catch(() => []);
-        setHierarchyCourses(Array.isArray(all) ? all : (all as any)?.data || []);
+          courseList = Array.isArray(courses) ? courses : courses?.data || [];
+        } catch {}
+        if (isChainStale(qId)) return;
       }
+      if (courseList.length === 0) {
+        const all = await courseApi.getAll().catch(() => []);
+        if (isChainStale(qId)) return;
+        courseList = Array.isArray(all) ? all : (all as any)?.data || [];
+      }
+      setHierarchyCourses(
+        ensureOption(courseList, courseId, { name: q.course?.name || `Course #${courseId}` })
+      );
 
       if (courseId) {
+        let chapterList: any[] = [];
         try {
           const chapters: any = await chapterApi.getByCourse(Number(courseId));
           if (isChainStale(qId)) return;
-          const list = Array.isArray(chapters) ? chapters : chapters?.data || [];
-          setHierarchyChapters(list.length > 0 ? list : await chapterApi.getAll().catch(() => []));
-        } catch {
-          const all = await chapterApi.getAll().catch(() => []);
-          setHierarchyChapters(Array.isArray(all) ? all : (all as any)?.data || []);
-        }
+          chapterList = Array.isArray(chapters) ? chapters : chapters?.data || [];
+        } catch {}
+        if (isChainStale(qId)) return;
+        setHierarchyChapters(
+          ensureOption(chapterList, chapterId, {
+            name: q.chapter?.name || q.chapter?.title || `Chapter #${chapterId}`,
+          })
+        );
+      } else {
+        setHierarchyChapters([]);
       }
 
+      let topicList = topicsList;
       if (chapterId) {
         try {
           const topics: any = await topicApi.getByChapter(Number(chapterId));
           if (isChainStale(qId)) return;
-          const list = Array.isArray(topics) ? topics : topics?.data || [];
-          if (list.length > 0) setTopicsList(list);
-        } catch {}
+          topicList = Array.isArray(topics) ? topics : topics?.data || [];
+        } catch {
+          if (isChainStale(qId)) return;
+        }
       }
+      setTopicsList(
+        ensureOption(topicList, topicId, {
+          topic_name: q.topic?.topic_name || q.topic?.name || `Topic #${topicId}`,
+        })
+      );
 
       if (topicId) {
         try {
           const subs: any = await subtopicApi.getByTopic(Number(topicId));
           if (isChainStale(qId)) return;
-          setHierarchySubtopics(Array.isArray(subs) ? subs : subs?.data || []);
-        } catch {}
+          const subList = Array.isArray(subs) ? subs : subs?.data || [];
+          setHierarchySubtopics(
+            ensureOption(subList, subTopicId, {
+              name: q.sub_topic?.name || q.sub_topic?.topic_name || `Sub-topic #${subTopicId}`,
+            })
+          );
+        } catch {
+          if (isChainStale(qId)) return;
+        }
+      } else {
+        setHierarchySubtopics([]);
       }
 
       if (isChainStale(qId)) return;
@@ -1111,54 +1168,142 @@ export default function ExamQuestionsViewPage() {
     setEditDialogOpen(true);
     setLoadingEdit(true);
     resolvedQuestionRef.current = question?.id ?? null;
-    if (topicsList.length === 0) {
-      try {
-        const t = await topicApi.getAll();
-        setTopicsList(Array.isArray(t) ? t : (t as any)?.data || []);
-      } catch {}
-    }
     try {
-      const full = await questionApi.getById(question.id);
-      const q = full || question;
-      const qa = q as any;
-      setEditingQuestion(q);
+      if (topicsList.length === 0) {
+        try {
+          const t = await topicApi.getAll();
+          if (resolvedQuestionRef.current !== question?.id) return;
+          setTopicsList(Array.isArray(t) ? t : (t as any)?.data || []);
+        } catch {}
+      }
+
+      // Start from the question row already loaded for this exam (it carries
+      // course/topic metadata and curriculum ids), then merge the full record
+      // when the single-question endpoint is available.
+      let q: any = { ...(question as any) };
+      // The by-exam payload omits curriculum and classification metadata.
+      // Merge the matching row from the exam questions endpoint when needed.
+      if ((question as any).course_id === undefined && (question as any).difficulty === undefined) {
+        try {
+          const exRes: any = await fetchApi(`/exams/${examId}/questions`);
+          const exList = Array.isArray(exRes) ? exRes : exRes?.exam_questions || exRes?.questions || exRes?.data || [];
+          const match = Array.isArray(exList)
+            ? exList.find((item: any) => Number(item?.id ?? item?.question_id) === Number(question.id))
+            : null;
+          if (match) {
+            q = {
+              ...match,
+              ...q,
+              options: q.options?.length ? q.options : match.options,
+              answer: q.answer ?? match.answer,
+              explanation: q.explanation ?? match.explanation,
+            };
+          }
+        } catch {}
+      }
+      try {
+        const full: any = await questionApi.getById(question.id);
+        if (full && typeof full === "object") {
+          q = {
+            ...q,
+            ...full,
+            course: full.course ?? q.course,
+            topic: full.topic ?? q.topic,
+            chapter: full.chapter ?? q.chapter,
+            sub_topic: full.sub_topic ?? q.sub_topic,
+          };
+        }
+      } catch {
+        // The single-question endpoint can fail (for example when the
+        // question_stats table is missing). Keep the exam question data.
+      }
+      if (resolvedQuestionRef.current !== question?.id) return;
+
+      // Fall back to a narrow questions lookup when the single-question
+      // record is unavailable (for example when question_stats is missing).
+      // First use this exam's questions (at most one page), then the narrowest
+      // curriculum filter. Stop as soon as the question is found.
+      if (!q.explanation || !q.domain) {
+        const lookups: string[] = [`exam_id=${examId}`];
+        const hierarchy: Array<[string, any]> = [
+          ["sub_topic_id", q.sub_topic_id || q.sub_topic?.id],
+          ["topic_id", q.topic_id || q.topic?.id],
+          ["chapter_id", q.chapter_id || q.chapter?.id],
+        ];
+        const narrow = hierarchy.find(([, value]) => value);
+        if (narrow) lookups.push(`${narrow[0]}=${narrow[1]}`);
+
+        for (const lookup of lookups) {
+          try {
+            const res: any = await fetchApi(`/questions?${lookup}&per_page=100`);
+            const list = Array.isArray(res) ? res : res?.data || [];
+            const match = list.find((item: any) => Number(item.id) === Number(question.id));
+            if (match) {
+              q = {
+                ...q,
+                ...match,
+                course: q.course ?? match.course,
+                topic: q.topic ?? match.topic,
+                chapter: q.chapter ?? match.chapter,
+                sub_topic: q.sub_topic ?? match.sub_topic,
+                options: match.options?.length ? match.options : q.options,
+              };
+              break;
+            }
+          } catch {}
+          if (resolvedQuestionRef.current !== question?.id) return;
+        }
+      }
+      if (resolvedQuestionRef.current !== question?.id) return;
+
+      // Fetch options so the correct answer can be shown even when the list
+      // payload omits is_correct.
+      try {
+        const optsRaw: any = await questionOptionApi.getByQuestion(question.id);
+        const opts = Array.isArray(optsRaw) ? optsRaw : optsRaw?.data || [];
+        if (Array.isArray(opts) && opts.length > 0 && opts.some((o: any) => o?.is_correct !== undefined && o?.is_correct !== null)) {
+          q = { ...q, options: opts };
+        }
+      } catch {}
+      if (resolvedQuestionRef.current !== question?.id) return;
+
+      const qa = q;
+      const optionsForAnswer: any[] = Array.isArray(qa.options) ? qa.options : [];
+      const correctOptions = optionsForAnswer.filter((opt: any, idx: number) => isOptionCorrect(opt, idx, qa));
+      const derivedAnswer =
+        qa.answer ||
+        qa.correct_answer ||
+        (correctOptions.length > 0
+          ? correctOptions.map((opt: any) => opt.option_text || opt.optionText || "").filter(Boolean).join(", ")
+          : "");
+
+      setEditingQuestion(qa);
       const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
       setEditForm({
-        question_type: q.question_type || qa.questionType || "",
+        question_type: qa.question_type || qa.questionType || "",
         difficulty: qa.difficulty || (calc ? calc.difficulty : ""),
         knowledge_domain: qa.knowledge_domain || qa.domain || qa.knowledgeDomain || "",
         bloom_level: qa.bloom_level || qa.bloomLevel || qa.bloom || "",
-        sub_topic_id: qa.sub_topic_id || qa.subtopic_id || qa.subTopicId || "",
-        points: q.points || "",
-        explanation: q.explanation || "",
-        answer: q.answer || qa.correct_answer || "",
-        topic_id: q.topic_id || qa.topicId || qa.topic?.id || "",
-        department_id: qa.department_id || qa.departmentId || qa.course?.department_id || "",
-        course_id: qa.course_id || qa.courseId || qa.topic?.chapter?.course_id || "",
-        chapter_id: qa.chapter_id || qa.chapterId || qa.topic?.chapter_id || "",
+        sub_topic_id: qa.sub_topic_id || qa.subtopic_id || qa.subTopicId || qa.sub_topic?.id || "",
+        points: qa.points ?? "",
+        explanation: qa.explanation || "",
+        answer: derivedAnswer,
+        topic_id: qa.topic_id || qa.topicId || qa.topic?.id || "",
+        department_id:
+          qa.department_id ||
+          qa.departmentId ||
+          qa.department?.id ||
+          qa.course?.department_id ||
+          (Array.isArray(qa.course?.departments) ? qa.course.departments[0]?.id : undefined) ||
+          "",
+        course_id: qa.course_id || qa.courseId || qa.course?.id || qa.topic?.chapter?.course_id || "",
+        chapter_id: qa.chapter_id || qa.chapterId || qa.chapter?.id || qa.topic?.chapter_id || "",
       });
-      resolveQuestionChain(q);
-    } catch {
-      const qa = question as any;
-      setEditingQuestion(question);
-      const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
-      setEditForm({
-        question_type: question.question_type || qa.questionType || "",
-        difficulty: (question as any).difficulty || (calc ? calc.difficulty : ""),
-        knowledge_domain: (question as any).knowledge_domain || (question as any).domain || (question as any).knowledgeDomain || "",
-        bloom_level: (question as any).bloom_level || (question as any).bloomLevel || (question as any).bloom || "",
-        sub_topic_id: (question as any).sub_topic_id || (question as any).subtopic_id || (question as any).subTopicId || "",
-        points: (question as any).points || "",
-        explanation: question.explanation || "",
-        answer: question.answer || (question as any).correct_answer || "",
-        topic_id: question.topic_id || (question as any).topicId || (question as any).topic?.id || "",
-        department_id: (question as any).department_id || (question as any).departmentId || (question as any).course?.department_id || "",
-        course_id: (question as any).course_id || (question as any).courseId || (question as any).topic?.chapter?.course_id || "",
-        chapter_id: (question as any).chapter_id || (question as any).chapterId || (question as any).topic?.chapter_id || "",
-      });
-      resolveQuestionChain(question);
+      await resolveQuestionChain(qa);
     } finally {
-      setLoadingEdit(false);
+      if (resolvedQuestionRef.current === question?.id) {
+        setLoadingEdit(false);
+      }
     }
   };
 
@@ -1398,6 +1543,31 @@ export default function ExamQuestionsViewPage() {
   const handlePageChange = (newPage: number) => {
     setCurrentPage(newPage);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Resolved names for the metadata dialog (stored ids + loaded lists + embedded objects).
+  const editingAny = editingQuestion as any;
+  const topicOption = topicsList.find((t: any) => String(t.id) === String(editForm.topic_id));
+  const subTopicOption = hierarchySubtopics.find((s: any) => String(s.id) === String(editForm.sub_topic_id));
+  const metaName = {
+    department:
+      departments.find((d: any) => String(d.id) === String(editForm.department_id))?.name ||
+      editingAny?.department?.name,
+    course:
+      hierarchyCourses.find((c: any) => String(c.id) === String(editForm.course_id))?.name ||
+      editingAny?.course?.name,
+    chapter:
+      hierarchyChapters.find((ch: any) => String(ch.id) === String(editForm.chapter_id))?.name ||
+      editingAny?.chapter?.name ||
+      editingAny?.chapter?.title,
+    topic:
+      (topicOption ? (topicOption as any).topic_name || (topicOption as any).name : "") ||
+      editingAny?.topic?.topic_name ||
+      editingAny?.topic?.name,
+    subTopic:
+      (subTopicOption ? (subTopicOption as any).name || (subTopicOption as any).topic_name : "") ||
+      editingAny?.sub_topic?.name ||
+      editingAny?.sub_topic?.topic_name,
   };
 
   // Seed quality labels locally so "Missing Explanation" etc. render
@@ -2227,6 +2397,46 @@ export default function ExamQuestionsViewPage() {
                 <span className="ml-2 text-sm text-[#78716C]">Loading question data...</span>
               </div>
             ) : (<>
+            {/* Current question details (read-only) */}
+            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-2 text-sm">
+              <p className="text-xs font-bold text-[#78716C] uppercase tracking-widest">
+                Question Details
+              </p>
+              <div className="whitespace-pre-wrap break-words text-[#44403C]">
+                {safeStr(editingAny?.question_text) || "—"}
+              </div>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">ID:</dt><dd className="font-medium text-[#57534E]">{safeStr(editingAny?.id) || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Status:</dt><dd className="font-medium text-[#57534E]">{editingAny?.approved ? "Approved" : "Pending"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Question type:</dt><dd className="font-medium text-[#57534E]">{safeStr(editForm.question_type) || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Difficulty:</dt><dd className="font-medium text-[#57534E]">{safeStr(editForm.difficulty) || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Knowledge domain:</dt><dd className="font-medium text-[#57534E]">{safeStr(editForm.knowledge_domain) || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Bloom's level:</dt><dd className="font-medium text-[#57534E]">{safeStr(editForm.bloom_level) || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Points:</dt><dd className="font-medium text-[#57534E]">{safeStr(editForm.points) || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Department:</dt><dd className="font-medium text-[#57534E]">{metaName.department || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Course:</dt><dd className="font-medium text-[#57534E]">{metaName.course || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Chapter:</dt><dd className="font-medium text-[#57534E]">{metaName.chapter || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Topic:</dt><dd className="font-medium text-[#57534E]">{metaName.topic || "—"}</dd></div>
+                <div className="flex gap-1"><dt className="text-[#A8A29E]">Sub-topic:</dt><dd className="font-medium text-[#57534E]">{metaName.subTopic || "—"}</dd></div>
+              </dl>
+              <div className="text-xs"><span className="text-[#A8A29E]">Correct answer / key: </span><span className="font-medium text-[#57534E]">{safeStr(editForm.answer) || "—"}</span></div>
+              <div className="text-xs"><span className="text-[#A8A29E]">Explanation: </span><span className="whitespace-pre-wrap text-[#57534E]">{safeStr(editForm.explanation) || "—"}</span></div>
+              {Array.isArray(editingAny?.options) && editingAny.options.length > 0 && (
+                <div className="text-xs space-y-0.5">
+                  <span className="text-[#A8A29E]">Options ({editingAny.options.length}):</span>
+                  {editingAny.options.map((opt: any, idx: number) => {
+                    const correct = isOptionCorrect(opt, idx, editingQuestion);
+                    return (
+                      <div key={opt.id ?? idx} className={cn("pl-2", correct && "font-medium text-green-700")}>
+                        {String.fromCharCode(65 + idx)}. {safeStr(opt.option_text || opt.optionText)}
+                        {correct ? " ✓" : ""}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Question Type */}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#44403C]">Question Type</label>
