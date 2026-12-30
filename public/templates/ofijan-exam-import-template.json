@@ -3,7 +3,7 @@
   "exam": {
     "exam_title": "REPLACE WITH YOUR EXAM TITLE",
     "description": "Brief description of the examination.",
-    "category_id": 0,
+    "category_id": null,
     "department_id": null,
     "course_id": null,
     "total_time": 120,

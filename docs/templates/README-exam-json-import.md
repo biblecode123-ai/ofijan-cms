@@ -15,7 +15,7 @@ The importer accepts a single exam object, an `exam` object, an `exams` array, o
 | Field | Requirement |
 |---|---|
 | `exam.exam_title` | Required, non-empty, maximum 255 characters |
-| `exam.category_id` | Required: replace `0` with an existing exam category ID |
+| `exam.category_id` | Required in the file unless you select a category on the CMS Configure step (single-exam files): replace `null` with an existing exam category ID |
 | `exam.total_time` | Required integer, at least 1 minute |
 | `exam.department_id` | Optional, but use a real department ID when assigning an Exit Exam department |
 | `exam.course_id` | Optional; if supplied, it must belong to the selected department |
@@ -52,7 +52,7 @@ If the exam is assigned to a course, questions without their own course ID can i
 
 ## Important before uploading
 
-1. Replace `category_id: 0` with a real category ID. Zero is a deliberate placeholder and will be rejected.
+1. Set a real `category_id`, or select a category on the CMS Configure step for a single-exam file. A multi-exam file must give every exam its own valid `category_id`. A missing or `0` category is rejected.
 2. Replace the example title and question text.
 3. Use actual database IDs; never guess IDs.
 4. Keep the JSON syntactically valid: double quotes, commas between properties, no comments, no trailing commas.

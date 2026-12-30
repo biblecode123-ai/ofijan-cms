@@ -91,7 +91,7 @@ export default function CreateExamJsonPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [report, setReport] = useState<any>(null);
-  const [submitError, setSubmitError] = useState<{ message: string; errors?: string[] } | null>(null);
+  const [submitError, setSubmitError] = useState<{ message: string; errors?: string[]; backendError?: boolean; details?: any } | null>(null);
 
   // Reference Data from Backend
   const [categories, setCategories] = useState<ExamCategory[]>([]);
@@ -170,6 +170,9 @@ export default function CreateExamJsonPage() {
   const [checkingMapping, setCheckingMapping] = useState(false);
   const [checkedContext, setCheckedContext] = useState<{ department_id: string; course_id: string } | null>(null);
   const curriculumAudit: CurriculumAudit | null = validation?.curriculum_audit ?? null;
+  const validationExams: any[] = Array.isArray(validation?.exams) ? validation.exams : [];
+  const isMultiExamFile = validationExams.length > 1;
+  const fileHasNoCategory = Boolean(validation) && !isMultiExamFile && !validation?.detected_metadata?.category_id;
   const mappingStale =
     !!checkedContext &&
     (checkedContext.department_id !== form.department_id || checkedContext.course_id !== form.course_id);
@@ -259,7 +262,10 @@ export default function CreateExamJsonPage() {
           is_premium: Boolean(detected.is_premium || detected.audience === "premium"),
           audience: detected.is_premium || detected.audience === "premium" ? "premium" : "public",
           instructions: Array.isArray(detected.instructions)
-            ? detected.instructions.join("\n")
+            ? detected.instructions
+                .map((item: any) => (typeof item === "string" ? item : item?.content || ""))
+                .filter(Boolean)
+                .join("\n")
             : detected.instructions || prev.instructions,
         }));
 
@@ -376,6 +382,19 @@ export default function CreateExamJsonPage() {
 
     try {
       let res;
+      if (mode === "create") {
+        if (!isMultiExamFile && !(Number(form.category_id) > 0)) {
+          setErrors({ ...errors, category_id: "Please select an Exam Category before importing." });
+          setStep(2);
+          toast.error("Please select an Exam Category before importing. The file category is not used when you choose one here.");
+          return;
+        }
+        if (isMultiExamFile && validationExams.some((exam: any) => !(Number(exam?.category_id) > 0))) {
+          setStep(1);
+          toast.error("A multi-exam file must give every exam its own valid category_id. Fix the file and inspect it again.");
+          return;
+        }
+      }
       if (mode === "update") {
         if (!selectedExamId) {
           toast.error("Please select an existing exam to update.");
@@ -411,8 +430,24 @@ export default function CreateExamJsonPage() {
       toast.success(res?.message || (mode === "update" ? "Exam updated successfully!" : "Exam created successfully!"));
     } catch (err: any) {
       const msg = err.message || "Failed to create exam from JSON.";
-      const errList = Array.isArray(err.errors) ? err.errors : (err.errors ? Object.values(err.errors).flat() : undefined);
-      setSubmitError({ message: msg, errors: errList });
+      // Show field names with their messages, so the real cause is readable
+      // without opening the browser console.
+      const errList: string[] | undefined = Array.isArray(err.errors)
+        ? err.errors.map((item: any) => (typeof item === "string" ? item : JSON.stringify(item)))
+        : err.errors && typeof err.errors === "object"
+          ? Object.entries(err.errors).flatMap(([field, messages]) => {
+              const list = Array.isArray(messages) ? messages : [messages];
+              return list
+                .filter((m: any) => m !== undefined && m !== null && String(m).trim())
+                .map((m: any) => (field === "_general" ? String(m) : `${field}: ${m}`));
+            })
+          : undefined;
+      setSubmitError({
+        message: msg,
+        errors: errList,
+        backendError: Boolean(err?.backendError),
+        details: err?.details,
+      });
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -592,7 +627,7 @@ export default function CreateExamJsonPage() {
                     <FileJson className="h-3.5 w-3.5" /> Download Ofijan JSON template
                   </a>
                   <p className="text-[11px] text-muted-foreground">
-                    Replace the sample category ID (0) with a real category ID before importing.
+                    The sample file has no exam category. Select one on the next step.
                   </p>
                 </div>
 
@@ -631,6 +666,20 @@ export default function CreateExamJsonPage() {
                   <ul className="list-disc list-inside text-xs space-y-1">
                     {validation?.errors?.map((err: string, i: number) => (
                       <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {Array.isArray(validation?.warnings) && validation.warnings.length > 0 && (
+                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 space-y-2">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <AlertTriangle className="h-5 w-5 text-amber-600" />
+                    Notes before you continue:
+                  </div>
+                  <ul className="list-disc list-inside text-xs space-y-1">
+                    {validation.warnings.map((warn: string, i: number) => (
+                      <li key={i}>{warn}</li>
                     ))}
                   </ul>
                 </div>
@@ -900,6 +949,14 @@ export default function CreateExamJsonPage() {
                     </select>
                     {errors.category_id ? (
                       <p className="text-xs text-red-500">{errors.category_id}</p>
+                    ) : isMultiExamFile ? (
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                        This file has several exams. Each exam keeps its own category_id from the file; this field applies only to single-exam files.
+                      </p>
+                    ) : fileHasNoCategory ? (
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                        This file has no exam category (category_id is missing or 0). The category you select here will be used.
+                      </p>
                     ) : (
                       <p className="text-xs text-muted-foreground">Select from existing exam categories in DB.</p>
                     )}
@@ -1161,15 +1218,29 @@ export default function CreateExamJsonPage() {
                 <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive space-y-2">
                   <div className="flex items-center gap-2 font-semibold text-sm">
                     <AlertCircle className="h-4 w-4" />
-                    <span>Import Refusal / 422 Error</span>
+                    <span>
+                      {submitError.backendError
+                        ? "Backend Server Error — Import Stopped"
+                        : "Import Refusal / 422 Error"}
+                    </span>
                   </div>
-                  <p className="text-xs">{submitError.message}</p>
+                  <p className="text-xs break-words whitespace-pre-wrap">{submitError.message}</p>
                   {submitError.errors && submitError.errors.length > 0 && (
-                    <ul className="list-disc pl-4 text-xs space-y-1">
+                    <ul className="list-disc pl-4 text-xs space-y-1 break-words">
                       {submitError.errors.map((errItem, idx) => (
                         <li key={idx}>{String(errItem)}</li>
                       ))}
                     </ul>
+                  )}
+                  {submitError.details && (
+                    <details open className="text-xs">
+                      <summary className="cursor-pointer font-semibold">Full backend error response</summary>
+                      <pre className="mt-1 p-2 rounded bg-black/5 dark:bg-white/5 overflow-x-auto whitespace-pre-wrap break-words">
+                        {typeof submitError.details === "string"
+                          ? submitError.details
+                          : JSON.stringify(submitError.details, null, 2)}
+                      </pre>
+                    </details>
                   )}
                 </div>
               )}

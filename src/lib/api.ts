@@ -245,16 +245,21 @@ export class ApiError extends Error {
   status: number;
   errorCode?: string;
   errors?: Record<string, string[]>;
+  backendError?: boolean;
+  /** Full error body returned by the server, so UIs can show the real cause. */
+  details?: any;
 
   constructor(
     message: string,
-    opts: { status: number; errorCode?: string; errors?: Record<string, string[]> } = { status: 0 }
+    opts: { status: number; errorCode?: string; errors?: Record<string, string[]>; backendError?: boolean; details?: any } = { status: 0 }
   ) {
     super(message);
     this.name = "ApiError";
     this.status = opts.status;
     this.errorCode = opts.errorCode;
     this.errors = opts.errors;
+    this.backendError = opts.backendError;
+    this.details = opts.details;
   }
 }
 
@@ -361,12 +366,24 @@ export async function fetchApi<T>(
         }
       }
 
-    // Parse error response
+    // Parse error response. Keep the raw text too, so a non-JSON error page
+    // is shown to the user instead of only the generic status text.
     let errorData: any = {};
+    let rawErrorText = "";
     try {
-      errorData = await response.json();
+      if (typeof (response as any).text === "function") {
+        rawErrorText = await response.text();
+        try {
+          errorData = rawErrorText ? JSON.parse(rawErrorText) : {};
+        } catch {
+          errorData = { message: response.statusText || `Request failed (${response.status})`, raw: rawErrorText };
+        }
+      } else {
+        errorData = await response.json();
+        rawErrorText = JSON.stringify(errorData);
+      }
     } catch (e) {
-      errorData = { message: response.statusText };
+      errorData = { message: response.statusText, raw: rawErrorText || undefined };
     }
 
     // Handle specific status codes
@@ -432,9 +449,16 @@ export async function fetchApi<T>(
             status: 422,
             errorCode: errorData.error_code,
             errors: errorObj,
+            backendError: Boolean(errorData.backend_error),
+            details: errorData,
           });
         }
-        throw new ApiError(errorData.message || errorData.error || "Validation failed", { status: 422, errorCode: errorData.error_code });
+        throw new ApiError(errorData.message || errorData.error || "Validation failed", {
+          status: 422,
+          errorCode: errorData.error_code,
+          backendError: Boolean(errorData.backend_error),
+          details: errorData,
+        });
 
       case 429:
         // Rate limited — retry with exponential backoff + jitter

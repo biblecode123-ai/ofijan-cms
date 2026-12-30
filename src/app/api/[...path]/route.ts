@@ -112,6 +112,7 @@ const ADMIN_ALLOWLIST = [
   '/admin/recent-activity',
   '/admin/users',
   '/admin/exams',
+  '/admin/past-papers',
   '/admin/exam-attempts',
   '/admin/exam-categories',
   '/admin/questions',

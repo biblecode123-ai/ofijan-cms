@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
 import {
   handleExamValidateJson,
   handleExamCreateNew,
@@ -206,7 +209,8 @@ describe("Exam JSON Import & Validation Workflow", () => {
           expect(body.config.exam_title).toBe("Configured Title");
           expect(body.config.is_active).toBe(false);
           expect(body.config.is_premium).toBe(false);
-          expect(body.config.instructions).toEqual(["Read carefully"]);
+          expect(body.config.instructions).toEqual([{ content: "Read carefully" }]);
+          expect(body.exam.instructions).toEqual([{ content: "Read carefully" }]);
           return {
             ok: true,
             status: 201,
@@ -225,6 +229,98 @@ describe("Exam JSON Import & Validation Workflow", () => {
         expect(res.status).toBe(201);
       } finally {
         global.fetch = originalFetch;
+      }
+    });
+
+    it("sends template instructions as {content} objects to a Laravel-like backend and gets 201", async () => {
+      const template = JSON.parse(
+        fs.readFileSync(path.join(process.cwd(), "public/templates/ofijan-exam-import-template.json"), "utf8")
+      );
+
+      // Mimics the Laravel rule: instructions must be objects with a content string.
+      const isValidInstructions = (value: any) =>
+        value === undefined ||
+        (Array.isArray(value) && value.every((item) => item && typeof item === "object" && typeof item.content === "string" && item.content.trim()));
+      const rejectInvalidInstructions = (value: any, res: http.ServerResponse) => {
+        if (isValidInstructions(value)) return false;
+        res.writeHead(422, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ message: "The given data was invalid.", errors: { "instructions.0": ["The instructions.0 must be an object."] } }));
+        return true;
+      };
+
+      let receivedAtomic: any = null;
+      let receivedExam: any = null;
+      let createdQuestions = 0;
+      const server = http.createServer((req, res) => {
+        let raw = "";
+        req.on("data", (chunk) => (raw += chunk));
+        req.on("end", () => {
+          const body = raw ? JSON.parse(raw) : {};
+          const url = req.url || "";
+          if (url.includes("/api/v1/admin/exams/create-json")) {
+            receivedAtomic = body;
+            if (rejectInvalidInstructions(body.config?.instructions, res)) return;
+            if (rejectInvalidInstructions(body.exam?.instructions, res)) return;
+            res.writeHead(201, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true, exam_id: 4242, total_questions_created: 1, total_marks: 1 }));
+            return;
+          }
+          if (url.endsWith("/api/v1/exams") && req.method === "POST") {
+            receivedExam = body;
+            if (rejectInvalidInstructions(body.instructions, res)) return;
+            res.writeHead(201, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ data: { id: 555 } }));
+            return;
+          }
+          if (url.endsWith("/api/v1/questions") && req.method === "POST") {
+            createdQuestions++;
+            res.writeHead(201, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ data: { id: 9001 } }));
+            return;
+          }
+          if (url.includes("/api/v1/exam-questions/batch") && req.method === "POST") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ success: true }));
+            return;
+          }
+          res.writeHead(404, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ message: "Not found" }));
+        });
+      });
+
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const port = (server.address() as any).port;
+
+      try {
+        const form = new FormData();
+        form.append("json_file", new File([JSON.stringify(template)], "ofijan-exam-import-template.json", { type: "application/json" }));
+        form.append("config", JSON.stringify({
+          exam_title: "Template Import Check",
+          category_id: 1,
+          total_time: 120,
+          is_active: false,
+          is_premium: false,
+          audience: "public",
+          instructions: template.exam.instructions,
+        }));
+        form.append("instructions", JSON.stringify(template.exam.instructions));
+
+        const req = new NextRequest("http://localhost:3000/api/v1/admin/exams/create-new", { method: "POST", body: form });
+        const res = await handleExamCreateNew(req, `http://127.0.0.1:${port}`, "Bearer fake-token");
+        const data = await res.json();
+
+        expect(res.status, JSON.stringify(data)).toBe(201);
+        expect(data.exam_id).toBe(555);
+        expect(createdQuestions).toBe(1);
+        const expectedInstructions = [
+          { content: "Read each question carefully." },
+          { content: "Choose the best answer for each question." },
+        ];
+        // The template's questions carry metadata, so it uses the sequential path.
+        expect(receivedAtomic).toBeNull();
+        expect(receivedExam.instructions).toEqual(expectedInstructions);
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
       }
     });
 
@@ -596,6 +692,115 @@ describe("curriculum alignment in the import proxy", () => {
       expect(data.curriculum_audit.summary.invalid).toBe(1);
       expect(data.valid).toBe(false);
       expect(data.errors).toContain("Question #1: Topic #7 does not exist in the curriculum.");
+    } finally {
+      global.fetch = original;
+    }
+  });
+});
+
+describe("full backend 422 text", () => {
+  it("returns the untruncated backend field errors and raw backend body", async () => {
+    const longMessage = "The option text field is required. " + "x".repeat(900);
+    const backendBody = {
+      message: "The given data was invalid.",
+      errors: {
+        "questions.0.options.0.option_text": [longMessage],
+        "exam.category_id": ["The selected category id is invalid."],
+      },
+      trace_id: "abc-123",
+    };
+
+    const original = global.fetch;
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (String(url).includes("/api/v1/admin/exams/create-json")) {
+        return { ok: false, status: 422, json: async () => backendBody };
+      }
+      throw new Error("Unexpected backend request: " + url);
+    }) as any;
+
+    try {
+      const req = createMockRequest({
+        exam_title: "Long Error",
+        category_id: 1,
+        total_time: 60,
+        questions: [q()],
+      });
+      const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+      const data = await res.json();
+
+      expect(res.status).toBe(422);
+      expect(data.errors.join("\n")).toContain("questions.0.options.0.option_text: " + longMessage);
+      expect(data.errors.join("\n")).toContain("exam.category_id: The selected category id is invalid.");
+      expect(data.backend_status).toBe(422);
+      expect(data.backend_response).toEqual(backendBody);
+    } finally {
+      global.fetch = original;
+    }
+  });
+});
+
+describe("missing exam category (template category_id 0)", () => {
+  it("ships the template without a 0 placeholder category", () => {
+    const template = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "public/templates/ofijan-exam-import-template.json"), "utf8")
+    );
+    expect(Number(template.exam.category_id)).not.toBeGreaterThan(0);
+    expect(template.exam.category_id).not.toBe(0);
+  });
+
+  it("inspect passes a single-exam template but warns that the form category will be used", async () => {
+    const template = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "public/templates/ofijan-exam-import-template.json"), "utf8")
+    );
+    const original = global.fetch;
+    global.fetch = mockBackend();
+    try {
+      const req = createMockRequest(template);
+      const res = await handleExamValidateJson(req, "http://localhost:8000", "Bearer fake-token");
+      const data = await res.json();
+      expect(res.status).toBe(200);
+      expect(data.valid).toBe(true);
+      expect(data.warnings.some((w: string) => /no exam category/i.test(w) && /Configure step/i.test(w))).toBe(true);
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  it("inspect rejects a multi-exam file where an exam has no category_id", async () => {
+    const original = global.fetch;
+    global.fetch = mockBackend();
+    try {
+      const payload = {
+        exams: [
+          { exam_title: "Exam One", category_id: 1, total_time: 60, questions: [q()] },
+          { exam_title: "Exam Two", category_id: 0, total_time: 60, questions: [q()] },
+        ],
+      };
+      const req = createMockRequest(payload);
+      const res = await handleExamValidateJson(req, "http://localhost:8000", "Bearer fake-token");
+      const data = await res.json();
+      expect(data.valid).toBe(false);
+      expect(data.errors.some((e: string) => /Exam #2.*no valid exam category/i.test(e))).toBe(true);
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  it("create explains that a multi-exam file needs a category_id on each exam", async () => {
+    const original = global.fetch;
+    global.fetch = mockBackend();
+    try {
+      const payload = {
+        exams: [
+          { exam_title: "Exam One", category_id: 1, total_time: 60, questions: [q()] },
+          { exam_title: "Exam Two", category_id: 0, total_time: 60, questions: [q()] },
+        ],
+      };
+      const req = createMockRequest(payload);
+      const res = await handleExamCreateNew(req, "http://localhost:8000", "Bearer fake-token");
+      const data = await res.json();
+      expect(res.status).toBe(422);
+      expect(data.error).toContain("multi-exam file must give each exam its own category_id");
     } finally {
       global.fetch = original;
     }
