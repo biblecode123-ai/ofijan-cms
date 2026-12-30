@@ -152,6 +152,9 @@ const ADMIN_ALLOWLIST = [
   '/admin/ad-audit-logs',
   '/admin/referrals',
   '/admin/telegram',
+  // Weekly reports, insight totals and exam results; feature switches.
+  '/admin/insights',
+  '/admin/feature-switches',
   '/admin/notifications',
   '/admin/settings',
   '/admin/feature-settings',
