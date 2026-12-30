@@ -266,10 +266,29 @@ export default function ExamQuestionsViewPage() {
       const questionsPromise = (async () => {
         const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
 
-        // Admin pages need the curriculum / difficulty / Bloom metadata from
-        // /exams/{id}/questions. The by-exam endpoint omits those fields, so
-        // use the admin endpoint first and fall back to by-exam if it is empty.
+        // Admin pages need the full question data (answer, explanation, correct
+        // options, and metadata). The exam endpoints strip answer/explanation.
+        // /questions?exam_id returns complete questions, so use it first and keep
+        // the exam endpoints as fallback.
         if (isAdminPath) {
+          try {
+            const parseList = (r: any) =>
+              Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : (r?.data?.data || r?.questions || r?.exam_questions || []);
+            const first = await fetchApi<any>(`/questions?exam_id=${examId}&per_page=100`);
+            const list = parseList(first);
+            if (Array.isArray(list) && list.length > 0) {
+              const totalPages = Number(first?.meta?.pagination?.total_pages || 1);
+              for (let page = 2; page <= totalPages; page++) {
+                const next = await fetchApi<any>(`/questions?exam_id=${examId}&per_page=100&page=${page}`);
+                list.push(...parseList(next));
+              }
+              // Keep the question order used by the exam list (lowest id first).
+              list.sort((a: any, b: any) => Number(a?.id || 0) - Number(b?.id || 0));
+              return { exam_questions: list };
+            }
+          } catch (e) {
+            console.warn("Failed to fetch full questions from /questions?exam_id, falling back:", e);
+          }
           try {
             const res = await fetchApi<any>(`/exams/${examId}/questions`);
             const list = Array.isArray(res) ? res : res?.exam_questions || res?.questions || res?.data;
