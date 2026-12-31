@@ -8,6 +8,8 @@ export interface WeeklyReportSummary {
   failed: number;
   skipped: number;
   pending: number;
+  generation_queued?: number;
+  generation_generating?: number;
   generation_failed?: number;
   pdf_pending?: number;
   pdf_failed?: number;
