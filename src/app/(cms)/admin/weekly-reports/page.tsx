@@ -36,6 +36,7 @@ function statusBadge(status: string | null | undefined) {
     case "completed":
     case "ready":
       return <Badge className="bg-green-50 text-green-700 border-green-200">{status}</Badge>;
+    case "queued":
     case "generating":
       return <Badge className="bg-amber-50 text-amber-700 border-amber-200">Generating</Badge>;
     case "sent":
