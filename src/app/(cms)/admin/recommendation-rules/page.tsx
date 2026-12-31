@@ -7,7 +7,7 @@ import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {Badge} from "@/components/ui/badge";
 import {recommendationRulesApi,type RecommendationRule} from "@/lib/recommendation-rules-api";
-const blank=()=>({name:"",metric:"accuracy",operator:"<",threshold:"50",minimum_questions:"5",message_templates:{en:"",am:"",om:""},action_type:"practice_set",priority:"100",active:true});
+const blank=()=>({name:"",metric:"chapter_accuracy",operator:"<",threshold:"50",minimum_questions:"5",message_templates:{en:"",am:"",om:""},action_type:"practice_set",priority:"100",active:true});
 export default function RecommendationRulesPage(){
  const [rules,setRules]=useState<RecommendationRule[]>([]),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[editing,setEditing]=useState<number|null>(null),[form,setForm]=useState(blank()),[preview,setPreview]=useState<any>(null);
  const load=useCallback(async()=>{setLoading(true);try{const r:any=await recommendationRulesApi.list(),p=r?.data??r;setRules(Array.isArray(p?.data)?p.data:Array.isArray(p)?p:[])}catch(e:any){toast.error(e?.message||"Could not load rules")}finally{setLoading(false)}},[]);
@@ -22,9 +22,9 @@ export default function RecommendationRulesPage(){
   <Card><CardHeader><CardTitle>{editing?"Edit rule":"Create rule"}</CardTitle><CardDescription>Rules are evaluated by the backend after a weekly report is generated.</CardDescription></CardHeader><CardContent>
    <form onSubmit={save} className="grid gap-4 md:grid-cols-2">
     <label className="space-y-1 text-sm">Name<Input required value={form.name} onChange={e=>setForm(v=>({...v,name:e.target.value}))}/></label>
-    <label className="space-y-1 text-sm">Metric key<Input required value={form.metric} onChange={e=>setForm(v=>({...v,metric:e.target.value}))}/></label>
+    <label className="space-y-1 text-sm">Metric<select className="h-10 w-full rounded-md border bg-background px-3" value={form.metric} onChange={e=>setForm(v=>({...v,metric:e.target.value}))}>{[["overall_score","Overall score"],["course_accuracy","Course accuracy"],["chapter_accuracy","Chapter accuracy"],["topic_accuracy","Topic accuracy"],["subtopic_accuracy","Subtopic accuracy"],["bloom_accuracy","Bloom-level accuracy"],["difficulty_accuracy","Difficulty accuracy"]].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <label className="space-y-1 text-sm">Operator<select className="h-10 w-full rounded-md border bg-background px-3" value={form.operator} onChange={e=>setForm(v=>({...v,operator:e.target.value}))}>{["<","<=","=",">=",">"].map(x=><option key={x}>{x}</option>)}</select></label>
-    <label className="space-y-1 text-sm">Threshold<Input type="number" step="0.01" required value={form.threshold} onChange={e=>setForm(v=>({...v,threshold:e.target.value}))}/></label>
+    <label className="space-y-1 text-sm">Threshold (%)<Input type="number" step="0.01" required value={form.threshold} onChange={e=>setForm(v=>({...v,threshold:e.target.value}))}/></label>
     <label className="space-y-1 text-sm">Minimum questions<Input type="number" min="1" required value={form.minimum_questions} onChange={e=>setForm(v=>({...v,minimum_questions:e.target.value}))}/></label>
     <label className="space-y-1 text-sm">Priority (lower first)<Input type="number" min="1" required value={form.priority} onChange={e=>setForm(v=>({...v,priority:e.target.value}))}/></label>
     <label className="space-y-1 text-sm">Action<select className="h-10 w-full rounded-md border bg-background px-3" value={form.action_type} onChange={e=>setForm(v=>({...v,action_type:e.target.value}))}><option value="practice_set">15-question practice</option><option value="short_note">Published short note</option></select></label>
