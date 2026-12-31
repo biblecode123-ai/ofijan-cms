@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   BarChart3,
@@ -102,6 +103,7 @@ export default function AdminWeeklyReportsPage() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" asChild><Link href="/admin/recommendation-rules">Recommendation Rules</Link></Button>
           <Button variant="outline" onClick={load} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
             Refresh
