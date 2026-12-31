@@ -311,7 +311,7 @@ export default function AdminWeeklyReportsPage() {
                         {r.period_start} → {r.period_end}
                       </td>
                       <td className="py-2 pr-4">
-                        {r.payload?.accuracy != null ? `${r.payload.accuracy}%` : "—"}
+                        {(r.payload?.performance_report?.summary?.score ?? r.payload?.accuracy) != null ? `${r.payload?.performance_report?.summary?.score ?? r.payload?.accuracy}%` : "—"}
                       </td>
                       <td className="py-2 pr-4">{statusBadge(r.generation_status || "completed")}</td>
                       <td className="py-2 pr-4">{statusBadge(r.pdf_status || "pending")}</td>
