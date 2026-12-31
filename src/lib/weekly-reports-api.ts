@@ -20,6 +20,7 @@ export interface WeeklyReportRow {
   generation_status?: string;
   pdf_status?: string;
   pdf_generated_at?: string | null;
+  generation_error?: string | null;
   period_start: string;
   period_end: string;
   payload?: any;
