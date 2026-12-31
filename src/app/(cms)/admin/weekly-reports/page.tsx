@@ -173,7 +173,7 @@ export default function AdminWeeklyReportsPage() {
       </div>
 
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-7 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-9 gap-4">
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Total</CardDescription>
@@ -209,6 +209,18 @@ export default function AdminWeeklyReportsPage() {
             <CardContent>
               <Clock className="h-5 w-5 text-slate-500" />
             </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Generation queued</CardDescription>
+              <CardTitle className="text-2xl">{summary.generation_queued ?? 0}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Generating</CardDescription>
+              <CardTitle className="text-2xl">{summary.generation_generating ?? 0}</CardTitle>
+            </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
