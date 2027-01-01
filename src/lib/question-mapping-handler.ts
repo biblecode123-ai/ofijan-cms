@@ -10,7 +10,7 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
-import { getQualityRowsForReview } from "@/lib/question-quality";
+import { getQualityRowsForReview, qualityRowBelongsToDepartment } from "@/lib/question-quality";
 
 interface MappingIds {
   course_id: number | null;
@@ -570,7 +570,7 @@ async function analyzeMappingFile(
     getDepartmentCurriculum(backendUrl, authHeader, departmentId),
     getQualityRowsForReview(backendUrl, authHeader),
   ]);
-  const deptRows = qualityRows.filter((r) => Number(r.department_id) === departmentId);
+  const deptRows = qualityRows.filter((r) => qualityRowBelongsToDepartment(r, departmentId));
   const rowsById = new Map<number, any>();
   for (const row of deptRows) rowsById.set(Number(row.id), row);
 
