@@ -2,9 +2,9 @@ name: TypeCheck
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
   pull_request:
-    branches: [master, codex/p0-release-security]
+    branches: [main, master, codex/p0-release-security]
 
 jobs:
   typecheck:
