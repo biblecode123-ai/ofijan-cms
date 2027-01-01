@@ -74,7 +74,7 @@ export default function DiagnosticSettingsPage() {
     }
     const entries = Object.entries(parsed as Record<string, unknown>);
     for (const [courseId, questionId] of entries) {
-      if (!/^\\d+$/.test(courseId) || !Number.isInteger(Number(questionId)) || Number(questionId) < 1) {
+      if (!/^\d+$/.test(courseId) || !Number.isInteger(Number(questionId)) || Number(questionId) < 1) {
         setError("Every mapping must use a numeric course ID as its key and a positive question ID as its value.");
         return;
       }
