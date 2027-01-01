@@ -33,12 +33,20 @@ export interface QualityRow {
   topic_id?: number | null;
   sub_topic_id?: number | null;
   department_id?: number | null;
+  /** Every department reached through an explicit assignment or linked course. */
+  department_ids?: number[];
   exam_id?: number | null;
   has_answer?: boolean;
   has_valid_options?: boolean;
   explanation_length?: number;
   created_at?: string | null;
   approved?: boolean | null;
+}
+
+/** True when a question is assigned to the requested department. */
+export function qualityRowBelongsToDepartment(row: Pick<QualityRow, "department_id" | "department_ids">, departmentId: number): boolean {
+  return Number(row.department_id) === departmentId
+    || (row.department_ids ?? []).includes(departmentId);
 }
 
 export interface QualityStatistics {
@@ -102,9 +110,15 @@ export function computeQuality(q: any, lookup?: QualityLookup): QualityRow {
   const hasCorrectOption = optionsArr.some((o: any) => o?.is_correct === true || o?.is_correct === 1 || o?.is_correct === "1");
   const needsOptions = OPTION_QUESTION_TYPES.includes(rawType);
   const answerText = (typeof q?.answer === "string" && q.answer.trim()) || (typeof q?.correct_answer === "string" && q.correct_answer.trim());
-  const departmentId =
-    (q?.department_id ? Number(q.department_id) : null) ??
-    (courseId ? (lookup?.courseDepartments?.get(courseId)?.[0] ?? null) : null);
+  const explicitDepartmentId = q?.department_id ? Number(q.department_id) : null;
+  const departmentIds = Array.from(new Set([
+    ...(Array.isArray(q?.department_ids) ? q.department_ids.map(Number) : []),
+    ...(explicitDepartmentId ? [explicitDepartmentId] : []),
+    ...(courseId ? (lookup?.courseDepartments?.get(courseId) ?? []) : []),
+  ].filter((id) => Number.isFinite(id) && id > 0))).sort((a, b) => a - b);
+  // A singular department is only safe when the source identifies exactly one.
+  // Never pick the first department from a shared course's pivot list.
+  const departmentId = explicitDepartmentId ?? (departmentIds.length === 1 ? departmentIds[0] : null);
 
   return {
     id,
@@ -122,6 +136,7 @@ export function computeQuality(q: any, lookup?: QualityLookup): QualityRow {
     topic_id: topicId,
     sub_topic_id: subTopicId,
     department_id: departmentId,
+    department_ids: departmentIds,
     exam_id: q?.exam_id ? Number(q.exam_id) : (q?.exam?.id ? Number(q.exam.id) : null),
     has_answer: Boolean(hasCorrectOption || answerText),
     has_valid_options: needsOptions ? optionsArr.length >= 2 && hasCorrectOption : false,
@@ -614,7 +629,7 @@ function filterDashboardRows(rows: QualityRow[], f: DashboardFilters): QualityRo
   // so filtering by them yields no matches rather than wrong ones.
   if (f.batch_id || f.review_status) return [];
   return rows.filter((row) => {
-    if (f.department_id && Number(row.department_id) !== f.department_id) return false;
+    if (f.department_id && !qualityRowBelongsToDepartment(row, f.department_id)) return false;
     if (f.course_id && Number(row.course_id) !== f.course_id) return false;
     if (f.chapter_id && Number(row.chapter_id) !== f.chapter_id) return false;
     if (f.topic_id && Number(row.topic_id) !== f.topic_id) return false;
