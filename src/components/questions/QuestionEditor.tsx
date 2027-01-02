@@ -57,6 +57,7 @@ import { MatchingEditor } from "./editor/MatchingEditor";
 import { PassagePanel } from "./editor/PassagePanel";
 import { InstructionList, PendingInstructionList, contextTypeFor } from "./editor/InstructionList";
 import { QuestionPreview } from "./editor/QuestionPreview";
+import { RichContentEditor } from "@/components/ui/rich-content-editor";
 import { ShuffleRulePanel } from "./editor/ShuffleRulePanel";
 import { ImageField } from "./editor/ImageField";
 import { ImageGalleryField } from "./editor/ImageGalleryField";
@@ -160,6 +161,21 @@ function Section({
   );
 }
 
+const emptyChart = (): ChartDraft => ({
+  type: "bar",
+  title: "",
+  x_label: "",
+  y_label: "",
+  labels: ["Category 1", "Category 2"],
+  series: [{ name: "Series 1", values: ["0", "0"] }],
+});
+
+const emptyTable = (): TableDraft => ({
+  caption: "",
+  headers: ["Column 1", "Column 2"],
+  rows: [["", ""]],
+});
+
 export default function QuestionEditor({
   examId: propExamId,
   questionId: propQuestionId,
@@ -192,6 +208,7 @@ export default function QuestionEditor({
   const [passagesLoading, setPassagesLoading] = useState(false);
   const [pendingInstructions, setPendingInstructions] = useState<string[]>([]);
   const [savedInstructions, setSavedInstructions] = useState<string[]>([]);
+  const [savedPreviewInstructions, setSavedPreviewInstructions] = useState<string[]>([]);
   const [instructionRevision, setInstructionRevision] = useState(0);
   const [instructionTab, setInstructionTab] = useState<"question" | "passage" | "exam">("question");
   const [saving, setSaving] = useState<null | "return" | "another">(null);
@@ -875,40 +892,7 @@ export default function QuestionEditor({
             </div>
           </Section>
 
-          <Section id="qe-visualization" title="Charts and tables">
-            <div className="space-y-3">
-              <p className="text-xs text-slate-500">Add structured data visualizations. They are stored with the question and rendered in the student exam.</p>
-              {draft.chart ? (
-                <ChartEditor
-                  value={draft.chart}
-                  onChange={(chart: ChartDraft) => patch({ chart })}
-                  onRemove={() => patch({ chart: null })}
-                  idPrefix="exam-question-chart"
-                />
-              ) : (
-                <Button type="button" variant="outline" size="sm" onClick={() => patch({ chart: {
-                  type: "bar", title: "", x_label: "", y_label: "",
-                  labels: ["Category 1", "Category 2"],
-                  series: [{ name: "Series 1", values: ["0", "0"] }],
-                } })}>
-                  Add chart
-                </Button>
-              )}
-              {draft.table ? (
-                <TableEditor
-                  value={draft.table}
-                  onChange={(table: TableDraft) => patch({ table })}
-                  onRemove={() => patch({ table: null })}
-                />
-              ) : (
-                <Button type="button" variant="outline" size="sm" onClick={() => patch({ table: {
-                  caption: "", headers: ["Column 1", "Column 2"], rows: [["", ""]],
-                } })}>
-                  Add table
-                </Button>
-              )}
-            </div>
-          </Section>
+          
 
           <Section id="qe-answer" title="Answer">
             {answerSection}
