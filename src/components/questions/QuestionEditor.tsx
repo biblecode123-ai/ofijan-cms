@@ -255,37 +255,6 @@ export default function QuestionEditor({
     return () => { cancelled = true; };
   }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
 
-  // Keep the author preview aligned with the saved student-facing instruction
-  // scopes, not only the unsaved instructions typed in this editor.
-  useEffect(() => {
-    let cancelled = false;
-    const loadPreviewInstructions = async () => {
-      const scopes: Array<Promise<any>> = [instructionApi.getByType("global").catch(() => [])];
-      const examContextType = contextTypeFor("exam");
-      const groupContextType = contextTypeFor("group");
-      const passageContextType = contextTypeFor("passage");
-      const questionContextType = contextTypeFor("question");
-      if (examId && examContextType) scopes.push(instructionApi.getAll(examContextType, examId).catch(() => []));
-      if (draft.groupId && groupContextType) scopes.push(instructionApi.getAll(groupContextType, draft.groupId).catch(() => []));
-      if (draft.passageMode === "existing" && draft.passageId && passageContextType) {
-        scopes.push(instructionApi.getAll(passageContextType, draft.passageId).catch(() => []));
-      }
-      if (isEdit && questionId && questionContextType) scopes.push(instructionApi.getAll(questionContextType, questionId).catch(() => []));
-      const results = await Promise.all(scopes);
-      if (cancelled) return;
-      const entries = results.flatMap((result: any) => {
-        const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
-        return list
-          .filter((item: any) => item && item.is_active !== false && typeof item.content === "string" && item.content.trim())
-          .sort((a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0))
-          .map((item: any) => item.content.trim());
-      });
-      setSavedPreviewInstructions([...new Set(entries)]);
-    };
-    loadPreviewInstructions();
-    return () => { cancelled = true; };
-  }, [examId, isEdit, questionId, draft.groupId, draft.passageMode, draft.passageId, instructionRevision]);
-
   // ---------------------------------------------------------------- loading
 
   const loadPassages = useCallback(async () => {
@@ -864,35 +833,40 @@ export default function QuestionEditor({
             </div>
           </Section>
 
-          <Section id="qe-visuals" title="Charts and tables" description="Add a structured chart or data table that appears with this question in student practice and exams.">
-            <div className="space-y-4">
+          <Section id="qe-visualization" title="Charts and tables">
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">Add structured data visualizations. They are stored with the question and rendered in the student exam.</p>
               {draft.chart ? (
                 <ChartEditor
                   value={draft.chart}
-                  onChange={(chart) => patch({ chart })}
+                  onChange={(chart: ChartDraft) => patch({ chart })}
                   onRemove={() => patch({ chart: null })}
-                  idPrefix="question-chart"
+                  idPrefix="exam-question-chart"
                 />
               ) : (
-                <Button type="button" variant="outline" onClick={() => patch({ chart: emptyChart() })}>
-                  <PlusCircle className="mr-2 h-4 w-4" /> Add chart
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ chart: {
+                  type: "bar", title: "", x_label: "", y_label: "",
+                  labels: ["Category 1", "Category 2"],
+                  series: [{ name: "Series 1", values: ["0", "0"] }],
+                } })}>
+                  Add chart
                 </Button>
               )}
               {draft.table ? (
                 <TableEditor
                   value={draft.table}
-                  onChange={(table) => patch({ table })}
+                  onChange={(table: TableDraft) => patch({ table })}
                   onRemove={() => patch({ table: null })}
                 />
               ) : (
-                <Button type="button" variant="outline" onClick={() => patch({ table: emptyTable() })}>
-                  <PlusCircle className="mr-2 h-4 w-4" /> Add table
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ table: {
+                  caption: "", headers: ["Column 1", "Column 2"], rows: [["", ""]],
+                } })}>
+                  Add table
                 </Button>
               )}
             </div>
           </Section>
-
-          
 
           <Section id="qe-answer" title="Answer">
             {answerSection}

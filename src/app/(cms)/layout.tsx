@@ -25,6 +25,7 @@ import { isAuthPage, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check"
 import { getRobustRoleSlug } from "@/lib/utils";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { MustChangePasswordBanner } from "@/components/layout/must-change-password-banner";
+import { InstructionCleanup } from "@/components/admin/instruction-cleanup";
 
 type AIRole = "admin" | "encoder" | "teacher" | "student";
 const toAIRole = (role: string): AIRole => {
@@ -149,6 +150,7 @@ export default function CMSLayout({
     <ReactQueryProvider>
       <AIProvider defaultRole={aiRole}>
         <AdminDataProvider>
+          <InstructionCleanup enabled={isAuthenticated && userRole === "admin"} />
           <div className="min-h-screen bg-[#F2F3EF] flex">
             <Sidebar />
             <div className="flex-1 lg:pl-64 flex flex-col min-h-screen min-w-0">

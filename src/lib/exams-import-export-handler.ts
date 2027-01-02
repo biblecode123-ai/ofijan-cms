@@ -39,6 +39,7 @@ interface CleanQuestion {
   difficulty?: string;
   bloom_level?: string | null;
   knowledge_domain?: string | null;
+  domain?: string | null;
   question_type?: string;
   topic_id?: number | null;
   topic_name?: string;
@@ -79,7 +80,9 @@ function questionMetadataPayload(q: CleanQuestion): Record<string, any> {
   };
   if (q.knowledge_domain) {
     payload.knowledge_domain = q.knowledge_domain;
-    const lowerDomain = q.knowledge_domain.toLowerCase();
+  }
+  if (q.domain) {
+    const lowerDomain = q.domain.toLowerCase();
     if (BACKEND_DOMAINS.includes(lowerDomain)) payload.domain = lowerDomain;
   }
   const lowerBloom = (q.bloom_level || "").toLowerCase();
@@ -155,8 +158,9 @@ function normalizeQuestions(rawQuestions: any[]): CleanQuestion[] {
         answer: firstText(q.answer, q.correct_answer, q.correctAnswer),
         points: Number(item.points || q.points) || 1,
         difficulty: q.difficulty || "medium",
-        bloom_level: firstText(q.bloom_level, q.bloom_taxonomy, q.bloomLevel, q.bloom),
-        knowledge_domain: firstText(q.knowledge_domain, q.domain, q.knowledgeDomain),
+        bloom_level: firstText(q.bloom_level, q.bloom_taxonomy, q.bloomLevel, q.bloom)?.toLowerCase() || null,
+        knowledge_domain: firstText(q.knowledge_domain, q.knowledgeDomain),
+        domain: firstText(q.domain, q.learning_domain),
         question_type: q.question_type || (rawOpts.length > 0 ? "multiple_choice" : "open"),
         topic_id: toId(q.topic_id ?? q.topic?.id ?? q.topicId),
         topic_name: q.topic?.name || q.topic?.topic_name || q.topic_name,
@@ -204,7 +208,19 @@ async function parseUploadedPayload(request: NextRequest): Promise<UploadedPaylo
     ]) {
       const val = formData.get(key);
       if (val !== null && val !== undefined && val !== "") {
-        config[key] = val;
+        if (["is_active", "is_premium", "allow_duplicates"].includes(key)) {
+          // FormData transports booleans as strings; Boolean("false") is true.
+          config[key] = isTruthyFlag(val);
+        } else if (key === "instructions" && typeof val === "string") {
+          try {
+            const decoded = JSON.parse(val);
+            config[key] = Array.isArray(decoded) ? decoded : val;
+          } catch {
+            config[key] = val;
+          }
+        } else {
+          config[key] = val;
+        }
       }
     }
 
@@ -493,7 +509,11 @@ export async function handleExamCreateNew(
 
       const categoryId = Number(cfg.category_id || examItem.category_id);
       if (!categoryId || isNaN(categoryId) || categoryId <= 0) {
-        errors.push(`${label}: Exam category is required. Please select a valid category.`);
+        errors.push(
+          isMulti
+            ? `${label}: has no valid exam category. A multi-exam file must give each exam its own category_id; the form category is used only for a single-exam file.`
+            : `${label}: Exam category is required. Please select a valid category.`
+        );
       }
 
       const rawDuration = cfg.total_time ?? cfg.duration_minutes ?? examItem.total_time ?? examItem.duration_minutes;
@@ -542,10 +562,12 @@ export async function handleExamCreateNew(
         academic_year: academicYear,
       };
       if (password) examPayload.password = password;
-      if (Array.isArray(cfg.instructions) && cfg.instructions.length > 0) {
-        examPayload.instructions = cfg.instructions;
-      } else if (Array.isArray(examItem.instructions) && examItem.instructions.length > 0) {
-        examPayload.instructions = examItem.instructions;
+      const rawInstructions = Array.isArray(cfg.instructions) && cfg.instructions.length > 0
+        ? cfg.instructions
+        : Array.isArray(examItem.instructions) ? examItem.instructions : [];
+      const examInstructions = normalizeExamInstructions(rawInstructions);
+      if (examInstructions.length > 0) {
+        examPayload.instructions = examInstructions;
       }
 
       // Normalize once so the atomic payload and the fallback both carry the
@@ -611,7 +633,8 @@ export async function handleExamCreateNew(
           academic_year: academicYear,
           description,
           password,
-          instructions: examPayload.instructions,
+          // The backend validates instructions as { content } objects.
+          instructions: examInstructions,
         },
         questions,
       });
@@ -779,9 +802,10 @@ export async function handleExamCreateNew(
 
         if (multiRes && multiRes.status !== 404 && multiRes.status !== 405) {
           const errData = await multiRes.json().catch(() => ({}));
-          throw new ImportStepError([
-            `The import stopped: ${backendErrorText(errData, multiRes.status).replace(/\.+$/, "")}.`,
-          ]);
+          throw new ImportStepError(
+            [`The import stopped: ${backendErrorText(errData, multiRes.status).replace(/\.+$/, "")}.`],
+            { backendError: multiRes.status >= 500, backendResponse: errData, backendStatus: multiRes.status }
+          );
         }
       }
 
@@ -795,42 +819,65 @@ export async function handleExamCreateNew(
             q.sub_topic_id ||
             q.knowledge_domain ||
             q.bloom_level ||
-            q.answer
+            q.answer ||
+            q.image_url
         );
 
-        // 1. Try backend atomic create-json endpoint first (DB::transaction with rollback) with a short 3s timeout.
-        // Skip it when questions carry metadata: the atomic endpoint is not
-        // reliable for curriculum/classification fields, while the per-question
-        // path below writes every field the metadata editor writes.
-        if (!hasMetadataToPreserve) {
+        // Always use the backend's transactional importer to create the exam
+        // and all its questions in a single atomic database transaction.
+        {
+          const atomicController = new AbortController();
+          const atomicTimer = setTimeout(() => atomicController.abort(), 120_000);
+          let atomicRes: Response;
           try {
-            const atomicController = new AbortController();
-            const atomicTimer = setTimeout(() => atomicController.abort(), 3000);
-
-            const atomicRes = await fetch(`${baseApi}/api/v1/admin/exams/create-json`, {
+            atomicRes = await fetch(`${baseApi}/api/v1/admin/exams/create-json`, {
               method: "POST",
               headers,
               signal: atomicController.signal,
-              body: JSON.stringify({ exam: examItem, questions, config: plan.atomicConfig }),
+              body: JSON.stringify({
+                exam: plan.examPayload.instructions
+                  ? { ...examItem, instructions: plan.examPayload.instructions }
+                  : examItem,
+                questions,
+                config: plan.atomicConfig,
+              }),
             });
-
-            clearTimeout(atomicTimer);
-
-            if (atomicRes.ok) {
-              const atomicData = await atomicRes.json();
-              const atomicExamId = atomicData?.exam_id || atomicData?.data?.id || atomicData?.created_exams?.[0]?.id;
-              if (atomicExamId) {
-                createdForRollback.push({ examId: Number(atomicExamId), questionIds: [] });
-                const qCount = atomicData?.total_questions_created ?? questions.length;
-                createdResults.push({ id: atomicExamId, exam_title: examTitle, questions_count: qCount });
-                totalQuestionsCreated += qCount;
-                totalCalculatedMarks += (atomicData?.total_marks ?? 0);
-                continue; // Next exam
-              }
-            }
           } catch (atomicErr: any) {
-            console.warn("[API Create New] Atomic backend endpoint unavailable, falling back to sequential:", atomicErr.message);
+            const reason = atomicErr?.name === "AbortError"
+              ? "The transactional import request timed out."
+              : "The transactional import request lost its connection.";
+            throw new ImportStepError([
+              `${plan.label}: ${reason} Its final database status is unknown, so the system did not retry and risk creating a duplicate. Check the exam list before trying again.`,
+            ], { backendError: true });
+          } finally {
+            clearTimeout(atomicTimer);
           }
+
+          if (atomicRes.ok) {
+            const atomicData = await atomicRes.json().catch(() => null);
+            const atomicExamId = atomicData?.exam_id || atomicData?.data?.id || atomicData?.created_exams?.[0]?.id;
+            if (!atomicExamId) {
+              throw new ImportStepError([
+                `${plan.label}: the backend returned success without an exam ID. Check the exam list before retrying.`,
+              ]);
+            }
+            createdForRollback.push({ examId: Number(atomicExamId), questionIds: [] });
+            const qCount = atomicData?.total_questions_created ?? questions.length;
+            createdResults.push({ id: atomicExamId, exam_title: examTitle, questions_count: qCount });
+            totalQuestionsCreated += qCount;
+            totalCalculatedMarks += (atomicData?.total_marks ?? 0);
+            continue; // Next exam
+          }
+
+          // If the transactional route does not exist (404/405), fall back to sequential.
+          if (atomicRes.status !== 404 && atomicRes.status !== 405) {
+            const errData = await atomicRes.json().catch(() => ({}));
+            throw new ImportStepError(
+              [`${plan.label}: transactional exam creation was rejected (${backendErrorText(errData, atomicRes.status)}). No fallback was attempted.`],
+              { backendError: atomicRes.status >= 500, backendResponse: errData, backendStatus: atomicRes.status }
+            );
+          }
+          console.warn(`[API Create New] Transactional endpoint returned ${atomicRes.status}; using the supported sequential fallback.`);
         }
 
         // Fallback: Create the exam via standard Laravel API
@@ -842,9 +889,10 @@ export async function handleExamCreateNew(
 
         if (!examRes.ok) {
           const errData = await examRes.json().catch(() => ({}));
-          throw new ImportStepError([
-            `${plan.label}: the exam could not be created (${backendErrorText(errData, examRes.status)}).`,
-          ]);
+          throw new ImportStepError(
+            [`${plan.label}: the exam could not be created (${backendErrorText(errData, examRes.status)}).`],
+            { backendError: examRes.status >= 500, backendResponse: errData, backendStatus: examRes.status }
+          );
         }
 
         const examData = await examRes.json();
@@ -858,7 +906,7 @@ export async function handleExamCreateNew(
 
         // 2. Create questions in concurrent batches of 5 for speed, but keep
         // the file's order when attaching them to the exam.
-        const results: ({ id: number } | { error: string })[] = new Array(questions.length);
+        const results: ({ id: number } | { error: string; backendFault: boolean; status: number; response?: any })[] = new Array(questions.length);
         const BATCH_SIZE = 5;
         for (let i = 0; i < questions.length; i += BATCH_SIZE) {
           const batch = questions.slice(i, i + BATCH_SIZE);
@@ -889,19 +937,49 @@ export async function handleExamCreateNew(
                   results[index] = { id: Number(createdQ.id) };
                   rollbackEntry.questionIds.push(Number(createdQ.id));
                 } else {
-                  results[index] = { error: backendErrorText(qData, qRes.status) };
+                  results[index] = {
+                    error: backendErrorText(qData, qRes.status),
+                    backendFault: qRes.status >= 500,
+                    status: qRes.status,
+                    response: qData,
+                  };
                 }
               } catch (qErr: any) {
-                results[index] = { error: qErr?.message || "request failed" };
+                results[index] = {
+                  error: qErr?.message || "request failed",
+                  backendFault: true,
+                  status: 0,
+                };
               }
             })
           );
         }
 
-        const failures = results
-          .map((r, idx) => ("error" in r ? `${plan.label}, question ${idx + 1}: could not be saved (${r.error}).` : null))
-          .filter((m): m is string => m !== null);
-        if (failures.length > 0) throw new ImportStepError(failures);
+        const failures: string[] = [];
+        const failedResponses: { question: number; response: any }[] = [];
+        let questionBackendFault = false;
+        let firstFailureStatus: number | undefined;
+        results.forEach((r, idx) => {
+          if (!("error" in r)) return;
+          if (firstFailureStatus === undefined && r.status > 0) firstFailureStatus = r.status;
+          if (r.response !== undefined) failedResponses.push({ question: idx + 1, response: r.response });
+          if (r.backendFault) {
+            questionBackendFault = true;
+            const statusText = r.status > 0 ? `HTTP ${r.status}` : "no response";
+            failures.push(
+              `${plan.label}, question ${idx + 1}: the backend server failed to save it (${statusText}: ${r.error}).`
+            );
+          } else {
+            failures.push(`${plan.label}, question ${idx + 1}: could not be saved (${r.error}).`);
+          }
+        });
+        if (failures.length > 0) {
+          throw new ImportStepError(failures, {
+            backendError: questionBackendFault,
+            backendResponse: failedResponses.length > 0 ? failedResponses : undefined,
+            backendStatus: firstFailureStatus,
+          });
+        }
 
         const orderedIds = results.map((r) => (r as { id: number }).id);
 
@@ -914,9 +992,10 @@ export async function handleExamCreateNew(
           });
           if (!attachRes.ok) {
             const attachData = await attachRes.json().catch(() => ({}));
-            throw new ImportStepError([
-              `${plan.label}: the questions could not be added to the exam (${backendErrorText(attachData, attachRes.status)}).`,
-            ]);
+            throw new ImportStepError(
+              [`${plan.label}: the questions could not be added to the exam (${backendErrorText(attachData, attachRes.status)}).`],
+              { backendError: attachRes.status >= 500, backendResponse: attachData, backendStatus: attachRes.status }
+            );
           }
         }
 
@@ -927,13 +1006,23 @@ export async function handleExamCreateNew(
     } catch (stepError: any) {
       const stepErrors = stepError instanceof ImportStepError ? stepError.messages : [String(stepError?.message || stepError)];
       const notRemoved = await rollbackCreated(baseApi, headers, createdForRollback);
+      const backendError = stepError instanceof ImportStepError && stepError.backendError;
       const tail = notRemoved.length > 0
         ? ` Some records could not be removed and need a manual check: ${notRemoved.join(", ")}.`
         : " Everything this import created was removed again.";
+      const retryHint = backendError && notRemoved.length === 0
+        ? " This is a backend server error, not a problem in your file. Try again later."
+        : "";
+      const headline = backendError ? "The backend server failed during the import" : "The import stopped";
+      const backendResponse = stepError instanceof ImportStepError ? stepError.backendResponse : undefined;
+      const backendStatus = stepError instanceof ImportStepError ? stepError.backendStatus : undefined;
       return NextResponse.json(
         {
           ok: false,
-          error: `The import stopped: ${stepErrors[0].replace(/\.+$/, "")}${stepErrors.length > 1 ? ` (and ${stepErrors.length - 1} more problem(s))` : ""}.${tail}`,
+          backend_error: backendError,
+          backend_status: backendStatus,
+          backend_response: backendResponse,
+          error: `${headline}: ${stepErrors[0].replace(/\.+$/, "")}${stepErrors.length > 1 ? ` (and ${stepErrors.length - 1} more problem(s))` : ""}.${tail}${retryHint}`,
           errors: stepErrors.slice(0, MAX_REPORTED_PROBLEMS),
           warnings,
           rolled_back: notRemoved.length === 0,
@@ -986,9 +1075,15 @@ interface PlannedExam {
 
 class ImportStepError extends Error {
   messages: string[];
-  constructor(messages: string[]) {
+  backendError: boolean;
+  backendResponse?: any;
+  backendStatus?: number;
+  constructor(messages: string[], opts: { backendError?: boolean; backendResponse?: any; backendStatus?: number } = {}) {
     super(messages[0] || "Import step failed");
     this.messages = messages;
+    this.backendError = Boolean(opts.backendError);
+    this.backendResponse = opts.backendResponse;
+    this.backendStatus = opts.backendStatus;
   }
 }
 
@@ -997,12 +1092,43 @@ function isTruthyFlag(value: any): boolean {
   return Boolean(value);
 }
 
+/**
+ * The Laravel exam endpoint validates instructions as objects with a
+ * `content` field. The CMS form and JSON template use plain strings.
+ */
+function normalizeExamInstructions(value: any): Array<{ content: string }> {
+  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(/\r?\n/) : [];
+  const result: Array<{ content: string }> = [];
+  for (const item of list) {
+    const text = typeof item === "string"
+      ? item
+      : typeof item?.content === "string"
+        ? item.content
+        : "";
+    const trimmed = text.trim();
+    if (trimmed) result.push({ content: trimmed });
+  }
+  return result;
+}
+
 function backendErrorText(data: any, status: number): string {
+  // Keep the full error text. The create-json page shows this to the admin, so
+  // cutting it can hide the real cause of a 422.
   const fieldErrors = data?.errors && typeof data.errors === "object"
-    ? Object.values(data.errors).flat().filter((m) => typeof m === "string")
+    ? (Array.isArray(data.errors) ? data.errors : Object.entries(data.errors).flatMap(([field, messages]) => {
+        const values = Array.isArray(messages) ? messages : [messages];
+        return values.map((message) => `${field}: ${typeof message === "string" ? message : JSON.stringify(message)}`);
+      }))
+      .map((message: any) => String(message))
+      .filter((message: string) => message.trim())
     : [];
-  const base = firstText(fieldErrors[0], data?.message, data?.error) || `status ${status}`;
-  return base.length > 200 ? `${base.slice(0, 200)}…` : base;
+  const messages = [...fieldErrors];
+  const text = firstText(data?.error, data?.message, data?.raw);
+  if (text && !messages.some((message) => message.includes(text!))) messages.unshift(text);
+  if (messages.length === 0) {
+    messages.push(data !== undefined && data !== null ? JSON.stringify(data) : `status ${status}`);
+  }
+  return messages.join(" | ");
 }
 
 function createRefusal(errors: string[], warnings: string[]): NextResponse {
@@ -1339,6 +1465,27 @@ export async function handleExamValidateJson(
       const examWarnings: string[] = [];
       let examMarks = 0;
 
+      const rawCategoryId = Number(exam?.category_id);
+      const hasCategory = Number.isFinite(rawCategoryId) && rawCategoryId > 0;
+      if (!hasCategory) {
+        if (multiExam) {
+          const msg = `${label}has no valid exam category (category_id is missing or 0). A multi-exam file must give each exam its own category_id; the form category is used only for a single-exam file.`;
+          errors.push(msg);
+          examErrors.push(msg);
+        } else {
+          const msg = "This file has no exam category (category_id is missing or 0). Select one on the Configure step; your choice replaces it.";
+          warnings.push(msg);
+          examWarnings.push(msg);
+        }
+      }
+
+      if (Array.isArray(rawQuestions) && normalizedQuestions.length < rawQuestions.length) {
+        const dropped = rawQuestions.length - normalizedQuestions.length;
+        const msg = `${label}${dropped} question(s) have missing or empty question text and cannot be imported.`;
+        errors.push(msg);
+        examErrors.push(msg);
+      }
+
       const examDbId = exam?.database_id || exam?.id || null;
       if (examDbId && multiExam) {
         const msg = `Exam #${examIndex + 1}: Contains existing database ID (${examDbId}). A new ID will be generated on create.`;
@@ -1371,19 +1518,37 @@ export async function handleExamValidateJson(
           }
 
           const opts = q.options || [];
+          const rawQuestion = rawQuestions?.[idx]?.question || rawQuestions?.[idx] || {};
+          const explicitType = String(rawQuestion.question_type || rawQuestion.type || q.question_type || "multiple_choice").trim().toLowerCase();
+          const isChoiceQuestion = ["multiple_choice", "single_choice", "mcq", "true_false", "multiple_select"].includes(explicitType);
+
           if (opts.length < 2) {
             emptyOptionsCount++;
-            if (auditIssues.length < 50) {
-              auditIssues.push(`${label}Question #${qNum}: Has only ${opts.length} option(s) (minimum 2 recommended)`);
+            const issue = `${label}Question #${qNum}: Has only ${opts.length} option(s) (minimum 2 required for choice questions)`;
+            if (auditIssues.length < 50) auditIssues.push(issue);
+            if (isChoiceQuestion) {
+              errors.push(issue);
+              examErrors.push(issue);
             }
           }
 
+          if (isChoiceQuestion && opts.some((option) => !String(option.option_text || "").trim())) {
+            const issue = `${label}Question #${qNum}: One or more answer options have empty text.`;
+            errors.push(issue);
+            examErrors.push(issue);
+          }
+
           const correctOpts = opts.filter((o) => o.is_correct);
-          if (correctOpts.length === 0) {
+          if (isChoiceQuestion && correctOpts.length === 0) {
             missingCorrectAnswerCount++;
-            if (auditIssues.length < 50) {
-              auditIssues.push(`${label}Question #${qNum}: No option is marked as correct`);
-            }
+            const issue = `${label}Question #${qNum}: No option is marked as correct`;
+            if (auditIssues.length < 50) auditIssues.push(issue);
+            errors.push(issue);
+            examErrors.push(issue);
+          } else if (isChoiceQuestion && correctOpts.length > 1 && explicitType !== "multiple_select") {
+            const issue = `${label}Question #${qNum}: ${correctOpts.length} options are marked correct; only one is allowed for ${explicitType} questions.`;
+            errors.push(issue);
+            examErrors.push(issue);
           }
         });
       }

@@ -41,6 +41,8 @@ import {
   Layers,
   ChevronDown,
   ChevronUp,
+  Search,
+  X,
 } from "lucide-react";
 import { CurriculumMappingPanel, type CurriculumAudit } from "@/components/admin/curriculum-mapping-panel";
 
@@ -60,30 +62,8 @@ interface FormState {
   instructions: string;
 }
 
-export default function CreateExamJsonPage() {
-  const router = useRouter();
-
-  // Wizard Steps: 1: Upload & Inspect, 2: Configure & Audit, 3: Review, 4: Complete
-  const [step, setStep] = useState<number>(1);
-  const [mode, setMode] = useState<"create" | "update">("create");
-
-  // File & API State
-  const [file, setFile] = useState<File | null>(null);
-  const [validation, setValidation] = useState<any>(null);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [submitting, setSubmitting] = useState<boolean>(false);
-  const [report, setReport] = useState<any>(null);
-
-  // Reference Data from Backend
-  const [categories, setCategories] = useState<ExamCategory[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [allExams, setAllExams] = useState<any[]>([]);
-  const [selectedExamId, setSelectedExamId] = useState<string>("");
-  const [showPreviewQuestions, setShowPreviewQuestions] = useState<boolean>(false);
-
-  // Form State
-  const [form, setForm] = useState<FormState>({
+function createDefaultFormState(): FormState {
+  return {
     exam_title: "",
     description: "",
     category_id: "",
@@ -97,7 +77,35 @@ export default function CreateExamJsonPage() {
     academic_year: "",
     password: "",
     instructions: "",
-  });
+  };
+}
+
+export default function CreateExamJsonPage() {
+  const router = useRouter();
+
+  // Wizard Steps: 1: Upload & Inspect, 2: Configure & Audit, 3: Review, 4: Complete
+  const [step, setStep] = useState<number>(1);
+  const [mode, setMode] = useState<"create" | "update">("create");
+
+  // File & API State
+  const [file, setFile] = useState<File | null>(null);
+  const [validation, setValidation] = useState<any>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [report, setReport] = useState<any>(null);
+  const [submitError, setSubmitError] = useState<{ message: string; errors?: string[]; backendError?: boolean; details?: any } | null>(null);
+
+  // Reference Data from Backend
+  const [categories, setCategories] = useState<ExamCategory[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [allExams, setAllExams] = useState<any[]>([]);
+  const [selectedExamId, setSelectedExamId] = useState<string>("");
+  const [examSearchQuery, setExamSearchQuery] = useState<string>("");
+  const [showPreviewQuestions, setShowPreviewQuestions] = useState<boolean>(false);
+
+  // Form State
+  const [form, setForm] = useState<FormState>(createDefaultFormState());
 
   // Track field touch/errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -165,6 +173,9 @@ export default function CreateExamJsonPage() {
   const [checkingMapping, setCheckingMapping] = useState(false);
   const [checkedContext, setCheckedContext] = useState<{ department_id: string; course_id: string } | null>(null);
   const curriculumAudit: CurriculumAudit | null = validation?.curriculum_audit ?? null;
+  const validationExams: any[] = Array.isArray(validation?.exams) ? validation.exams : [];
+  const isMultiExamFile = validationExams.length > 1;
+  const fileHasNoCategory = Boolean(validation) && !isMultiExamFile && !validation?.detected_metadata?.category_id;
   const mappingStale =
     !!checkedContext &&
     (checkedContext.department_id !== form.department_id || checkedContext.course_id !== form.course_id);
@@ -205,9 +216,17 @@ export default function CreateExamJsonPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const selected = e.target.files[0];
+      // A new file is a new import job: never carry metadata or validation
+      // results from the previous file into this one.
       setFile(selected);
       setValidation(null);
+      setReport(null);
+      setSubmitError(null);
+      setCheckedContext(null);
       setErrors({});
+      setForm(createDefaultFormState());
+      // Preserve the selected operation and target exam in update mode.
+      setStep(1);
     }
   };
 
@@ -246,7 +265,10 @@ export default function CreateExamJsonPage() {
           is_premium: Boolean(detected.is_premium || detected.audience === "premium"),
           audience: detected.is_premium || detected.audience === "premium" ? "premium" : "public",
           instructions: Array.isArray(detected.instructions)
-            ? detected.instructions.join("\n")
+            ? detected.instructions
+                .map((item: any) => (typeof item === "string" ? item : item?.content || ""))
+                .filter(Boolean)
+                .join("\n")
             : detected.instructions || prev.instructions,
         }));
 
@@ -359,9 +381,23 @@ export default function CreateExamJsonPage() {
   const handleConfirmAndImport = async () => {
     if (!file) return;
     setSubmitting(true);
+    setSubmitError(null);
 
     try {
       let res;
+      if (mode === "create") {
+        if (!isMultiExamFile && !(Number(form.category_id) > 0)) {
+          setErrors({ ...errors, category_id: "Please select an Exam Category before importing." });
+          setStep(2);
+          toast.error("Please select an Exam Category before importing. The file category is not used when you choose one here.");
+          return;
+        }
+        if (isMultiExamFile && validationExams.some((exam: any) => !(Number(exam?.category_id) > 0))) {
+          setStep(1);
+          toast.error("A multi-exam file must give every exam its own valid category_id. Fix the file and inspect it again.");
+          return;
+        }
+      }
       if (mode === "update") {
         if (!selectedExamId) {
           toast.error("Please select an existing exam to update.");
@@ -394,9 +430,28 @@ export default function CreateExamJsonPage() {
 
       setReport(res);
       setStep(4);
-      toast.success(res?.message || "Exam imported and created successfully!");
+      toast.success(res?.message || (mode === "update" ? "Exam updated successfully!" : "Exam created successfully!"));
     } catch (err: any) {
-      toast.error(err.message || "Failed to create exam from JSON.");
+      const msg = err.message || "Failed to create exam from JSON.";
+      // Show field names with their messages, so the real cause is readable
+      // without opening the browser console.
+      const errList: string[] | undefined = Array.isArray(err.errors)
+        ? err.errors.map((item: any) => (typeof item === "string" ? item : JSON.stringify(item)))
+        : err.errors && typeof err.errors === "object"
+          ? Object.entries(err.errors).flatMap(([field, messages]) => {
+              const list = Array.isArray(messages) ? messages : [messages];
+              return list
+                .filter((m: any) => m !== undefined && m !== null && String(m).trim())
+                .map((m: any) => (field === "_general" ? String(m) : `${field}: ${m}`));
+            })
+          : undefined;
+      setSubmitError({
+        message: msg,
+        errors: errList,
+        backendError: Boolean(err?.backendError),
+        details: err?.details,
+      });
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -407,24 +462,16 @@ export default function CreateExamJsonPage() {
     setFile(null);
     setValidation(null);
     setReport(null);
+    setSubmitError(null);
     setCheckedContext(null);
+    setSelectedExamId("");
+    setMode("create");
+    setShowPreviewQuestions(false);
+    setLoading(false);
+    setSubmitting(false);
     setStep(1);
     setErrors({});
-    setForm({
-      exam_title: "",
-      description: "",
-      category_id: "",
-      department_id: "",
-      course_id: "",
-      total_time: 60,
-      passing_percentage: 50,
-      is_active: false,
-      is_premium: false,
-      audience: "public",
-      academic_year: "",
-      password: "",
-      instructions: "",
-    });
+    setForm(createDefaultFormState());
   };
 
   const createdExamId = report?.exam_id || report?.created_exams?.[0]?.id || report?.id;
@@ -493,7 +540,7 @@ export default function CreateExamJsonPage() {
             {step === 1 && "Step 1: Upload JSON & Inspect Questions"}
             {step === 2 && "Step 2: Configure Exam Settings & Question Audit"}
             {step === 3 && "Step 3: Review Exam Metadata Before Importing"}
-            {step === 4 && "Step 4: Exam Successfully Created"}
+            {step === 4 && (mode === "update" ? "Step 4: Exam Successfully Updated" : "Step 4: Exam Successfully Created")}
           </CardTitle>
           <CardDescription>
             {step === 1 &&
@@ -503,7 +550,9 @@ export default function CreateExamJsonPage() {
             {step === 3 &&
               "Differentiate detected JSON values from your admin configurations before committing to the database."}
             {step === 4 &&
-              "The exam and questions have been safely written to the database with a new unique exam ID."}
+              (mode === "update"
+                ? "The selected exam has been updated with the uploaded question data."
+                : "The exam and questions have been safely written to the database with a new unique exam ID.")}
           </CardDescription>
         </CardHeader>
 
@@ -539,10 +588,30 @@ export default function CreateExamJsonPage() {
               </div>
 
               {mode === "update" && (
-                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-3">
                   <Label htmlFor="target-exam-select" className="text-sm font-semibold text-amber-900 dark:text-amber-200">
                     Select Existing Exam to Update:
                   </Label>
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                    <Input
+                      placeholder="Search exams by title or ID..."
+                      value={examSearchQuery}
+                      onChange={(e) => setExamSearchQuery(e.target.value)}
+                      className="pl-8 bg-white dark:bg-slate-900 text-sm"
+                    />
+                    {examSearchQuery && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
+                        onClick={() => setExamSearchQuery("")}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
                   <select
                     id="target-exam-select"
                     className="w-full p-2.5 border rounded-md bg-white dark:bg-slate-900 text-sm"
@@ -550,11 +619,19 @@ export default function CreateExamJsonPage() {
                     onChange={(e) => setSelectedExamId(e.target.value)}
                   >
                     <option value="">-- Choose an exam to overwrite/update --</option>
-                    {allExams.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        #{e.id} — {e.exam_title || `Exam #${e.id}`} ({e.questions_count ?? 0} questions)
-                      </option>
-                    ))}
+                    {allExams
+                      .filter((e) => {
+                        if (!examSearchQuery.trim()) return true;
+                        const q = examSearchQuery.toLowerCase().trim();
+                        const title = (e.exam_title || "").toLowerCase();
+                        const idStr = String(e.id);
+                        return title.includes(q) || idStr.includes(q);
+                      })
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          #{e.id} — {e.exam_title || `Exam #${e.id}`} ({e.questions_count ?? 0} questions)
+                        </option>
+                      ))}
                   </select>
                 </div>
               )}
@@ -571,7 +648,17 @@ export default function CreateExamJsonPage() {
                 <div className="space-y-1">
                   <p className="text-sm font-semibold">Choose a JSON Exam File</p>
                   <p className="text-xs text-muted-foreground">
-                    Accepts exported exam bundles (.json) containing questions, options, and explanations.
+                    Accepts exam JSON with metadata, questions, options, explanations, and optional curriculum IDs.
+                  </p>
+                  <a
+                    href="/templates/ofijan-exam-import-template.json"
+                    download="ofijan-exam-import-template.json"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-4 hover:opacity-80"
+                  >
+                    <FileJson className="h-3.5 w-3.5" /> Download Ofijan JSON template
+                  </a>
+                  <p className="text-[11px] text-muted-foreground">
+                    The sample file has no exam category. Select one on the next step.
                   </p>
                 </div>
 
@@ -610,6 +697,20 @@ export default function CreateExamJsonPage() {
                   <ul className="list-disc list-inside text-xs space-y-1">
                     {validation?.errors?.map((err: string, i: number) => (
                       <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {Array.isArray(validation?.warnings) && validation.warnings.length > 0 && (
+                <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 space-y-2">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <AlertTriangle className="h-5 w-5 text-amber-600" />
+                    Notes before you continue:
+                  </div>
+                  <ul className="list-disc list-inside text-xs space-y-1">
+                    {validation.warnings.map((warn: string, i: number) => (
+                      <li key={i}>{warn}</li>
                     ))}
                   </ul>
                 </div>
@@ -879,6 +980,14 @@ export default function CreateExamJsonPage() {
                     </select>
                     {errors.category_id ? (
                       <p className="text-xs text-red-500">{errors.category_id}</p>
+                    ) : isMultiExamFile ? (
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                        This file has several exams. Each exam keeps its own category_id from the file; this field applies only to single-exam files.
+                      </p>
+                    ) : fileHasNoCategory ? (
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                        This file has no exam category (category_id is missing or 0). The category you select here will be used.
+                      </p>
                     ) : (
                       <p className="text-xs text-muted-foreground">Select from existing exam categories in DB.</p>
                     )}
@@ -1136,6 +1245,37 @@ export default function CreateExamJsonPage() {
           {/* ================= STEP 3: REVIEW BEFORE COMMITTING ================= */}
           {step === 3 && (
             <div className="space-y-6">
+              {submitError && (
+                <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive space-y-2">
+                  <div className="flex items-center gap-2 font-semibold text-sm">
+                    <AlertCircle className="h-4 w-4" />
+                    <span>
+                      {submitError.backendError
+                        ? "Backend Server Error — Import Stopped"
+                        : "Import Refusal / 422 Error"}
+                    </span>
+                  </div>
+                  <p className="text-xs break-words whitespace-pre-wrap">{submitError.message}</p>
+                  {submitError.errors && submitError.errors.length > 0 && (
+                    <ul className="list-disc pl-4 text-xs space-y-1 break-words">
+                      {submitError.errors.map((errItem, idx) => (
+                        <li key={idx}>{String(errItem)}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {submitError.details && (
+                    <details open className="text-xs">
+                      <summary className="cursor-pointer font-semibold">Full backend error response</summary>
+                      <pre className="mt-1 p-2 rounded bg-black/5 dark:bg-white/5 overflow-x-auto whitespace-pre-wrap break-words">
+                        {typeof submitError.details === "string"
+                          ? submitError.details
+                          : JSON.stringify(submitError.details, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
+
               {/* Mode Confirmation Alert */}
               <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 flex items-start gap-3">
                 <Sparkles className="h-5 w-5 text-blue-600 mt-0.5 shrink-0" />
@@ -1323,7 +1463,7 @@ export default function CreateExamJsonPage() {
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xl font-bold">Exam Successfully Created!</h3>
+                  <h3 className="text-xl font-bold">{mode === "update" ? "Exam Successfully Updated!" : "Exam Successfully Created!"}</h3>
                   <p className="text-xs text-emerald-700 dark:text-emerald-300">
                     {report?.message || "Exam metadata and questions have been safely committed to the database."}
                   </p>

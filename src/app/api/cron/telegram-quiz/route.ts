@@ -251,36 +251,38 @@ export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization") || "";
-  const providedSecret =
-    authHeader.replace(/^Bearer\s+/i, "").trim() || url.searchParams.get("secret") || "";
+  const providedSecret = authHeader.replace(/^Bearer\s+/i, "").trim();
   const isProduction = process.env.NODE_ENV === "production";
 
+  // A production cron endpoint must never be anonymously triggerable.
+  // Configure CRON_SECRET in the deployment environment and let Vercel send
+  // it through the Authorization header; never accept secrets in query strings.
+  if (isProduction && !cronSecret) {
+    return NextResponse.json(
+      { error: "Cron endpoint is not configured securely." },
+      { status: 503 },
+    );
+  }
   if (cronSecret && providedSecret !== cronSecret) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const trustedCaller = cronSecret ? true : !isProduction;
+  const trustedCaller = Boolean(cronSecret) || !isProduction;
 
-  const manualParams = ["force", "test", "dept_id", "chat_id", "token"].filter((p) => url.searchParams.has(p));
-  if (!trustedCaller && manualParams.length > 0) {
+  if (url.searchParams.has("secret") || url.searchParams.has("token")) {
     return NextResponse.json(
-      {
-        error: "Manual options are disabled until CRON_SECRET is configured.",
-        refused_params: manualParams,
-      },
-      { status: 403 }
+      { error: "Secrets and backend tokens must not be supplied in query parameters." },
+      { status: 400 },
     );
   }
 
+  const manualParams = ["force", "test", "dept_id", "chat_id"].filter((p) => url.searchParams.has(p));
   const force = ["true", "1"].includes(url.searchParams.get("force") || "") ||
     ["true", "1"].includes(url.searchParams.get("test") || "");
   const deptIdFilter = url.searchParams.get("dept_id");
   const chatIdOverride = url.searchParams.get("chat_id");
-  const queryToken = url.searchParams.get("token");
-
   // Never forward the cron caller's Authorization header (it is the CRON_SECRET,
-  // not a Laravel token). Use the stored admin token or ADMIN_API_TOKEN instead.
+  // not a Laravel token). Use only the server-side stored admin token.
   const backendAuth =
-    (queryToken ? `Bearer ${queryToken.replace(/^Bearer\s+/i, "")}` : "") ||
     (!cronSecret && authHeader && !isProduction ? authHeader : "") ||
     adminTokenStore.getAuthHeader();
 

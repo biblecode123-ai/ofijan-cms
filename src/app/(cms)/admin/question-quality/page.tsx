@@ -331,6 +331,17 @@ export default function QuestionQualityPage() {
               ]}
             />
             <StatGroup
+              title="Academic tagging"
+              description="Every question should have an explicit difficulty and Bloom taxonomy level before it is used for learning insights."
+              onPick={pick}
+              active={metric?.key ?? null}
+              stats={[
+                { label: "Missing difficulty", value: s.completeness.missing_difficulty, of: s.total, metric: "missing_difficulty", tone: "warn" },
+                { label: "Missing Bloom level", value: s.completeness.missing_bloom_level, of: s.total, metric: "missing_bloom_level", tone: "warn" },
+                { label: "Questions in subtopics with fewer than 10", value: s.completeness.underfilled_subtopic, of: s.total, metric: "underfilled_subtopic", tone: "warn" },
+              ]}
+            />
+            <StatGroup
               title="Curriculum places"
               description="Several places, broken places and place review states are not available from the question list."
               onPick={pick}
@@ -383,6 +394,39 @@ export default function QuestionQualityPage() {
             )}
           </div>
 
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Subtopics below the 10-question minimum</CardTitle>
+              <CardDescription>Question counts are calculated from direct tags and approved curriculum mappings in the selected scope.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {s.underfilled_subtopics.length === 0 ? (
+                <p className="text-sm text-slate-500">No underfilled subtopics in this scope.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-xs text-slate-400">
+                        <th className="py-2 pr-3">Subtopic</th>
+                        <th className="py-2 pr-3">Questions</th>
+                        <th className="py-2">Minimum</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {s.underfilled_subtopics.map((subtopic) => (
+                        <tr key={subtopic.id} className="border-b border-slate-100">
+                          <td className="py-2 pr-3">{subtopic.name} <span className="text-xs text-slate-400">#{subtopic.id}</span></td>
+                          <td className="py-2 pr-3 font-semibold">{subtopic.question_count}</td>
+                          <td className="py-2">10</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {metric && (
             <Card className="border-indigo-100">
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -408,7 +452,10 @@ export default function QuestionQualityPage() {
                         <Link className="text-indigo-600 hover:underline" href={`/admin/questions/${r.id}`}>
                           #{r.id} {r.preview || "(no text)"}
                         </Link>
-                        <span className="text-xs text-slate-400 whitespace-nowrap">{TYPE_LABELS[r.question_type ?? "unset"] ?? r.question_type}</span>
+                        <span className="text-right text-xs text-slate-400 whitespace-nowrap">
+                          <span className="block">{TYPE_LABELS[r.question_type ?? "unset"] ?? r.question_type}</span>
+                          <span className="block">Difficulty: {r.difficulty || "Missing"} · Bloom: {r.bloom_level || "Missing"}{r.sub_topic_id ? ` · Subtopic #${r.sub_topic_id}` : ""}</span>
+                        </span>
                       </li>
                     ))}
                   </ul>

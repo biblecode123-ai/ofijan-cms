@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
+
+vi.mock("@/lib/proxy/backend-role", () => ({
+  resolveBackendRole: vi.fn(async () => ({ status: "ok", role: "admin" })),
+}));
 import { GET, POST } from "@/app/api/[...path]/route";
 
 function createMockResponse(status: number, data: any) {

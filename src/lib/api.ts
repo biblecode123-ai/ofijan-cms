@@ -245,16 +245,21 @@ export class ApiError extends Error {
   status: number;
   errorCode?: string;
   errors?: Record<string, string[]>;
+  backendError?: boolean;
+  /** Full error body returned by the server, so UIs can show the real cause. */
+  details?: any;
 
   constructor(
     message: string,
-    opts: { status: number; errorCode?: string; errors?: Record<string, string[]> } = { status: 0 }
+    opts: { status: number; errorCode?: string; errors?: Record<string, string[]>; backendError?: boolean; details?: any } = { status: 0 }
   ) {
     super(message);
     this.name = "ApiError";
     this.status = opts.status;
     this.errorCode = opts.errorCode;
     this.errors = opts.errors;
+    this.backendError = opts.backendError;
+    this.details = opts.details;
   }
 }
 
@@ -302,7 +307,8 @@ export async function fetchApi<T>(
         endpoint.includes('create-json') ||
         endpoint.includes('/batch') ||
         endpoint.includes('/ai') ||
-        endpoint.includes('/admin/users') 
+        endpoint.includes('/admin/users') ||
+        endpoint.includes('/admin/past-papers') 
           ? 300000 // Increased to 5 minutes to accommodate larger imports
           : 60000 
       );
@@ -360,12 +366,24 @@ export async function fetchApi<T>(
         }
       }
 
-    // Parse error response
+    // Parse error response. Keep the raw text too, so a non-JSON error page
+    // is shown to the user instead of only the generic status text.
     let errorData: any = {};
+    let rawErrorText = "";
     try {
-      errorData = await response.json();
+      if (typeof (response as any).text === "function") {
+        rawErrorText = await response.text();
+        try {
+          errorData = rawErrorText ? JSON.parse(rawErrorText) : {};
+        } catch {
+          errorData = { message: response.statusText || `Request failed (${response.status})`, raw: rawErrorText };
+        }
+      } else {
+        errorData = await response.json();
+        rawErrorText = JSON.stringify(errorData);
+      }
     } catch (e) {
-      errorData = { message: response.statusText };
+      errorData = { message: response.statusText, raw: rawErrorText || undefined };
     }
 
     // Handle specific status codes
@@ -414,23 +432,33 @@ export async function fetchApi<T>(
 
       case 422:
         // Validation errors - check both new and old formats
-        if (errorData.errors) {
-          const validationMessages = Object.entries(errorData.errors)
-            .map(([field, messages]: [string, any]) => 
-              `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
-            )
-            .join(' | ');
-          throw new ApiError(`Validation failed: ${validationMessages}`, {
+        if (errorData.errors || errorData.error || errorData.message) {
+          let validationMessages = "";
+          if (Array.isArray(errorData.errors)) {
+            validationMessages = errorData.errors.join(' | ');
+          } else if (errorData.errors && typeof errorData.errors === 'object') {
+            validationMessages = Object.entries(errorData.errors)
+              .map(([field, messages]: [string, any]) => 
+                `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
+              )
+              .join(' | ');
+          }
+          const message = errorData.error || errorData.message || (validationMessages ? `Validation failed: ${validationMessages}` : "Validation failed");
+          const errorObj = Array.isArray(errorData.errors) ? { _general: errorData.errors } : errorData.errors;
+          throw new ApiError(message, {
             status: 422,
             errorCode: errorData.error_code,
-            errors: errorData.errors,
+            errors: errorObj,
+            backendError: Boolean(errorData.backend_error),
+            details: errorData,
           });
         }
-        // Also check for success=false format
-        if (errorData.success === false && (errorData.message || errorData.error)) {
-          throw new ApiError(errorData.message || errorData.error, { status: 422, errorCode: errorData.error_code });
-        }
-        throw new ApiError(errorData.message || errorData.error || "Validation failed", { status: 422, errorCode: errorData.error_code });
+        throw new ApiError(errorData.message || errorData.error || "Validation failed", {
+          status: 422,
+          errorCode: errorData.error_code,
+          backendError: Boolean(errorData.backend_error),
+          details: errorData,
+        });
 
       case 429:
         // Rate limited — retry with exponential backoff + jitter
@@ -1716,8 +1744,8 @@ export const courseApi = {
       throw endpointsFailedError(`All course endpoints for department ${deptId} failed`, lastError);
     }
     const endpoints = [
-      `/curriculum/courses${qs ? `?${qs}` : ''}`,
-      `/courses${qs ? `?${qs}` : ''}`,
+      `/curriculum/courses${qs ? `?${qs}` : '?per_page=100'}`,
+      `/courses${qs ? `?${qs}` : '?per_page=100'}`,
     ];
     let lastError: unknown = null;
     for (const ep of endpoints) {
@@ -1732,10 +1760,10 @@ export const courseApi = {
   getByDepartment: async (departmentId: number) => {
     const endpoints = [
       `/curriculum/department/${departmentId}/courses`,
-      `/courses?department_id=${departmentId}`,
+      `/courses?department_id=${departmentId}&per_page=100`,
       `/courses/department/${departmentId}`,
       `/departments/${departmentId}/courses`,
-      `/curriculum/courses?department_id=${departmentId}`,
+      `/curriculum/courses?department_id=${departmentId}&per_page=100`,
     ];
     let lastError: unknown = null;
     for (const ep of endpoints) {
@@ -1747,7 +1775,18 @@ export const courseApi = {
     }
     throw endpointsFailedError(`All course endpoints for department ${departmentId} failed`, lastError);
   },
-  getById: (id: number) => fetchApi<Course>(`/curriculum/courses/${id}`),
+  getById: async (id: number) => {
+    const endpoints = [`/curriculum/courses/${id}`, `/courses/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Course>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All course endpoints for course ${id} failed`, lastError);
+  },
   create: (data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
     fetchApi<Course>("/curriculum/courses", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
@@ -1811,7 +1850,18 @@ export const chapterApi = {
     }
     throw endpointsFailedError(`All chapter endpoints for course ${courseId} failed`, lastError);
   },
-  getById: (id: number) => fetchApi<Chapter>(`/curriculum/chapters/${id}`),
+  getById: async (id: number) => {
+    const endpoints = [`/curriculum/chapters/${id}`, `/chapters/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Chapter>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All chapter endpoints for chapter ${id} failed`, lastError);
+  },
   create: (data: Partial<Chapter>) =>
     fetchApi<Chapter>("/curriculum/chapters", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Chapter>) =>
@@ -1859,9 +1909,9 @@ export const subtopicApi = {
   },
   getByTopic: async (topicId: number) => {
     const endpoints = [
-      `/curriculum/subtopics/topic/${topicId}`,
-      `/subtopics?topic_id=${topicId}`,
       `/subtopics/topic/${topicId}`,
+      `/subtopics?topic_id=${topicId}`,
+      `/curriculum/subtopics/topic/${topicId}`,
       `/topics/${topicId}/subtopics`,
     ];
     let lastError: unknown = null;
@@ -1874,7 +1924,18 @@ export const subtopicApi = {
     }
     throw endpointsFailedError(`All subtopic endpoints for topic ${topicId} failed`, lastError);
   },
-  getById: (id: number) => fetchApi<any>(`/curriculum/subtopics/${id}`),
+  getById: async (id: number) => {
+    const endpoints = [`/curriculum/subtopics/${id}`, `/subtopics/${id}`];
+    let lastError: unknown = null;
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(ep);
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw endpointsFailedError(`All subtopic endpoints for subtopic ${id} failed`, lastError);
+  },
   create: (data: any) =>
     fetchApi<any>("/curriculum/subtopics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<any>) =>
@@ -2142,7 +2203,8 @@ export type QuestionQualityMetric =
   | "missing_text" | "invalid_options" | "missing_answer" | "missing_explanation" | "short_explanation"
   | "fully_mapped" | "partially_mapped" | "unmapped" | "multiple_places" | "invalid_places" | "places_awaiting_review"
   | "verified_answer" | "unverified_answer" | "answer_needs_correction" | "needs_academic_review"
-  | "review_pending" | "review_flagged" | "review_approved" | "review_rejected" | "review_skipped" | "review_invalid";
+  | "review_pending" | "review_flagged" | "review_approved" | "review_rejected" | "review_skipped" | "review_invalid"
+  | "missing_difficulty" | "missing_bloom_level" | "underfilled_subtopic";
 
 export interface QuestionQualityFilters {
   department_id?: number;
@@ -2166,10 +2228,11 @@ export interface QuestionQualitySummary {
   partial?: boolean;
   progress?: { loaded: number; total: number };
   total: number;
+  underfilled_subtopics: Array<{ id: number; name: string; question_count: number }>;
   completeness: {
     with_text: number; missing_text: number; options_apply: number; with_valid_options: number; invalid_options: number;
     answer_needed: number; with_answer: number; missing_answer: number; answer_not_needed: number;
-    with_explanation: number; missing_explanation: number;
+    with_explanation: number; missing_explanation: number; missing_difficulty: number; missing_bloom_level: number; underfilled_subtopic: number;
   };
   classification: {
     fully_mapped: number; partially_mapped: number; unmapped: number; multiple_places: number;
@@ -2198,6 +2261,8 @@ export interface QuestionQualityRow {
   chapter_id: number | null;
   topic_id: number | null;
   difficulty: string | null;
+  bloom_level?: string | null;
+  sub_topic_id?: number | null;
 }
 
 function qualityQuery(filters: QuestionQualityFilters, extra: Record<string, string | number | undefined> = {}) {
@@ -2823,18 +2888,28 @@ export const topicApi = {
       return [];
     }
   },
-  getById: (id: number) => fetchApiV0<Topic>(`/curriculum/topics/${id}`),
+  getById: async (id: number) => {
+    try {
+      return await fetchApi<Topic>(`/topics/${id}`);
+    } catch (err) {
+      try {
+        return await fetchApiV0<Topic>(`/curriculum/topics/${id}`);
+      } catch {
+        throw endpointsFailedError(`All topic endpoints for topic ${id} failed`, err);
+      }
+    }
+  },
   getByChapter: async (chapterId: number) => {
     const endpoints = [
+      `/topics?chapter_id=${chapterId}&per_page=100`,
       `/curriculum/topics/chapter/${chapterId}`,
-      `/topics?chapter_id=${chapterId}`,
       `/topics/chapter/${chapterId}`,
       `/chapters/${chapterId}/topics`,
     ];
     let lastError: unknown = null;
     for (const ep of endpoints) {
       try {
-        return await fetchApiV0<any>(ep);
+        return await fetchApi<any>(ep);
       } catch (err) {
         lastError = err;
       }

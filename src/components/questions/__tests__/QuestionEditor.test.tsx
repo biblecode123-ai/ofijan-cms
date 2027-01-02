@@ -25,6 +25,11 @@ vi.mock("@/store/auth-store", () => ({ useAuthStore: () => ({ user: { id: 5, rol
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/components/questions/BulkImageUploader", () => ({ BulkImageUploader: () => <div>bulk uploader</div> }));
 vi.mock("@/components/questions/QuestionQualityPanel", () => ({ QuestionQualityPanel: () => null }));
+vi.mock("@/components/ui/rich-content-editor", () => ({
+  RichContentEditor: ({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) => (
+    <textarea aria-label={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
+  ),
+}));
 
 import QuestionEditor from "../QuestionEditor";
 
@@ -38,6 +43,7 @@ beforeEach(() => {
   api.examApi.getById.mockResolvedValue({ id: 9, exam_title: "Grade 10 Biology", course_id: 3 });
   api.passageApi.getAllSimple.mockResolvedValue([]);
   api.instructionApi.getAll.mockResolvedValue([]);
+  api.instructionApi.getByType.mockResolvedValue([]);
   api.questionQualityApi.getAll.mockResolvedValue([]);
   api.questionApi.getShuffleRule.mockResolvedValue(null);
   api.questionApi.update.mockImplementation(async (id: number) => ({ id }));
@@ -112,7 +118,7 @@ describe("QuestionEditor: editing keeps saved answers", () => {
     });
     const onSuccess = vi.fn();
     await renderEditor({ questionId: 15, onSuccess });
-    fireEvent.change(screen.getByLabelText("Question text"), { target: { value: "Pick the best one" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Write the question students will answer." }), { target: { value: "Pick the best one" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
     const [id, payload] = api.questionApi.update.mock.calls[0];
@@ -125,7 +131,7 @@ describe("QuestionEditor: editing keeps saved answers", () => {
 describe("QuestionEditor: creating", () => {
   it("doesn't save until a correct option is marked, and says why", async () => {
     await renderEditor();
-    fireEvent.change(screen.getByLabelText("Question text"), { target: { value: "2 + 2 = ?" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Write the question students will answer." }), { target: { value: "2 + 2 = ?" } });
     fireEvent.change(screen.getByLabelText("Option A"), { target: { value: "3" } });
     fireEvent.change(screen.getByLabelText("Option B"), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -137,7 +143,7 @@ describe("QuestionEditor: creating", () => {
     const onSuccess = vi.fn();
     const onSaved = vi.fn();
     await renderEditor({ inModal: true, onSuccess, onSaved });
-    fireEvent.change(screen.getByLabelText("Question text"), { target: { value: "2 + 2 = ?" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Write the question students will answer." }), { target: { value: "2 + 2 = ?" } });
     fireEvent.change(screen.getByLabelText("Option A"), { target: { value: "3" } });
     fireEvent.change(screen.getByLabelText("Option B"), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("radio", { name: "Mark option B as correct" }));
@@ -148,13 +154,13 @@ describe("QuestionEditor: creating", () => {
     expect(api.teacherApi.addQuestionsToExam).toHaveBeenCalledWith(9, {
       questions: [expect.objectContaining({ question_text: "2 + 2 = ?", exam_id: 9, course_id: 3 })],
     });
-    await waitFor(() => expect(screen.getByLabelText("Question text")).toHaveValue(""));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Write the question students will answer." })).toHaveValue(""));
   });
 
   it("asks before discarding unsaved work on Cancel", async () => {
     const onCancel = vi.fn();
     await renderEditor({ onCancel });
-    fireEvent.change(screen.getByLabelText("Question text"), { target: { value: "Draft" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Write the question students will answer." }), { target: { value: "Draft" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("Leave without saving?")).toBeInTheDocument();
     expect(onCancel).not.toHaveBeenCalled();

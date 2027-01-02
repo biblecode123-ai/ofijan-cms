@@ -36,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.resetModules(); // Reset so _sentThisInvocation Set is fresh per test
 });
 
@@ -202,6 +203,51 @@ function buildFetchMock(cfg: MockConfig) {
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────
+
+describe("Telegram cron — authentication hardening", () => {
+  it("fails closed in production when CRON_SECRET is missing", async () => {
+    delete process.env.CRON_SECRET;
+    vi.stubEnv("NODE_ENV", "production");
+
+    const { GET } = await import("../route");
+    const response = await GET(new NextRequest("http://localhost/api/cron/telegram-quiz"));
+
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects cron secrets and backend tokens in query parameters", async () => {
+    process.env.CRON_SECRET = "test-cron-secret";
+    const { GET } = await import("../route");
+
+    const secretUrl = new URL("http://localhost/api/cron/telegram-quiz");
+    secretUrl.searchParams.set("secret", "test-cron-secret");
+    const secretResponse = await GET(new NextRequest(secretUrl.toString(), {
+      headers: { authorization: "Bearer test-cron-secret" },
+    }));
+    expect(secretResponse.status).toBe(400);
+
+    const tokenUrl = new URL("http://localhost/api/cron/telegram-quiz");
+    tokenUrl.searchParams.set("token", "backend-admin-token");
+    const tokenResponse = await GET(new NextRequest(tokenUrl.toString(), {
+      headers: { authorization: "Bearer test-cron-secret" },
+    }));
+    expect(tokenResponse.status).toBe(400);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an incorrect cron authorization header", async () => {
+    process.env.CRON_SECRET = "expected-secret";
+    const { GET } = await import("../route");
+    const response = await GET(new NextRequest("http://localhost/api/cron/telegram-quiz", {
+      headers: { authorization: "Bearer wrong-secret" },
+    }));
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("Telegram cron — department routing correctness", () => {
   it("1. Accounting questions are sent ONLY to the Accounting group", async () => {

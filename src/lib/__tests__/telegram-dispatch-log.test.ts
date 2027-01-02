@@ -164,7 +164,7 @@ describe("cron endpoint: once per day and security", () => {
     try {
       const { GET } = await import("@/app/api/cron/telegram-quiz/route");
       const res = await GET(new NextRequest("http://localhost/api/cron/telegram-quiz?force=1&chat_id=@spam"));
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(503);
       expect(polls).toHaveLength(0);
     } finally {
       vi.unstubAllEnvs();

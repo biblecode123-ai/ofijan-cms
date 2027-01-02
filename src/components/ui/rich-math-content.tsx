@@ -12,7 +12,7 @@ export function RichMathContent({
   className?: string;
 }) {
   const html = useMemo(() => {
-    const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || "https://2019api.ofijan.com/api").replace(/\/api(?:\/v1)?\/?$/, "");
+    const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || "https://2019api.ofijan.com").replace(/\/api(?:\/v1)?\/?$/, "");
     const converted = renderMathInHtml(String(children ?? "")).replace(
       /(<img\b[^>]*\bsrc=["'])([^"']+)(["'])/gi,
       (_match, prefix: string, src: string, suffix: string) => {

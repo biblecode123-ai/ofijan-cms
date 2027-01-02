@@ -21,6 +21,7 @@ import {
   Loader2
 } from "lucide-react";
 import { aiService, type AIContext } from "@/lib/ai-service";
+import { dedupeInstructions } from "@/lib/instruction-text";
 import { toast } from "sonner";
 
 interface Question {
@@ -80,6 +81,7 @@ export function StudentExamInterface({
   const [isLoadingHint, setIsLoadingHint] = useState(false);
 
   const currentQuestion = questions[currentQuestionIndex];
+  const mergedInstructions = dedupeInstructions(currentQuestion?.merged_instructions ?? []).items;
   const progress = ((currentQuestionIndex + 1) / questions.length) * 100;
 
   // Timer effect
@@ -370,14 +372,14 @@ export function StudentExamInterface({
                   {currentQuestion.difficulty}
                 </Badge>
               </div>
-              {currentQuestion.merged_instructions && currentQuestion.merged_instructions.length > 0 && (
+              {mergedInstructions.length > 0 && (
                 <div className="mb-4 space-y-2 bg-amber-50/50 p-3 rounded-md border border-amber-100">
                   <h4 className="text-xs font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1">
                     <AlertCircle className="h-3 w-3" />
                     Instructions
                   </h4>
                   <ul className="list-disc list-inside space-y-1">
-                    {currentQuestion.merged_instructions.map((ins, idx) => (
+                    {mergedInstructions.map((ins, idx) => (
                       <li key={ins.id || idx} className="text-sm text-amber-900 leading-relaxed">
                         <span className="font-semibold text-xs bg-amber-200 px-1.5 py-0.5 rounded mr-1 uppercase">
                           {ins.type}

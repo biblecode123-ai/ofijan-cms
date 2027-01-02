@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import zlib from "node:zlib";
-import { getQualityRowsForReview } from "@/lib/question-quality";
+import { getQualityRowsForReview, questionBelongsToDepartment } from "@/lib/question-quality";
 
 type BatchStatus = "in_review" | "completed" | "cancelled";
 type ItemStatus = "pending" | "approved" | "rejected" | "skipped" | "flagged" | "invalid";
@@ -470,7 +470,7 @@ function filterDepartmentRows(rows: any[], departmentId: number, params: URLSear
   const courseId = params.get("course_id") ? Number(params.get("course_id")) : null;
   const scope = params.get("scope") || "all";
   return rows.filter((row) => {
-    if (Number(row.department_id) !== departmentId) return false;
+    if (!questionBelongsToDepartment(row, departmentId)) return false;
     if (courseId && Number(row.course_id) !== courseId) return false;
     if (scope === "unmapped" && row.topic_id) return false;
     return true;

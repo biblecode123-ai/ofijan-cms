@@ -9,6 +9,11 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api", () => api);
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/components/ui/rich-content-editor", () => ({
+  RichContentEditor: ({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) => (
+    <textarea aria-label={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
+  ),
+}));
 
 import { InstructionList } from "../InstructionList";
 
@@ -45,7 +50,7 @@ describe("InstructionList", () => {
   it("adds an instruction at the end", async () => {
     render(<InstructionList scope="exam" contextId={4} />);
     await screen.findByText("First");
-    fireEvent.change(screen.getByLabelText("New instruction"), { target: { value: "Use a pencil." } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Write an instruction/ }), { target: { value: "Use a pencil." } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await screen.findByText("Use a pencil.");
     expect(api.instructionApi.create).toHaveBeenCalledWith(
@@ -66,7 +71,7 @@ describe("InstructionList", () => {
     render(<InstructionList scope="exam" contextId={4} />);
     await screen.findByText("First");
     fireEvent.click(screen.getAllByRole("button", { name: "Edit instruction" })[0]);
-    fireEvent.change(screen.getByLabelText("Instruction text"), { target: { value: "First, read carefully." } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Edit instruction/ }), { target: { value: "First, read carefully." } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("First, read carefully.");
     expect(api.instructionApi.update).toHaveBeenCalledWith(1, { content: "First, read carefully." });

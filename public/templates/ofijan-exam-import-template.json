@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "exam": {
+    "exam_title": "REPLACE WITH YOUR EXAM TITLE",
+    "description": "Brief description of the examination.",
+    "category_id": null,
+    "department_id": null,
+    "course_id": null,
+    "total_time": 120,
+    "passing_percentage": 50,
+    "academic_year": "2026",
+    "is_active": false,
+    "is_premium": false,
+    "audience": "public",
+    "instructions": [
+      "Read each question carefully.",
+      "Choose the best answer for each question."
+    ],
+    "questions": [
+      {
+        "question_text": "Write the complete question here.",
+        "question_type": "multiple_choice",
+        "points": 1,
+        "difficulty": "medium",
+        "bloom_level": "understand",
+        "knowledge_domain": "cognitive",
+        "explanation": "Explain why the correct answer is correct and, where useful, why the other options are incorrect.",
+        "course_id": null,
+        "chapter_id": null,
+        "topic_id": null,
+        "sub_topic_id": null,
+        "options": [
+          { "option_label": "A", "option_text": "First possible answer", "is_correct": true },
+          { "option_label": "B", "option_text": "Second possible answer", "is_correct": false },
+          { "option_label": "C", "option_text": "Third possible answer", "is_correct": false },
+          { "option_label": "D", "option_text": "Fourth possible answer", "is_correct": false }
+        ]
+      }
+    ]
+  }
+}

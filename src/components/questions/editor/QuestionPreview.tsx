@@ -9,6 +9,7 @@ import { resolveQuestionImageUrl } from "@/lib/question-editor/image";
 import { QuizChart } from "@/components/standalone-quiz/QuizChart";
 import { QuizTable } from "@/components/standalone-quiz/QuizTable";
 import { chartDraftToSpec, tableDraftToSpec } from "@/lib/standalone-quiz-api";
+import { normalizeInstructionList } from "@/lib/instruction-text";
 
 /** Split question text on blank markers (three or more underscores). */
 function withBlanks(text: string): Array<{ blank: boolean; text: string }> {
@@ -35,6 +36,12 @@ export function QuestionPreview({
   const table = tableDraftToSpec(draft.table);
   const matchingChoices = draft.matchingChoices.filter((c) => c.text.trim());
   const matchingItems = draft.matchingItems.filter((i) => i.text.trim());
+  const passageInstructionLines = normalizeInstructionList(
+    (passage?.instructions ?? []).map((instruction) =>
+      typeof instruction === "string" ? instruction : instruction?.content || "",
+    ),
+  );
+  const instructionLines = normalizeInstructionList(instructions);
   const stem =
     draft.type === "matching"
       ? draft.matchingFormat === "pairs"
@@ -53,17 +60,17 @@ export function QuestionPreview({
         <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3">
           {passage.title && <p className="mb-1 font-semibold text-slate-800">{passage.title}</p>}
           <RichMathContent className="leading-relaxed text-slate-700">{passage.content}</RichMathContent>
-          {passage.instructions?.map((instruction, index) => (
+          {passageInstructionLines.map((instruction, index) => (
             <RichMathContent key={index} className="mt-2 text-xs text-blue-900">
-              {typeof instruction === "string" ? instruction : instruction.content || ""}
+              {instruction}
             </RichMathContent>
           ))}
         </div>
       )}
 
-      {instructions.length > 0 && (
+      {instructionLines.length > 0 && (
         <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs text-blue-900">
-          {instructions.map((t, i) => (
+          {instructionLines.map((t, i) => (
             <RichMathContent key={i} className="whitespace-pre-wrap">{t}</RichMathContent>
           ))}
         </div>
@@ -93,7 +100,7 @@ export function QuestionPreview({
             ? withBlanks(stem).map((p, i) =>
                 p.blank ? (
                   <span key={i} className="mx-1 inline-block min-w-[5rem] border-b-2 border-slate-400 text-center text-emerald-700">
-                    {showAnswers ? draft.blankAnswer || " " : " "}
+                    {showAnswers ? draft.blankAnswer || " " : " "}
                   </span>
                 ) : (
                   <RichMathContent key={i}>{p.text}</RichMathContent>
