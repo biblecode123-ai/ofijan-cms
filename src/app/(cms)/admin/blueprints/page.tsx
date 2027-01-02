@@ -367,7 +367,11 @@ export default function AdminBlueprintsPage() {
     const activeIds = depts.filter((d: any) => !d.deleted_at).map((d) => d.id);
     if (activeIds.length === 0) return;
 
-    setDeptBlueprintLoading(Object.fromEntries(activeIds.map((id) => [id, true])));
+    setDeptBlueprintLoading((prev) => {
+      const next = { ...prev };
+      activeIds.forEach((id) => { next[id] = true; });
+      return next;
+    });
     try {
       // One aggregate request replaces the previous per-department request fan-out.
       const response: any = await blueprintApi.departmentsWithBlueprints();
