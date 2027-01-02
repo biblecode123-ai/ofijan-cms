@@ -155,8 +155,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Study Management",
         items: [
-          { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
-          { title: "Short Notes", href: "/admin/short-notes", icon: BookMarked },
+          { title: "Study Plans", href: "/admin/study-plans", icon: Calendar },
         ],
       },
     ],
@@ -275,7 +274,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Manage Notes", href: "/admin/short-notes", icon: List },
               { title: "Import/Export", href: "/admin/short-notes/import-export", icon: Upload },
-              { title: "Protection", href: "/admin/short-events", icon: ShieldAlert },
+              { title: "Protection", href: "/admin/short-notes/protection", icon: ShieldAlert },
             ],
           },
         ],
@@ -305,18 +304,12 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: Settings,
             children: [
               { title: "General", href: "/admin/settings", icon: Settings },
-              { title: "ShortNote Protection", href: "/admin/short-note-protection", icon: ShieldAlert },
               { title: "Feature Switches", href: "/admin/insights/switches", icon: Terminal },
             ],
           },
           {
             title: "Data Quality",
             href: "/admin/data-quality",
-            icon: Activity,
-          },
-          {
-            title: "User Activities",
-            href: "/admin/activities",
             icon: Activity,
           },
           { title: "Database", href: "/admin/database", icon: Database },
@@ -403,6 +396,34 @@ export const promoterSidebarConfig: SidebarConfig = [
   { groups: [{ title: "Marketing", items: [{ title: "Marketing Tools", href: "/promoter/performance", icon: Megaphone }] }] },
   { groups: [{ title: "Account", items: [{ title: "Settings", href: "/promoter/settings", icon: Settings }] }] },
 ];
+
+/**
+ * Returns leaf routes that appear more than once in a single sidebar.
+ * Parent hrefs are intentionally excluded when the item has children because
+ * expandable parents are buttons, not navigable links.
+ */
+export function findDuplicateSidebarRoutes(config: SidebarConfig): string[] {
+  const counts = new Map<string, number>();
+
+  for (const section of config) {
+    for (const group of section.groups) {
+      for (const item of group.items) {
+        const routes = item.children?.length
+          ? item.children.map((child) => child.href)
+          : [item.href];
+
+        for (const route of routes) {
+          counts.set(route, (counts.get(route) ?? 0) + 1);
+        }
+      }
+    }
+  }
+
+  return [...counts.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([route]) => route)
+    .sort();
+}
 
 // Flatten config to get all items for backwards compatibility
 export function getFlatMenuItems(config: SidebarConfig) {
