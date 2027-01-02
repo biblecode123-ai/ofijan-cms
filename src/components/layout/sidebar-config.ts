@@ -299,6 +299,8 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
+];
+
 // Encoder, student, teacher and promoter navigation was previously
 // defined alongside the admin menu. Keep each role's menu independent.
 export const encoderSidebarConfig: SidebarConfig = [
