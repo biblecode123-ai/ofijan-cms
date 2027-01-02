@@ -33,6 +33,8 @@ export interface QualityRow {
   topic_id?: number | null;
   sub_topic_id?: number | null;
   department_id?: number | null;
+  /** Every department the question belongs to through its course or explicit assignment. */
+  department_ids?: number[];
   exam_id?: number | null;
   has_answer?: boolean;
   has_valid_options?: boolean;
@@ -102,9 +104,15 @@ export function computeQuality(q: any, lookup?: QualityLookup): QualityRow {
   const hasCorrectOption = optionsArr.some((o: any) => o?.is_correct === true || o?.is_correct === 1 || o?.is_correct === "1");
   const needsOptions = OPTION_QUESTION_TYPES.includes(rawType);
   const answerText = (typeof q?.answer === "string" && q.answer.trim()) || (typeof q?.correct_answer === "string" && q.correct_answer.trim());
-  const departmentId =
-    (q?.department_id ? Number(q.department_id) : null) ??
-    (courseId ? (lookup?.courseDepartments?.get(courseId)?.[0] ?? null) : null);
+  const explicitDepartmentId = q?.department_id ? Number(q.department_id) : null;
+  const courseDepartmentIds = courseId ? (lookup?.courseDepartments?.get(courseId) ?? []) : [];
+  const departmentIds = Array.from(new Set([
+    ...courseDepartmentIds,
+    ...(explicitDepartmentId ? [explicitDepartmentId] : []),
+  ])).filter((id) => Number.isFinite(id) && id > 0).sort((a, b) => a - b);
+  // Keep the legacy singular field only when the department is unambiguous.
+  // Never silently choose the first department of a shared course.
+  const departmentId = explicitDepartmentId ?? (departmentIds.length === 1 ? departmentIds[0] : null);
 
   return {
     id,
@@ -122,6 +130,7 @@ export function computeQuality(q: any, lookup?: QualityLookup): QualityRow {
     topic_id: topicId,
     sub_topic_id: subTopicId,
     department_id: departmentId,
+    department_ids: departmentIds,
     exam_id: q?.exam_id ? Number(q.exam_id) : (q?.exam?.id ? Number(q.exam.id) : null),
     has_answer: Boolean(hasCorrectOption || answerText),
     has_valid_options: needsOptions ? optionsArr.length >= 2 && hasCorrectOption : false,
@@ -129,6 +138,15 @@ export function computeQuality(q: any, lookup?: QualityLookup): QualityRow {
     created_at: typeof q?.created_at === "string" ? q.created_at : null,
     approved: typeof q?.approved === "boolean" ? q.approved : null,
   };
+}
+
+/** True when a question belongs to a department, including shared-course membership. */
+export function questionBelongsToDepartment(
+  row: Pick<QualityRow, "department_id" | "department_ids">,
+  departmentId: number,
+): boolean {
+  return Number(row.department_id) === departmentId
+    || (Array.isArray(row.department_ids) && row.department_ids.some((id) => Number(id) === departmentId));
 }
 
 export function computeStatistics(rows: QualityRow[]): QualityStatistics {
@@ -445,10 +463,16 @@ async function getSnapshotForRequest(backendUrl: string, authHeader: string | nu
   return state;
 }
 
-/** Rows for other local features (question review export) without waiting for a full build. */
+/**
+ * Rows used for department exports and mapping/review workflows.
+ * These workflows must never silently operate on a partial cold-start snapshot.
+ */
 export async function getQualityRowsForReview(backendUrl: string, authHeader: string | null): Promise<QualityRow[]> {
-  const state = await getSnapshotForRequest(backendUrl, authHeader);
-  return state.snapshot?.rows || [];
+  const snapshot = await startSnapshotBuild(backendUrl, authHeader);
+  if (snapshot.complete === false) {
+    throw new Error("The question-bank snapshot is incomplete. Please retry the export.");
+  }
+  return snapshot.rows;
 }
 
 function parseFilters(searchParams: URLSearchParams): { search: string; filters: string[] } {
@@ -614,7 +638,7 @@ function filterDashboardRows(rows: QualityRow[], f: DashboardFilters): QualityRo
   // so filtering by them yields no matches rather than wrong ones.
   if (f.batch_id || f.review_status) return [];
   return rows.filter((row) => {
-    if (f.department_id && Number(row.department_id) !== f.department_id) return false;
+    if (f.department_id && !questionBelongsToDepartment(row, f.department_id)) return false;
     if (f.course_id && Number(row.course_id) !== f.course_id) return false;
     if (f.chapter_id && Number(row.chapter_id) !== f.chapter_id) return false;
     if (f.topic_id && Number(row.topic_id) !== f.topic_id) return false;
