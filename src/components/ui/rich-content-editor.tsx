@@ -107,7 +107,7 @@ export function RichContentEditor({
       )}
       <EditorContent editor={editor} style={{ minHeight }} />
       <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400">
-        Supports formatted text, lists, links, images by URL, and LaTeX such as $\\frac{a}{b}$.
+        {"Supports formatted text, lists, links, images by URL, and LaTeX such as $\\\\frac{a}{b}$. "}
       </div>
     </div>
   );
