@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Users,
   BookOpen,
+  ClipboardCheck,
   CreditCard,
   Briefcase,
   Sparkles,
@@ -37,6 +38,15 @@ const settingsSections = [
     href: "/admin/settings/exam",
     color: "text-emerald-600",
     bg: "bg-emerald-50",
+  },
+  {
+    id: "diagnostic",
+    title: "Diagnostic Assessment",
+    description: "Control first-registration diagnostic availability and question selection",
+    icon: ClipboardCheck,
+    href: "/admin/diagnostics/settings",
+    color: "text-violet-600",
+    bg: "bg-violet-50",
   },
   {
     id: "payments",
