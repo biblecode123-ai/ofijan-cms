@@ -86,6 +86,8 @@ export function getRobustRoleSlug(user: any): string {
   const roleMap: Record<string, string> = {
     "admin": "admin",
     "administrator": "admin",
+    "superadmin": "admin",
+    "super admin": "admin",
     "teacher": "teacher",
     "faculty": "teacher",
     "encoder": "encoder",

@@ -20,32 +20,29 @@ interface SidebarItemProps {
 }
 
 interface OpenItemContextType {
-  collapsedSet: Set<string>;
-  toggleCollapsed: (href: string) => void;
+  expandedSet: Set<string>;
+  toggleExpanded: (href: string) => void;
   searchQuery: string;
 }
 
 const OpenItemContext = createContext<OpenItemContextType>({
-  collapsedSet: new Set(),
-  toggleCollapsed: () => {},
+  expandedSet: new Set(),
+  toggleExpanded: () => {},
   searchQuery: "",
 });
 
 export function OpenItemProvider({ children, searchQuery = "" }: { children: React.ReactNode; searchQuery?: string }) {
-  const [collapsedSet, setCollapsedSet] = useState<Set<string>>(new Set());
-  const toggleCollapsed = useCallback((href: string) => {
-    setCollapsedSet(prev => {
+  const [expandedSet, setExpandedSet] = useState<Set<string>>(new Set());
+  const toggleExpanded = useCallback((href: string) => {
+    setExpandedSet(prev => {
       const next = new Set(prev);
-      if (next.has(href)) {
-        next.delete(href);
-      } else {
-        next.add(href);
-      }
+      if (next.has(href)) next.delete(href);
+      else next.add(href);
       return next;
     });
   }, []);
   return (
-    <OpenItemContext.Provider value={{ collapsedSet, toggleCollapsed, searchQuery }}>
+    <OpenItemContext.Provider value={{ expandedSet, toggleExpanded, searchQuery }}>
       {children}
     </OpenItemContext.Provider>
   );
@@ -60,7 +57,7 @@ export function SidebarItem({
   searchQuery: propSearchQuery,
 }: SidebarItemProps) {
   const pathname = usePathname();
-  const { collapsedSet, toggleCollapsed, searchQuery: ctxSearchQuery } = useContext(OpenItemContext);
+  const { expandedSet, toggleExpanded, searchQuery: ctxSearchQuery } = useContext(OpenItemContext);
   const searchQuery = propSearchQuery ?? ctxSearchQuery;
 
   const hasChildren = subItems && subItems.length > 0;
@@ -75,14 +72,17 @@ export function SidebarItem({
     return false;
   }, [searchQuery, title, hasChildren, subItems]);
 
-  const isActive = pathname === href || (hasChildren && subItems!.some(child => pathname === child.href));
-  const isChildActive = hasChildren && subItems!.some(child => pathname.startsWith(child.href));
-
-  const isExpanded = hasChildren && (searchQuery ? matchesSearch : !collapsedSet.has(href));
+  const isRouteMatch = (route: string) => pathname === route || pathname.startsWith(`${route}/`);
+  const isActive = isRouteMatch(href) || (hasChildren && subItems!.some(child => isRouteMatch(child.href)));
+  const isChildActive = hasChildren && subItems!.some(child => isRouteMatch(child.href));
+  const matchingChildren = searchQuery && !title.toLowerCase().includes(searchQuery.toLowerCase())
+    ? subItems?.filter(child => child.title.toLowerCase().includes(searchQuery.toLowerCase()) || child.href.toLowerCase().includes(searchQuery.toLowerCase()))
+    : subItems;
+  const isExpanded = !!hasChildren && (searchQuery ? matchesSearch : (expandedSet.has(href) || isChildActive));
 
   const handleToggle = useCallback(() => {
-    toggleCollapsed(href);
-  }, [href, toggleCollapsed]);
+    toggleExpanded(href);
+  }, [href, toggleExpanded]);
 
   if (searchQuery && !matchesSearch) {
     return null;
@@ -118,8 +118,8 @@ export function SidebarItem({
         >
           <div className="overflow-hidden">
             <div className="ml-[19px] mt-0.5 mb-1 pl-3 border-l border-white/10 flex flex-col gap-0.5">
-              {subItems.map((child) => {
-                const isChildItemActive = pathname === child.href;
+              {(matchingChildren ?? []).map((child) => {
+                const isChildItemActive = pathname === child.href || pathname.startsWith(`${child.href}/`);
                 return (
                   <Link
                     key={child.href}

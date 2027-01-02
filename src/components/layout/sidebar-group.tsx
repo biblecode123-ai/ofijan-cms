@@ -11,7 +11,7 @@ interface SidebarGroupProps {
 export function SidebarGroup({ group, searchQuery }: SidebarGroupProps) {
   return (
     <div className="mb-4">
-      {group.title && (
+      {group.title && !group.items.some(item => item.title.toLowerCase() === group.title.toLowerCase()) && (
         <div className="mb-1.5 px-2.5">
           <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-white/30">
             {group.title}

@@ -47,15 +47,15 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
 
   const userRole = getRobustRoleSlug(user);
 
-  const menuConfig = userRole === "admin"
-    ? adminSidebarConfig
-    : userRole === "teacher"
-      ? teacherSidebarConfig
-      : userRole === "student"
-        ? studentSidebarConfig
-        : userRole === "promoter"
-          ? promoterSidebarConfig
-          : encoderSidebarConfig;
+  // One shared sidebar renderer; role-aware data keeps each workspace scoped.
+  const menuByRole: Record<string, SidebarConfig> = {
+    admin: adminSidebarConfig,
+    teacher: teacherSidebarConfig,
+    student: studentSidebarConfig,
+    encoder: encoderSidebarConfig,
+    promoter: promoterSidebarConfig,
+  };
+  const menuConfig = menuByRole[userRole] ?? [];
 
   return (
     <>
@@ -121,7 +121,12 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2 sidebar-scrollbar">
           <OpenItemProvider searchQuery={searchQuery}>
-            {searchQuery && !hasMatchingItems(menuConfig, searchQuery) ? (
+            {!menuConfig.length ? (
+              <div className="px-3 py-8 text-center">
+                <p className="text-sm text-white/60">Workspace unavailable</p>
+                <p className="mt-1 text-xs text-white/35">Your account role could not be identified. Please sign in again or contact an administrator.</p>
+              </div>
+            ) : searchQuery && !hasMatchingItems(menuConfig, searchQuery) ? (
               <SearchEmptyResult searchQuery={searchQuery} />
             ) : (
               menuConfig.map((section, index) => (

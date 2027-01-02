@@ -185,14 +185,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Blueprint Management",
         items: [
-          {
-            title: "Blueprints",
-            href: "/admin/blueprints",
-            icon: Layers,
-            children: [
-              { title: "Browse Blueprints", href: "/admin/blueprints", icon: List },
-            ],
-          },
+          { title: "Blueprints", href: "/admin/blueprints", icon: Layers },
         ],
       },
     ],
@@ -202,14 +195,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Universities",
         items: [
-          {
-            title: "Universities",
-            href: "/admin/universities",
-            icon: Building2,
-            children: [
-              { title: "Browse Universities", href: "/admin/universities", icon: List },
-            ],
-          },
+          { title: "Universities", href: "/admin/universities", icon: Building2 },
         ],
       },
     ],
@@ -257,16 +243,6 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Content Management",
         items: [
-          { title: "Blogs", href: "/admin/blogs", icon: ScrollText },
-          {
-            title: "Study Materials",
-            href: "/admin/study-materials",
-            icon: BookMarked,
-            children: [
-              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
-              { title: "Create Material", href: "/admin/study-materials/create", icon: PlusCircle },
-            ],
-          },
           {
             title: "Short Notes",
             href: "/admin/short-notes",
@@ -323,44 +299,6 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
-  {
-    groups: [
-      {
-        title: "Teacher",
-        items: [
-          {
-            title: "Dashboard",
-            href: "/teacher/dashboard",
-            icon: LayoutDashboard,
-            children: [
-              { title: "Overview", href: "/teacher/dashboard", icon: LayoutDashboard },
-              { title: "Teacher Insights", href: "/teacher/insights", icon: Activity },
-              { title: "Question Analytics", href: "/teacher/question-analytics", icon: FileQuestion },
-            ],
-          },
-          {
-            title: "Study Plans",
-            href: "/teacher/study-plans",
-            icon: Calendar,
-            children: [
-              { title: "Browse Plans", href: "/teacher/study-plans", icon: List },
-              { title: "Analytics", href: "/teacher/study-plans/analytics", icon: BarChart },
-            ],
-          },
-          {
-            title: "Study Materials",
-            href: "/teacher/study-materials",
-            icon: BookMarked,
-            children: [
-              { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-];
-
 // Encoder, student, teacher and promoter navigation was previously
 // defined alongside the admin menu. Keep each role's menu independent.
 export const encoderSidebarConfig: SidebarConfig = [

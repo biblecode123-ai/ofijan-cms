@@ -8,6 +8,8 @@ describe("getRobustRoleSlug", () => {
   it("resolves string roles correctly", () => {
     expect(getRobustRoleSlug({ role: "admin" })).toBe("admin");
     expect(getRobustRoleSlug({ role: "Administrator" })).toBe("admin");
+    expect(getRobustRoleSlug({ role: "superadmin" })).toBe("admin");
+    expect(getRobustRoleSlug({ role: "Super Admin" })).toBe("admin");
     expect(getRobustRoleSlug({ role: "teacher" })).toBe("teacher");
     expect(getRobustRoleSlug({ role: "faculty" })).toBe("teacher");
     expect(getRobustRoleSlug({ role: "encoder" })).toBe("encoder");

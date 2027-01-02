@@ -12,13 +12,11 @@ interface SidebarSectionProps {
 
 export function SidebarSection({ section, searchQuery, isLastSection }: SidebarSectionProps) {
   return (
-    <div className={cn(!isLastSection && "mb-2")}>
+    <div className={cn(!isLastSection && "mb-1")}>
       {section.groups.map((group, index) => (
         <SidebarGroup key={index} group={group} searchQuery={searchQuery} />
       ))}
-      {!isLastSection && (
-        <div className="mx-2.5 my-2 h-px bg-white/[0.07]" />
-      )}
+
     </div>
   );
 }
