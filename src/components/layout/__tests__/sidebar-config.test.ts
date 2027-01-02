@@ -24,6 +24,9 @@ describe("sidebar navigation configuration", () => {
       section.groups.flatMap(group => group.items.flatMap(item => [item.title, ...(item.children ?? []).map(child => child.title)]))
     );
     expect(adminTitles).not.toContain("Blogs");
+    expect(adminTitles).not.toContain("Newsletter");
+    expect(adminTitles).not.toContain("Telegram Challenges");
+    expect(adminTitles).not.toContain("Telegram Users");
     expect(adminTitles).not.toContain("Study Materials");
     expect(adminTitles).not.toContain("Teacher");
     expect(adminTitles).toContain("Short Notes");
