@@ -1,10 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   BarChart3,
   CheckCircle2,
+  Eye,
+  FileText,
   Clock,
   Loader2,
   RefreshCw,
@@ -30,6 +33,12 @@ const STATUS_TABS = [
 
 function statusBadge(status: string | null | undefined) {
   switch (status) {
+    case "completed":
+    case "ready":
+      return <Badge className="bg-green-50 text-green-700 border-green-200">{status}</Badge>;
+    case "queued":
+    case "generating":
+      return <Badge className="bg-amber-50 text-amber-700 border-amber-200">Generating</Badge>;
     case "sent":
       return <Badge className="bg-green-50 text-green-700 border-green-200">Sent</Badge>;
     case "failed":
@@ -53,15 +62,21 @@ export default function AdminWeeklyReportsPage() {
   const [loading, setLoading] = useState(true);
   const [delivering, setDelivering] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<any>(null);
+  const [switches, setSwitches] = useState<any[]>([]);
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const [rebuildingId, setRebuildingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res: any = await weeklyReportsApi.list({
-        delivery_status: statusFilter || undefined,
-        page,
-      });
+      const [res, switchRes]: any[] = await Promise.all([
+        weeklyReportsApi.list({ delivery_status: statusFilter || undefined, page }),
+        weeklyReportsApi.switches(),
+      ]);
+      const switchPayload = switchRes?.data ?? switchRes;
+      setSwitches(Array.isArray(switchPayload?.features) ? switchPayload.features : []);
       setSummary(res?.summary ?? null);
       const reports = res?.reports ?? {};
       setRows(Array.isArray(reports.data) ? reports.data : []);
@@ -92,6 +107,45 @@ export default function AdminWeeklyReportsPage() {
     }
   };
 
+
+  const reportGenerationSwitch = switches.find((item) => item.key === "report_generation");
+
+  const handleSwitch = async (enabled: boolean) => {
+    setSwitchBusy(true);
+    try {
+      const res: any = await weeklyReportsApi.updateSwitch("report_generation", enabled);
+      const payload = res?.data ?? res;
+      setSwitches(Array.isArray(payload?.features) ? payload.features : switches);
+      toast.success(enabled ? "Weekly report generation enabled" : "Weekly report generation disabled");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not update report generation switch");
+    } finally {
+      setSwitchBusy(false);
+    }
+  };
+
+  const handlePreview = async (id: number) => {
+    try {
+      const res: any = await weeklyReportsApi.preview(id);
+      setPreview(res?.data ?? res);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not load report preview");
+    }
+  };
+
+  const handleRebuildPdf = async (id: number) => {
+    setRebuildingId(id);
+    try {
+      await weeklyReportsApi.regeneratePdf(id);
+      toast.success("PDF rebuild queued");
+      await load();
+    } catch (err: any) {
+      toast.error(err?.message || "Could not queue PDF rebuild");
+    } finally {
+      setRebuildingId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -102,6 +156,8 @@ export default function AdminWeeklyReportsPage() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" asChild><Link href="/admin/recommendation-rules">Recommendation Rules</Link></Button>
+          {reportGenerationSwitch && <Button variant={reportGenerationSwitch.enabled ? "default" : "outline"} onClick={() => handleSwitch(!reportGenerationSwitch.enabled)} disabled={switchBusy}>{switchBusy ? "Updating…" : reportGenerationSwitch.enabled ? "Disable generation" : "Enable generation"}</Button>}
           <Button variant="outline" onClick={load} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
             Refresh
@@ -118,7 +174,7 @@ export default function AdminWeeklyReportsPage() {
       </div>
 
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-9 gap-4">
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Total</CardDescription>
@@ -157,6 +213,30 @@ export default function AdminWeeklyReportsPage() {
           </Card>
           <Card>
             <CardHeader className="pb-2">
+              <CardDescription>Generation queued</CardDescription>
+              <CardTitle className="text-2xl">{summary.generation_queued ?? 0}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Generating</CardDescription>
+              <CardTitle className="text-2xl">{summary.generation_generating ?? 0}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Generation failed</CardDescription>
+              <CardTitle className="text-2xl text-red-700">{summary.generation_failed ?? 0}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>PDF failed</CardDescription>
+              <CardTitle className="text-2xl text-red-700">{summary.pdf_failed ?? 0}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
               <CardDescription>Pending</CardDescription>
               <CardTitle className="text-2xl text-amber-700">{summary.pending ?? 0}</CardTitle>
             </CardHeader>
@@ -165,6 +245,26 @@ export default function AdminWeeklyReportsPage() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+
+      {preview && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div><CardTitle>Report preview · #{preview.id}</CardTitle><CardDescription>{preview.student?.name || "Student"} · {preview.period_start} – {preview.period_end}</CardDescription></div>
+            <Button variant="outline" size="sm" onClick={() => setPreview(null)}>Close</Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 text-sm">
+              <div><span className="text-muted-foreground">Generation</span><p className="font-semibold">{preview.generation_status}</p></div>
+              <div><span className="text-muted-foreground">PDF</span><p className="font-semibold">{preview.pdf_status}</p></div>
+              <div><span className="text-muted-foreground">Questions in appendix</span><p className="font-semibold">{preview.question_count ?? 0}</p></div>
+              <div><span className="text-muted-foreground">Generated</span><p className="font-semibold">{preview.generated_at ? new Date(preview.generated_at).toLocaleString() : "—"}</p></div>
+            </div>
+            <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-xs">{JSON.stringify(preview.payload?.performance_report?.summary || preview.payload, null, 2)}</pre>
+            <p className="text-xs text-muted-foreground">Question preview is limited to the first 50 rows. The saved report snapshot remains immutable.</p>
+          </CardContent>
+        </Card>
       )}
 
       <Card>
@@ -208,25 +308,31 @@ export default function AdminWeeklyReportsPage() {
                     <th className="py-2 pr-4">Student</th>
                     <th className="py-2 pr-4">Period</th>
                     <th className="py-2 pr-4">Accuracy</th>
+                    <th className="py-2 pr-4">Generation</th>
+                    <th className="py-2 pr-4">PDF</th>
                     <th className="py-2 pr-4">Delivery</th>
                     <th className="py-2 pr-4">Error</th>
+                    <th className="py-2 pr-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id} className="border-b last:border-0">
                       <td className="py-2 pr-4">{r.id}</td>
-                      <td className="py-2 pr-4">{r.student_id}</td>
+                      <td className="py-2 pr-4">{r.student?.name || "Student #" + r.student_id}</td>
                       <td className="py-2 pr-4">
                         {r.period_start} → {r.period_end}
                       </td>
                       <td className="py-2 pr-4">
-                        {r.payload?.accuracy != null ? `${r.payload.accuracy}%` : "—"}
+                        {(r.payload?.performance_report?.summary?.score ?? r.payload?.accuracy) != null ? `${r.payload?.performance_report?.summary?.score ?? r.payload?.accuracy}%` : "—"}
                       </td>
+                      <td className="py-2 pr-4">{statusBadge(r.generation_status || "completed")}</td>
+                      <td className="py-2 pr-4">{statusBadge(r.pdf_status || "pending")}</td>
                       <td className="py-2 pr-4">{statusBadge(r.delivery_status)}</td>
                       <td className="py-2 pr-4 text-xs text-red-600 max-w-[200px] truncate">
-                        {r.delivery_error || "—"}
+                        {r.generation_error || r.delivery_error || "—"}
                       </td>
+                      <td className="py-2 pr-4"><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => handlePreview(r.id)}><Eye className="mr-1 h-3 w-3"/>Preview</Button><Button size="sm" variant="outline" disabled={rebuildingId === r.id} onClick={() => handleRebuildPdf(r.id)}><FileText className="mr-1 h-3 w-3"/>{rebuildingId === r.id ? "Queueing…" : "Rebuild PDF"}</Button></div></td>
                     </tr>
                   ))}
                 </tbody>
