@@ -19,9 +19,9 @@ export function SidebarGroup({ group, searchQuery }: SidebarGroupProps) {
         </div>
       )}
       <div className="flex flex-col gap-0.5">
-        {group.items.map((item) => (
+        {group.items.map((item, index) => (
           <SidebarItem
-            key={item.href}
+            key={`${item.href}-${index}`}
             title={item.title}
             href={item.href}
             icon={item.icon}

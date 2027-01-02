@@ -45,7 +45,19 @@ export interface WeeklyReportsResponse {
 
 export const weeklyReportsApi = {
   list: (params?: { delivery_status?: string; page?: number }) => {
-    const query = params ? new URLSearchParams(params as any).toString() : '';
+    const queryParams = new URLSearchParams();
+    if (
+      params?.delivery_status &&
+      params.delivery_status !== 'undefined' &&
+      params.delivery_status !== 'null' &&
+      params.delivery_status !== ''
+    ) {
+      queryParams.set('delivery_status', params.delivery_status);
+    }
+    if (params?.page) {
+      queryParams.set('page', String(params.page));
+    }
+    const query = queryParams.toString();
     return fetchApi<WeeklyReportsResponse>(`/admin/insights/weekly-reports${query ? `?${query}` : ''}`);
   },
 

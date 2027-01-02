@@ -67,21 +67,6 @@ export function InstructionList({ scope, contextId, emptyText, onChanged }: Inst
       const sorted = sortByOrder(Array.isArray(data) ? data : []);
       const cleaned = dedupeInstructions(sorted);
       setItems(cleaned.items);
-
-      // Old imports stored the same instruction many times. Remove the
-      // duplicate rows and save the cleaned text so every screen reads one copy.
-      const writes = [
-        ...cleaned.changed
-          .filter((item) => item.id)
-          .map((item) => instructionApi.update(item.id, { content: item.content }).catch(() => undefined)),
-        ...cleaned.duplicates
-          .filter((item) => item.id)
-          .map((item) => instructionApi.delete(item.id).catch(() => undefined)),
-      ];
-      if (writes.length > 0) {
-        await Promise.allSettled(writes);
-        onChanged?.();
-      }
     } catch (err) {
       console.error("Failed to load instructions", err);
       toast.error("Instructions couldn't be loaded.");
