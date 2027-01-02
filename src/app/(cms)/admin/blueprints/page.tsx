@@ -364,32 +364,32 @@ export default function AdminBlueprintsPage() {
   // Load how many blueprints each department has (used for sorting + stats).
   // Fetched lazily per-department with limited concurrency, deduped by ref.
   const loadBlueprintCounts = useCallback(async (depts: Department[]) => {
-    const ids = depts.filter((d: any) => !d.deleted_at).map((d) => d.id);
-    const pending = ids.filter((id) => !bpCountsRef.current.has(id));
-    if (pending.length === 0) return;
-    pending.forEach((id) => setDeptBlueprintLoading((prev) => ({ ...prev, [id]: true })));
-    const CONCURRENCY = 4;
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < pending.length) {
-        const id = pending[cursor++];
-        try {
-          const res: any = await blueprintApi.listByDepartment(id);
-          const data = res?.data ?? res;
-          const count = Array.isArray(data) ? data.length : 0;
-          bpCountsRef.current.set(id, count);
-          setDeptBlueprintCounts((prev) => ({ ...prev, [id]: count }));
-        } catch {
-          bpCountsRef.current.set(id, 0);
-          setDeptBlueprintCounts((prev) => ({ ...prev, [id]: 0 }));
-        } finally {
-          setDeptBlueprintLoading((prev) => ({ ...prev, [id]: false }));
-        }
-        // Gentle stagger to stay under backend rate limits.
-        await new Promise((r) => setTimeout(r, 250));
+    const activeIds = depts.filter((d: any) => !d.deleted_at).map((d) => d.id);
+    if (activeIds.length === 0) return;
+
+    setDeptBlueprintLoading(Object.fromEntries(activeIds.map((id) => [id, true])));
+    try {
+      // One aggregate request replaces the previous per-department request fan-out.
+      const response: any = await blueprintApi.departmentsWithBlueprints();
+      const rows = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
+      const counts = new Map<number, number>(
+        rows.map((row: any) => [Number(row.id), Number(row.blueprints_count) || 0])
+      );
+      const nextCounts: Record<number, number> = {};
+      for (const id of activeIds) {
+        nextCounts[id] = counts.get(id) ?? 0;
+        bpCountsRef.current.set(id, nextCounts[id]);
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pending.length) }, worker));
+      setDeptBlueprintCounts((prev) => ({ ...prev, ...nextCounts }));
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load blueprint counts");
+    } finally {
+      setDeptBlueprintLoading((prev) => {
+        const next = { ...prev };
+        activeIds.forEach((id) => { next[id] = false; });
+        return next;
+      });
+    }
   }, []);
 
   const loadDepartments = useCallback(async () => {

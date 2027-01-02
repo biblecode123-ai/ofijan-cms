@@ -92,9 +92,9 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/courses', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts'],
-  teacher: ['/teacher', '/admin/short-notes', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
-  encoder: ['/encoder', '/content', '/questions', '/admin/short-notes'],
+  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/courses', '/ads', '/referrals', '/notifications', '/curriculum', '/exam-attempts', '/blueprints', '/study-materials'],
+  teacher: ['/teacher', '/admin/short-notes', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import', '/study-materials'], // Full teacher access
+  encoder: ['/encoder', '/content', '/questions', '/admin/short-notes', '/study-materials'],
   student: ['/student', '/my-exams', '/my-results']
 };
 
@@ -1528,6 +1528,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     console.log('[API Proxy] Non-public route access:', { fullPath, normalizedPath, method: request.method });
   }
 
+  // Notifications are user-scoped by Laravel. Their auth:sanctum middleware
+  // validates the bearer token, so a separate role lookup is unnecessary.
+  const isUserScopedNotificationRoute =
+    normalizedPath === "/notifications" || normalizedPath.startsWith("/notifications/");
+
   // SECURITY: Validate token for non-public routes
   let user = null;
   let userRole = null;
@@ -1560,7 +1565,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       // caller's role. Resolve the role from Laravel before allowing any
       // protected CMS route or CMS-local handler to execute. Fail closed if
       // the identity service is unavailable or cannot verify the token.
-      if (!userRole) {
+      if (!userRole && !isUserScopedNotificationRoute) {
         const backendRole = await resolveBackendRole(token, LARAVEL_API_URL);
         if (backendRole.status !== "ok") {
           if (backendRole.status === "unauthenticated") {
@@ -1590,10 +1595,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // ran only for locally decoded JWTs, allowing opaque Sanctum tokens to
     // bypass CMS permissions and reach locally handled admin endpoints.
     // Use normalizedPath to strip /v1 so aliases receive identical checks.
-    // Notifications are user-scoped by Laravel and intentionally allow any
-    // authenticated role.
-    const isUserScopedNotificationRoute =
-      normalizedPath === "/notifications" || normalizedPath.startsWith("/notifications/");
+    // Laravel auth:sanctum remains the authority for user-scoped notifications.
     const allowed = isUserScopedNotificationRoute || (userRole ? hasPermission(userRole, normalizedPath) : false);
     if (!allowed) {
       console.error('[SECURITY] Unauthorized access attempt', {

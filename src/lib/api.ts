@@ -5533,7 +5533,17 @@ export interface BlueprintCoverageArea {
 }
 
 
+export const featureSwitchApi = {
+  list: () => fetchApi<{ environment: string; switches: Array<{ key: string; label: string; enabled: boolean; default: boolean }> }>("/admin/feature-switches", { cache: "no-store" }),
+  update: (key: string, enabled: boolean) =>
+    fetchApi<{ environment: string; switches: Array<{ key: string; label: string; enabled: boolean; default: boolean }> }>(
+      `/admin/feature-switches/${encodeURIComponent(key)}`,
+      { method: "PATCH", body: JSON.stringify({ enabled }) }
+    ),
+};
+
 export const blueprintApi = {
+  departmentsWithBlueprints: () => fetchApi<any[]>('/blueprints/departments'),
   listByDepartment: (departmentId: number) =>
     fetchApi<Blueprint[]>(`/blueprints/department/${departmentId}`),
 
@@ -6333,7 +6343,7 @@ export interface ShortNoteAttachment {
 }
 
 export const shortNoteApi = {
-  getAll: () => fetchApi<any>("/study-materials/short-notes?per_page=100&include_inactive=1"),
+  getAll: () => fetchApi<any>("/study-materials?type=short_note&per_page=100&include_inactive=1"),
   /** Backend-paginated list with drill-down filters (department → course). */
   getPaginated: (params?: {
     page?: number;
@@ -6353,7 +6363,7 @@ export const shortNoteApi = {
     if (params?.search?.trim()) query.append("search", params.search.trim());
     query.append("include_inactive", "1");
     const queryString = query.toString();
-    return fetchApi<any>(`/study-materials/short-notes?${queryString}`);
+    return fetchApi<any>(`/study-materials?${queryString}`);
   },
   getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
   create: (data: FormData) => {
@@ -6403,7 +6413,7 @@ export const shortNoteApi = {
    * location as attachments.
    */
   getAttachments: (parentId: number) =>
-    fetchApi<any>(`/study-materials/short-notes?parent_material_id=${parentId}&per_page=100&include_inactive=1`),
+    fetchApi<any>(`/study-materials?parent_material_id=${parentId}&per_page=100&include_inactive=1`),
   createAttachment: (data: FormData) => {
     const token = getToken();
     return fetch(`${API_URL}/study-materials`, {
