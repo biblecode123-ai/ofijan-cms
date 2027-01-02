@@ -19,6 +19,16 @@ describe("sidebar navigation configuration", () => {
     expect(findDuplicateSidebarRoutes(config)).toEqual([]);
   });
 
+  it("keeps admin navigation focused on the admin workspace and Short Notes", () => {
+    const adminTitles = adminSidebarConfig.flatMap(section =>
+      section.groups.flatMap(group => group.items.flatMap(item => [item.title, ...(item.children ?? []).map(child => child.title)]))
+    );
+    expect(adminTitles).not.toContain("Blogs");
+    expect(adminTitles).not.toContain("Study Materials");
+    expect(adminTitles).not.toContain("Teacher");
+    expect(adminTitles).toContain("Short Notes");
+  });
+
   it("detects duplicate routes across separate menu groups", () => {
     const duplicateConfig = [
       {
